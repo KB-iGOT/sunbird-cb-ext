@@ -3,10 +3,8 @@ package org.sunbird.nlw.service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.util.CbExtServerProperties;
-import org.sunbird.common.util.Constants;
 import org.sunbird.core.producer.Producer;
 
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 

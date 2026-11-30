@@ -20,6 +20,8 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
+	private static final String NO_KEYS_FOUND_MSG = "No Keys found, Redis cache is empty";
+
 	@Override
 	public SBApiResponse deleteCache() throws Exception {
 		SBApiResponse response = new SBApiResponse(Constants.API_REDIS_DELETE);
@@ -28,7 +30,7 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 			response.getParams().setStatus(Constants.SUCCESSFUL);
 			response.setResponseCode(HttpStatus.OK);
 		} else {
-			String errMsg = "No Keys found, Redis cache is empty";
+			String errMsg = NO_KEYS_FOUND_MSG;
 			logger.info(errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.NOT_FOUND);
@@ -46,7 +48,7 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 			response.setResponseCode(HttpStatus.OK);
 
 		} else {
-			String errMsg = "No Keys found, Redis cache is empty";
+			String errMsg = NO_KEYS_FOUND_MSG;
 			logger.info(errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.NOT_FOUND);
@@ -65,7 +67,7 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 			response.put(Constants.RESPONSE, result);
 			response.setResponseCode(HttpStatus.OK);
 		} else {
-			String errMsg = "No Keys found, Redis cache is empty";
+			String errMsg = NO_KEYS_FOUND_MSG;
 			logger.info(errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.NOT_FOUND);

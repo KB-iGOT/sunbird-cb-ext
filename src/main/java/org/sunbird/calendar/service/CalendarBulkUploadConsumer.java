@@ -22,7 +22,7 @@ public class CalendarBulkUploadConsumer {
     public void processCalendarEventBulkUploadMessage(ConsumerRecord<String, String> data) {
         logger.info(
                 "CalendarEventBulkUploadMessag::processMessage: Received event to initiate Calendar Bulk Upload Process...");
-        logger.info("Received message:: " + data.value());
+        logger.info("Received message:: {}", data.value());
         try {
             if (StringUtils.isNoneBlank(data.value())) {
                 CompletableFuture.runAsync(() -> {

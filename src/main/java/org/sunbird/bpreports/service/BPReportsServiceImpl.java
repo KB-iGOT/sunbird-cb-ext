@@ -35,6 +35,10 @@ public class BPReportsServiceImpl implements BPReportsService {
 
     private static final Logger logger = LoggerFactory.getLogger(BPReportsServiceImpl.class);
 
+    private static final String INVALID_USER_ID_FROM_AUTH_TOKEN = "Invalid user ID from auth token.";
+    private static final String ERROR_WHILE_PROCESSING_THE_REQUEST = "Error while processing the request";
+    private static final String ERROR_WHILE_INSERTING_RECORD_IN_THE_DB = "Error while inserting record in the DB";
+
     @Autowired
     AccessTokenValidator accessTokenValidator;
 
@@ -59,7 +63,7 @@ public class BPReportsServiceImpl implements BPReportsService {
         try {
             String userId = accessTokenValidator.fetchUserIdFromAccessToken(authToken);
             if (StringUtils.isBlank(userId)) {
-                updateErrorDetails(response, "Invalid user ID from auth token.", HttpStatus.BAD_REQUEST);
+                updateErrorDetails(response, INVALID_USER_ID_FROM_AUTH_TOKEN, HttpStatus.BAD_REQUEST);
                 return response;
             }
 
@@ -112,8 +116,8 @@ public class BPReportsServiceImpl implements BPReportsService {
 
 
         } catch (Exception e) {
-            logger.error("Error while processing the request", e);
-            updateErrorDetails(response, "Error while processing the request", HttpStatus.INTERNAL_SERVER_ERROR);
+            logger.error(ERROR_WHILE_PROCESSING_THE_REQUEST, e);
+            updateErrorDetails(response, ERROR_WHILE_PROCESSING_THE_REQUEST, HttpStatus.INTERNAL_SERVER_ERROR);
             return response;
         }
     }
@@ -140,7 +144,7 @@ public class BPReportsServiceImpl implements BPReportsService {
             updateErrorDetails(response, Constants.REPORT_REQUESTER_MISSING, HttpStatus.BAD_REQUEST);
             return response;
         } else {
-            if (!Constants.BP_REPORT_REQUESTER_ROLES.contains((String) requestBody.get(Constants.REPORT_REQUESTER))) {
+            if (!Constants.BP_REPORT_REQUESTER_ROLES.contains(requestBody.get(Constants.REPORT_REQUESTER))) {
                 updateErrorDetails(response, Constants.REPORT_REQUESTER_ERR_MSG, HttpStatus.BAD_REQUEST);
                 return response;
             }
@@ -190,15 +194,15 @@ public class BPReportsServiceImpl implements BPReportsService {
                 response.getParams().setStatus(Constants.SUCCESS);
                 response.setResponseCode(HttpStatus.OK);
             } else {
-                logger.error("Error while inserting record in the DB");
-                updateErrorDetails(response, "Error while processing the request", HttpStatus.INTERNAL_SERVER_ERROR);
+                logger.error(ERROR_WHILE_INSERTING_RECORD_IN_THE_DB);
+                updateErrorDetails(response, ERROR_WHILE_PROCESSING_THE_REQUEST, HttpStatus.INTERNAL_SERVER_ERROR);
                 updateDataBase(orgId, courseId, batchId, reportRequester, null, null, Constants.FAILED_UPPERCASE, 0, 0, 0, new Date());
                 return response;
             }
 
         } catch (Exception e) {
-            logger.error("Error while inserting record in the DB", e);
-            updateErrorDetails(response, "Error while processing the request", HttpStatus.INTERNAL_SERVER_ERROR);
+            logger.error(ERROR_WHILE_INSERTING_RECORD_IN_THE_DB, e);
+            updateErrorDetails(response, ERROR_WHILE_PROCESSING_THE_REQUEST, HttpStatus.INTERNAL_SERVER_ERROR);
             return response;
 
         }
@@ -234,14 +238,14 @@ public class BPReportsServiceImpl implements BPReportsService {
                 response.getParams().setStatus(Constants.SUCCESS);
                 response.setResponseCode(HttpStatus.OK);
             } else {
-                logger.error("Error while inserting record in the DB");
-                updateErrorDetails(response, "Error while processing the request", HttpStatus.INTERNAL_SERVER_ERROR);
+                logger.error(ERROR_WHILE_INSERTING_RECORD_IN_THE_DB);
+                updateErrorDetails(response, ERROR_WHILE_PROCESSING_THE_REQUEST, HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
 
         } catch (Exception e) {
-            logger.error("Error while inserting record in the DB", e);
-            updateErrorDetails(response, "Error while processing the request", HttpStatus.INTERNAL_SERVER_ERROR);
+            logger.error(ERROR_WHILE_INSERTING_RECORD_IN_THE_DB, e);
+            updateErrorDetails(response, ERROR_WHILE_PROCESSING_THE_REQUEST, HttpStatus.INTERNAL_SERVER_ERROR);
             updateDataBase(orgId, courseId, batchId, reportRequester, null, null, Constants.FAILED_UPPERCASE, 0, 0, 0, new Date());
             return response;
 
@@ -257,7 +261,7 @@ public class BPReportsServiceImpl implements BPReportsService {
         try {
             String userId = accessTokenValidator.fetchUserIdFromAccessToken(authToken);
             if (StringUtils.isBlank(userId)) {
-                updateErrorDetails(response, "Invalid user ID from auth token.", HttpStatus.BAD_REQUEST);
+                updateErrorDetails(response, INVALID_USER_ID_FROM_AUTH_TOKEN, HttpStatus.BAD_REQUEST);
                 return response;
             }
             Map<String, Object> request = (Map<String, Object>) requestBody.get(Constants.REQUEST);
@@ -299,7 +303,7 @@ public class BPReportsServiceImpl implements BPReportsService {
 
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get bp report status. Error: ", e.getMessage()));
+                    String.format("Failed to get bp report status. Error: %s", e.getMessage()));
         }
         return response;
     }
@@ -309,7 +313,7 @@ public class BPReportsServiceImpl implements BPReportsService {
             String userId = accessTokenValidator.fetchUserIdFromAccessToken(authToken);
             // Check if userId is valid
             if (StringUtils.isBlank(userId)) {
-                return createErrorResponse("Invalid user ID from auth token.", HttpStatus.UNAUTHORIZED);
+                return createErrorResponse(INVALID_USER_ID_FROM_AUTH_TOKEN, HttpStatus.UNAUTHORIZED);
             }
 
             try {
@@ -376,7 +380,7 @@ public class BPReportsServiceImpl implements BPReportsService {
             updateErrorDetails(response, Constants.REPORT_REQUESTER_MISSING, HttpStatus.BAD_REQUEST);
             return response;
         } else {
-            if (!Constants.BP_REPORT_REQUESTER_ROLES.contains((String) requestBody.get(Constants.REPORT_REQUESTER))) {
+            if (!Constants.BP_REPORT_REQUESTER_ROLES.contains(requestBody.get(Constants.REPORT_REQUESTER))) {
                 updateErrorDetails(response, Constants.REPORT_REQUESTER_ERR_MSG, HttpStatus.BAD_REQUEST);
                 return response;
             }

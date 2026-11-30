@@ -21,7 +21,7 @@ public class EncryptionService {
 
     private static Cipher c;
 
-    static String ALGORITHM = "AES";
+    static String algorithm = "AES";
     int ITERATIONS = 3;
     static byte[] keyValue =
             new byte[]{'T', 'h', 'i', 's', 'A', 's', 'I', 'S', 'e', 'r', 'c', 'e', 'K', 't', 'e', 'y'};
@@ -29,7 +29,7 @@ public class EncryptionService {
     static {
         try {
             Key key = generateKey();
-            c = Cipher.getInstance(ALGORITHM);
+            c = Cipher.getInstance(algorithm);
             c.init(Cipher.ENCRYPT_MODE, key);
         } catch (Exception e) {
             log.error(e.getMessage(), e);
@@ -37,7 +37,7 @@ public class EncryptionService {
     }
 
     private static Key generateKey() {
-        return new SecretKeySpec(keyValue, ALGORITHM);
+        return new SecretKeySpec(keyValue, algorithm);
     }
 
     public String encryptData(String value) {

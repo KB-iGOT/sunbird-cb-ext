@@ -9,7 +9,6 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.elasticsearch.common.recycler.Recycler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,8 +46,6 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.sql.Timestamp;
 import java.text.MessageFormat;
-import java.text.SimpleDateFormat;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -226,27 +223,6 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         return response;
     }
 
-    private void handleErrorResponse(Map<String, Object> updateResponse, SBApiResponse response) {
-        // Handle error response
-        if (updateResponse != null && Constants.CLIENT_ERROR.equalsIgnoreCase((String) updateResponse.get(Constants.RESPONSE_CODE))) {
-            Map<String, Object> responseParams = (Map<String, Object>) updateResponse.get(Constants.PARAMS);
-            if (MapUtils.isNotEmpty(responseParams)) {
-                String errorMessage = (String) responseParams.get(Constants.ERROR_MESSAGE);
-                response.getParams().setErrmsg(errorMessage);
-            }
-            response.setResponseCode(HttpStatus.BAD_REQUEST);
-        } else {
-            response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-        response.getParams().setStatus(Constants.FAILED);
-        String errMsg = response.getParams().getErrmsg();
-        if (StringUtils.isEmpty(errMsg)) {
-            errMsg = (String) ((Map<String, Object>) updateResponse.get(Constants.PARAMS)).get(Constants.ERROR_MESSAGE);
-            errMsg = PropertiesCache.getInstance().readCustomError(errMsg);
-            response.getParams().setErrmsg(errMsg);
-        }
-        log.error(errMsg, new Exception(errMsg));
-    }
     private Map<String, Object> userSearchRequestBody(int offset, int limit) {
         ZoneId zoneId = ZoneId.of("UTC");
 
@@ -262,7 +238,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         Map<String, Object> filters = new HashMap<>();
         filters.put(Constants.PROFILE_DETAILS_PROFILE_STATUS, Constants.NOT_MY_USER);
 
-        log.info("printing formattedFortyEightHoursAgo "+formattedFortyEightHoursAgo);
+        log.info("printing formattedFortyEightHoursAgo {}", formattedFortyEightHoursAgo);
 
         // Create a separate HashMap for the inner filter
         Map<String, String> innerFilter = new HashMap<>();
@@ -294,17 +270,16 @@ public class UserMigrationServiceImpl implements UserMigrationService {
                 }
             }
         };
-        Map<String, Object> request = new HashMap<String, Object>() {
+        return new HashMap<String, Object>() {
             {
                 put(Constants.REQUEST, requestBody);
             }
         };
-        return request;
     }
 
     private String executeMigrateUser(Map<String, Object> request, Map<String, String> headers) {
         String errMsg = StringUtils.EMPTY;
-        Map<String, Object> migrateResponse = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPatch(
+        Map<String, Object> migrateResponse = outboundRequestHandlerService.fetchResultUsingPatch(
                 serverConfig.getSbUrl() + serverConfig.getLmsUserMigratePath(), request, headers);
         if (migrateResponse == null
                 || !Constants.OK.equalsIgnoreCase((String) migrateResponse.get(Constants.RESPONSE_CODE))) {
@@ -313,23 +288,6 @@ public class UserMigrationServiceImpl implements UserMigrationService {
                     .get(Constants.ERROR_MESSAGE);
         }
         return errMsg;
-    }
-
-    private Map<String, Object> getUserExtPatchRequest(String userId, String defaultDepartment) {
-        Map<String, Object> employmentDetails = new HashMap<>();
-        employmentDetails.put("departmentName", defaultDepartment);
-
-        Map<String, Object> newProfileDetails = new HashMap<>();
-        newProfileDetails.put("employmentDetails", employmentDetails);
-
-        Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("userId", userId);
-        requestBody.put("profileDetails", newProfileDetails);
-
-        return new HashMap<String, Object>() {{
-            put("request", requestBody);
-        }};
-
     }
 
     private SBApiResponse profileUpdateAfterNMUMigration(String defaultDepartment, String userId) {
@@ -361,7 +319,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
                     employmentDetails = new HashMap<>();
                 }
                 employmentDetails.put(Constants.DEPARTMENTNAME, defaultDepartment);
-                employmentDetails.put(Constants.DEPARTMENT_ID, (String) userData.get(Constants.ROOT_ORG_ID));
+                employmentDetails.put(Constants.DEPARTMENT_ID, userData.get(Constants.ROOT_ORG_ID));
                 existingProfileDetails.put(Constants.EMPLOYMENT_DETAILS, employmentDetails);
 
                 Map<String, Object> professionalDetail = null;
@@ -375,7 +333,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
                 }
 
                 professionalDetail.put(Constants.NAME, defaultDepartment);
-                professionalDetail.put(Constants.ID, (String) userData.get(Constants.ROOT_ORG_ID));
+                professionalDetail.put(Constants.ID, userData.get(Constants.ROOT_ORG_ID));
                 existingProfileDetails.put(Constants.PROFESSIONAL_DETAILS, Arrays.asList(professionalDetail));
 
                 updateDBRequest.put(Constants.PROFILE_DETAILS_LOWER, mapper.writeValueAsString(existingProfileDetails));
@@ -386,7 +344,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
                 return response;
             }
 
-            Map<String, Object> compositeKey = new HashMap<String, Object>();
+            Map<String, Object> compositeKey = new HashMap<>();
             compositeKey.put(Constants.ID, userId);
             Map<String, Object> updateDBResponse = cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD,
                     Constants.TABLE_USER, updateDBRequest, compositeKey);
@@ -427,14 +385,14 @@ public class UserMigrationServiceImpl implements UserMigrationService {
 
     private String syncUserData(String userId) {
         String errMsg = null;
-        Map<String, Object> requestBody = new HashMap<String, Object>();
-        Map<String, Object> request = new HashMap<String, Object>();
+        Map<String, Object> requestBody = new HashMap<>();
+        Map<String, Object> request = new HashMap<>();
         request.put(Constants.OPERATION_TYPE, Constants.SYNC);
         request.put(Constants.OBJECT_IDS, Arrays.asList(userId));
         request.put(Constants.OBJECT_TYPE, Constants.USER);
         requestBody.put(Constants.REQUEST, request);
 
-        Map<String, Object> syncDataResp = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+        Map<String, Object> syncDataResp = outboundRequestHandlerService.fetchResultUsingPost(
                 serverConfig.getSbUrl() + serverConfig.getLmsDataSyncPath(), requestBody, MapUtils.EMPTY_MAP);
         if (syncDataResp == null
                 || !Constants.OK.equalsIgnoreCase((String) syncDataResp.get(Constants.RESPONSE_CODE))) {

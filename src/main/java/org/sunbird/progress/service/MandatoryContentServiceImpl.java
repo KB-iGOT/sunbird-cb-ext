@@ -395,7 +395,7 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 			return strBuilder.toString();
 		}
 
-		List<String> missingAttrib = new ArrayList<String>();
+		List<String> missingAttrib = new ArrayList<>();
 		if (!requestBody.containsKey(Constants.COURSE_ID)) {
 			missingAttrib.add(Constants.COURSE_ID);
 		}
@@ -412,7 +412,7 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 			missingAttrib.add(Constants.OFFSET);
 		}
 
-		if (missingAttrib.size() > 0) {
+		if (!missingAttrib.isEmpty()) {
 			strBuilder.append("The following parameter(s) are missing. Missing params - [")
 					.append(missingAttrib.toString()).append("]");
 		}
@@ -423,9 +423,9 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 	public Map<String,Object> getBatchParticipantsByPage(Map<String, Object> request) {
 		Map<String,Object> responseMap = new HashMap<>();
 		Map<String, Object> queryMap = new HashMap<>();
-		queryMap.put(Constants.BATCH_ID, (String) request.get(Constants.BATCH_ID));
-		Map<String, Object> result = new HashMap<String, Object>();
-		List<String> userList = new ArrayList<String>();
+		queryMap.put(Constants.BATCH_ID, request.get(Constants.BATCH_ID));
+		Map<String, Object> result = new HashMap<>();
+		List<String> userList = new ArrayList<>();
 		Boolean active = (Boolean) request.get(Constants.ACTIVE);
 		if (null == active) {
 			active = true;
@@ -479,9 +479,6 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 		} while (org.codehaus.plexus.util.StringUtils.isNotBlank(currentPagingState));
 		if (org.codehaus.plexus.util.StringUtils.isNotBlank(previousPageId)) {
 			result.put(Constants.PAGE_ID, previousPageId);
-			if (currentOffSet >= limit) {
-				currentOffSet = currentOffSet - limit;
-			}
 		}
 		responseMap.put(Constants.COUNT,count);
 		responseMap.put(Constants.USERS_LIST,userList);

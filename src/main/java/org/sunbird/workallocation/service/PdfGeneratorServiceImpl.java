@@ -46,6 +46,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	public static final String HTML = ".html";
 	public static final String UD_HTML_FOOTER_FILE_PATH = "ud_htmlFooterFilePath";
 	public static final String EXCEPTION_OCCURRED_WHILE_CREATING_THE_PDF = "Exception occurred while creating the pdf";
+	public static final String DEPT_ID = "deptId";
 	@Value("${html.store.path}")
 	public String htmlFolderPath;
 
@@ -97,7 +98,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		}
 		String footerTemplateName = "templates/pdf-draft-footer.html";
 		Map<String, Object> headerDetails = new HashMap<>();
-		String deptId = (String) request.getTagValuePair().get("deptId");
+		String deptId = (String) request.getTagValuePair().get(DEPT_ID);
 		headerDetails.put(DEPT_NAME, request.getTagValuePair().get(DEPT_NAME));
 		headerDetails.put(DEPT_IMG_URL, request.getTagValuePair().get(DEPT_IMG_URL));
 		String headerMessage = readVm("pdf-header.vm", headerDetails);
@@ -177,12 +178,12 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		workOrder.put("printedTime", printedTime);
 		String status = (String) workOrder.get("status");
 		String deptId = "";
-		if(workOrder.get("deptId") instanceof Integer){
-			deptId = String.valueOf(workOrder.get("deptId"));
+		if(workOrder.get(DEPT_ID) instanceof Integer){
+			deptId = String.valueOf(workOrder.get(DEPT_ID));
 		}
-		else if(workOrder.get("deptId") instanceof String)
+		else if(workOrder.get(DEPT_ID) instanceof String)
 		{
-			deptId = (String)workOrder.get("deptId");
+			deptId = (String)workOrder.get(DEPT_ID);
 		}
 		String templateName = null;
 		String footerTemplateName = null;

@@ -34,6 +34,7 @@ public class PropertiesCache {
             try {
                 configProp.load(in);
             } catch (IOException e) {
+                // Ignore - missing/unreadable properties file is tolerated, remaining files still load
             }
         }
     }

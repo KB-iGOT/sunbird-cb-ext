@@ -1015,7 +1015,7 @@ public class CQFAssessmentServiceImpl implements CQFAssessmentService {
                 try {
                     marks = Integer.parseInt(String.valueOf(marksMap.getValue()));
                 } catch (NumberFormatException e) {
-                    logger.info("Invalid integer value: " + marksMap.getValue());
+                    logger.info("Invalid integer value: {}", marksMap.getValue());
                 }
                 if (marks > maxMarks) {
                     maxMarks = marks;

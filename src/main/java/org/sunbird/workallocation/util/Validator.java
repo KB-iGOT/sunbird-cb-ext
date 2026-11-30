@@ -12,8 +12,6 @@ import org.sunbird.workallocation.model.WorkAllocationDTO;
 import org.sunbird.workallocation.model.WorkAllocationDTOV2;
 import org.sunbird.workallocation.model.WorkOrderDTO;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 @Component
@@ -101,10 +99,9 @@ public class Validator {
 		if (StringUtils.isEmpty(workAllocationDTOV2.getUserName())) {
 			throw new BadRequestException("User name should not be empty!");
 		}
-		if (WorkAllocationConstants.UPDATE.equalsIgnoreCase(reqType)) {
-			if (StringUtils.isEmpty(workAllocationDTOV2.getId())) {
-				throw new BadRequestException("Id should not be empty!");
-			}
+		if (WorkAllocationConstants.UPDATE.equalsIgnoreCase(reqType)
+				&& StringUtils.isEmpty(workAllocationDTOV2.getId())) {
+			throw new BadRequestException("Id should not be empty!");
 		}
 	}
 

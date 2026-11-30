@@ -28,6 +28,14 @@ import java.util.stream.Collectors;
 @Service
 public class MasterDataServiceImpl implements MasterDataService {
 
+    private static final String GRADUATIONS = "graduations";
+    private static final String POST_GRADUATIONS = "postGraduations";
+    private static final String DESIGNATIONS = "designations";
+    private static final String GRADE_PAY = "gradePay";
+    private static final String CADRE = "cadre";
+    private static final String MINISTRIES = "ministries";
+    private static final String SERVICE = "service";
+
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
     @Autowired
     CbExtServerProperties cbExtServerProperties;
@@ -133,7 +141,7 @@ public class MasterDataServiceImpl implements MasterDataService {
                 Map<String, Object> updateResponse = cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD, Constants.TABLE_MASTER_DATA, updateRequest, request);
                 if (updateResponse != null
                         && !Constants.SUCCESS.equalsIgnoreCase((String) updateResponse.get(Constants.RESPONSE))) {
-                    errMsg = String.format("Failed to update details");
+                    errMsg = "Failed to update details";
                     response.getParams().setErrmsg(errMsg);
                     return response;
                 }
@@ -145,7 +153,7 @@ public class MasterDataServiceImpl implements MasterDataService {
                 request.put(Constants.CONTEXT_DATA, masterData.get(Constants.CONTEXT_DATA));
                 response = cassandraOperation.insertRecord(Constants.KEYSPACE_SUNBIRD, Constants.TABLE_MASTER_DATA, request);
                 if (!Constants.SUCCESS.equalsIgnoreCase((String) response.get(Constants.RESPONSE))) {
-                    errMsg = String.format("Failed to Create position");
+                    errMsg = "Failed to Create position";
                     response.setResponseCode(HttpStatus.BAD_REQUEST);
                     response.getParams().setErrmsg(errMsg);
                     return response;
@@ -168,7 +176,7 @@ public class MasterDataServiceImpl implements MasterDataService {
     }
 
     private String validateUpsertRequest(Map<String,Object> masterData) {
-        List<String> params = new ArrayList<String>();
+        List<String> params = new ArrayList<>();
         StringBuilder strBuilder = new StringBuilder();
         if (ObjectUtils.isEmpty(masterData)) {
             strBuilder.append("Model object is empty.");
@@ -221,15 +229,15 @@ public class MasterDataServiceImpl implements MasterDataService {
     private Map<String, Object> createDesiredResponse(List<Map<String, Object>> contexts) {
         Map<String, Object> transformed = new HashMap<>();
         Map<String, List<Map<String, String>>> degrees = new HashMap<>();
-        degrees.put("graduations", new ArrayList<>());
-        degrees.put("postGraduations", new ArrayList<>());
+        degrees.put(GRADUATIONS, new ArrayList<>());
+        degrees.put(POST_GRADUATIONS, new ArrayList<>());
         Map<String, List<Map<String, String>>> designations = new HashMap<>();
-        designations.put("designations", new ArrayList<>());
-        designations.put("gradePay", new ArrayList<>());
+        designations.put(DESIGNATIONS, new ArrayList<>());
+        designations.put(GRADE_PAY, new ArrayList<>());
         Map<String, List<Map<String, String>>> govtOrg = new HashMap<>();
-        govtOrg.put("cadre", new ArrayList<>());
-        govtOrg.put("ministries", new ArrayList<>());
-        govtOrg.put("service", new ArrayList<>());
+        govtOrg.put(CADRE, new ArrayList<>());
+        govtOrg.put(MINISTRIES, new ArrayList<>());
+        govtOrg.put(SERVICE, new ArrayList<>());
         List<Map<String, String>> industries = new ArrayList<>();
 
         for (Map<String, Object> context : contexts) {
@@ -239,26 +247,26 @@ public class MasterDataServiceImpl implements MasterDataService {
             contextMap.put("name", contextName);
 
             switch (contextType) {
-                case "graduations":
-                    degrees.get("graduations").add(contextMap);
+                case GRADUATIONS:
+                    degrees.get(GRADUATIONS).add(contextMap);
                     break;
-                case "postGraduations":
-                    degrees.get("postGraduations").add(contextMap);
+                case POST_GRADUATIONS:
+                    degrees.get(POST_GRADUATIONS).add(contextMap);
                     break;
-                case "designations":
-                    designations.get("designations").add(contextMap);
+                case DESIGNATIONS:
+                    designations.get(DESIGNATIONS).add(contextMap);
                     break;
-                case "gradePay":
-                    designations.get("gradePay").add(contextMap);
+                case GRADE_PAY:
+                    designations.get(GRADE_PAY).add(contextMap);
                     break;
-                case "cadre":
-                    govtOrg.get("cadre").add(contextMap);
+                case CADRE:
+                    govtOrg.get(CADRE).add(contextMap);
                     break;
-                case "ministries":
-                    govtOrg.get("ministries").add(contextMap);
+                case MINISTRIES:
+                    govtOrg.get(MINISTRIES).add(contextMap);
                     break;
-                case "service":
-                    govtOrg.get("service").add(contextMap);
+                case SERVICE:
+                    govtOrg.get(SERVICE).add(contextMap);
                     break;
                 case "industries":
                     industries.add(contextMap);
@@ -268,51 +276,12 @@ public class MasterDataServiceImpl implements MasterDataService {
             }
         }
         transformed.put("degrees", degrees);
-        transformed.put("designations", designations);
+        transformed.put(DESIGNATIONS, designations);
         transformed.put("govtOrg", govtOrg);
         transformed.put("industries", industries);
         return transformed;
     }
     
-	private void enrichFracPositions(List<MasterData> positionList, String userToken) {
-		Map<String, String> headers = new HashMap<>();
-		HashMap<String, Object> reqBody = new HashMap<>();
-		headers = new HashMap<>();
-		headers.put(Constants.AUTHORIZATION, Constants.BEARER + userToken);
-		reqBody = new HashMap<>();
-		List<Map<String, Object>> searchList = new ArrayList<>();
-		Map<String, Object> compSearchObj = new HashMap<>();
-		compSearchObj.put(Constants.TYPE, Constants.POSITION.toUpperCase());
-		compSearchObj.put(Constants.FIELD, Constants.NAME);
-		compSearchObj.put(Constants.KEYWORD, StringUtils.EMPTY);
-		searchList.add(compSearchObj);
-
-		compSearchObj = new HashMap<String, Object>();
-		compSearchObj.put(Constants.TYPE, Constants.POSITION.toUpperCase());
-		compSearchObj.put(Constants.KEYWORD, Constants.VERIFIED);
-		compSearchObj.put(Constants.FIELD, Constants.STATUS);
-		searchList.add(compSearchObj);
-
-		reqBody.put(Constants.SEARCHES, searchList);
-
-		List<String> positionNameList = new ArrayList<String>();
-		Map<String, Object> fracSearchRes = outboundRequestHandlerService.fetchResultUsingPost(
-				cbExtServerProperties.getFracHost() + cbExtServerProperties.getFracSearchPath(), reqBody, headers);
-		List<Map<String, Object>> fracResponseList = (List<Map<String, Object>>) fracSearchRes
-				.get(Constants.RESPONSE_DATA);
-		if (!CollectionUtils.isEmpty(fracResponseList)) {
-			for (Map<String, Object> respObj : fracResponseList) {
-				if (!positionNameList.contains((String) respObj.get(Constants.CONTEXT_NAME.toLowerCase()))) {
-					positionList.add(new MasterData((String) respObj.get(Constants.ID), Constants.POSITION,
-							(String) respObj.get(Constants.NAME), (String) respObj.get(Constants.DESCRIPTION)));
-					positionNameList.add((String) respObj.get(Constants.NAME));
-				}
-			}
-		} else {
-			logger.info("Failed to get position info from FRAC API");
-		}
-	}
-
     public SBApiResponse getDeptPositions(String userOrgId) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_V2_READ_DEPT_POSITION);
         if (userOrgId == null || userOrgId.isEmpty()) {
@@ -362,7 +331,7 @@ public class MasterDataServiceImpl implements MasterDataService {
         try {
             Map<String, Object> requestObj = (Map<String, Object>) request.get(Constants.REQUEST);
             List<String> orgIdList = (List<String>) requestObj.get(Constants.ORG_ID_LIST);
-            Set<String> positionList = new HashSet<String>();
+            Set<String> positionList = new HashSet<>();
             List<Map<String, String>> resultList = new ArrayList<>();
             for (String orgId : orgIdList) {
                 List<String> deptPositionList = redisCacheMgr.hget(Constants.ORG_DESIGNATION,
@@ -393,7 +362,7 @@ public class MasterDataServiceImpl implements MasterDataService {
             responseData.put(Constants.CONTENT, resultList);
             response.getResult().put(Constants.RESPONSE, responseData);
         } catch (Exception e) {
-            errMsg = String.format("Failed to get positions for orgIdList. Exception: ", e.getMessage());
+            errMsg = String.format("Failed to get positions for orgIdList. Exception: %s", e.getMessage());
             logger.error(errMsg);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(errMsg);

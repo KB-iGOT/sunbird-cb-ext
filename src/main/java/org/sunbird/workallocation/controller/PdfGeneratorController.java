@@ -30,6 +30,7 @@ public class PdfGeneratorController {
 		try {
 			out = pdfGeneratorService.generatePdf(woId);
 		} catch (Exception e) {
+			// ignore: out stays null and triggers the InternalError below
 		}
 
 		if (out == null) {
@@ -40,8 +41,7 @@ public class PdfGeneratorController {
 		headers.setContentType(MediaType.APPLICATION_PDF);
 		headers.add("Content-Disposition", "inline; filename=wo_report.pdf");
 
-		ResponseEntity<?> response = new ResponseEntity<>(out, headers, HttpStatus.OK);
-		return response;
+		return new ResponseEntity<>(out, headers, HttpStatus.OK);
 	}
 
 	@GetMapping(value = "/getWOPublishedPdf/{woId}")

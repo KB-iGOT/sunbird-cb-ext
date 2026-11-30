@@ -62,7 +62,7 @@ public class UserReportServiceImpl implements UserReportService {
 
 		String fileName = userStorePath + "/userEnrolmentReport-" + java.time.LocalDate.now()
 				+ System.currentTimeMillis() + ".xlsx";
-		log.info("Constructed File Name -> " + fileName);
+		log.info("Constructed File Name -> {}", fileName);
 
 		try {
 			File file = new File(fileName);
@@ -75,9 +75,9 @@ public class UserReportServiceImpl implements UserReportService {
 			log.error("Failed to write the workbook created for UserEnrolment Report. Exception: ", e);
 		}
 
-		log.info(String.format(
-				"UserReportServiceImpl:: generateUserEnrolmentReport started and it took %s seconds to complete.",
-				(System.currentTimeMillis() - startTime) / 1000));
+		log.info(
+				"UserReportServiceImpl:: generateUserEnrolmentReport started and it took {} seconds to complete.",
+				(System.currentTimeMillis() - startTime) / 1000);
 	}
 
 	public Workbook createReportWorkbook(List<String> fields) {
@@ -86,7 +86,7 @@ public class UserReportServiceImpl implements UserReportService {
 			Sheet sheet = wb.createSheet("KarmayogiBharat User Details");
 			int rowNum = 0;
 			int cellNum = 0;
-			Row row = sheet.createRow(rowNum++);
+			Row row = sheet.createRow(rowNum);
 			for (String fieldName : fields) {
 				Cell cell = row.createCell(cellNum++);
 				cell.setCellValue(fieldName);
@@ -130,7 +130,7 @@ public class UserReportServiceImpl implements UserReportService {
 		try {
 			String fileName = userStorePath + "/userReport-" + java.time.LocalDate.now() + System.currentTimeMillis()
 					+ ".xlsx";
-			log.info("Constructed File Name -> " + fileName);
+			log.info("Constructed File Name -> {}", fileName);
 			File file = new File(fileName);
 			file.createNewFile();
 			OutputStream fileOut = new FileOutputStream(file, false);

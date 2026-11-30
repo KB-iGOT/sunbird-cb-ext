@@ -25,6 +25,9 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 
 @Service
 public class OutboundRequestHandlerServiceImpl {
+	private static final String ERROR_RECEIVED = "Error received: ";
+	private static final String ERROR_RESPONSE = "Error Response: ";
+
 	private CbExtLogger log = new CbExtLogger(getClass().getName());
 
 	@Autowired
@@ -67,6 +70,7 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {
 						});
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
 			log.error("Failed to get details. ", e);
 		} catch (Exception e) {
@@ -98,13 +102,15 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {
 						});
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
-			log.error("Error received: " + e.getResponseBodyAsString(), e);
+			log.error(ERROR_RECEIVED + e.getResponseBodyAsString(), e);
 		} catch (Exception e) {
 			log.error(e);
 			try {
-				log.warn("Error Response: " + mapper.writeValueAsString(response));
+				log.warn(ERROR_RESPONSE + mapper.writeValueAsString(response));
 			} catch (Exception e1) {
+				// ignore: logging of response failed, nothing more to do
 			}
 		}
 		return response;
@@ -128,7 +134,7 @@ public class OutboundRequestHandlerServiceImpl {
 			}
 			HttpHeaders headers = new HttpHeaders();
 			if (!CollectionUtils.isEmpty(headersValues)) {
-				headersValues.forEach((k, v) -> headers.set(k, v));
+				headersValues.forEach(headers::set);
 			}
 			HttpEntity entity = new HttpEntity(headers);
 			response = restTemplate.exchange(uri, HttpMethod.GET, entity, Map.class);
@@ -154,7 +160,7 @@ public class OutboundRequestHandlerServiceImpl {
 			}
 			HttpHeaders headers = new HttpHeaders();
 			if (!CollectionUtils.isEmpty(headersValues)) {
-				headersValues.forEach((k, v) -> headers.set(k, v));
+				headersValues.forEach(headers::set);
 			}
 			HttpEntity<Object> entity = new HttpEntity<>(headers);
 			response = restTemplate.exchange(uri, HttpMethod.GET, entity, Map.class).getBody();
@@ -164,13 +170,15 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {
 						});
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
-			log.error("Error received: " + e.getResponseBodyAsString(), e);
+			log.error(ERROR_RECEIVED + e.getResponseBodyAsString(), e);
 		} catch (Exception e) {
 			log.error(e);
 			try {
-				log.warn("Error Response: " + mapper.writeValueAsString(response));
+				log.warn(ERROR_RESPONSE + mapper.writeValueAsString(response));
 			} catch (Exception e1) {
+				// ignore: logging of response failed, nothing more to do
 			}
 		}
 		return response;
@@ -183,7 +191,7 @@ public class OutboundRequestHandlerServiceImpl {
 		try {
 			HttpHeaders headers = new HttpHeaders();
 			if (!CollectionUtils.isEmpty(headersValues)) {
-				headersValues.forEach((k, v) -> headers.set(k, v));
+				headersValues.forEach(headers::set);
 			}
 			headers.setContentType(MediaType.APPLICATION_JSON);
 			HttpEntity<Object> entity = new HttpEntity<>(request, headers);
@@ -206,13 +214,15 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {
 						});
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
-			log.error("Error received: " + hce.getResponseBodyAsString(), hce);
+			log.error(ERROR_RECEIVED + hce.getResponseBodyAsString(), hce);
 		} catch(JsonProcessingException e) {
 			log.error(e);
 			try {
-				log.warn("Error Response: " + mapper.writeValueAsString(response));
+				log.warn(ERROR_RESPONSE + mapper.writeValueAsString(response));
 			} catch (Exception e1) {
+				// ignore: logging of response failed, nothing more to do
 			}
 		}
 		return response;
@@ -223,7 +233,7 @@ public class OutboundRequestHandlerServiceImpl {
 		try {
 			HttpHeaders headers = new HttpHeaders();
 			if (!CollectionUtils.isEmpty(headersValues)) {
-				headersValues.forEach((k, v) -> headers.set(k, v));
+				headersValues.forEach(headers::set);
 			}
 			headers.setContentType(MediaType.APPLICATION_JSON);
 			HttpEntity<Object> entity = new HttpEntity<>(request, headers);
@@ -245,7 +255,7 @@ public class OutboundRequestHandlerServiceImpl {
 				response.put(Constants.ERROR_MESSAGE, e.getMessage());
 				response.put(Constants.STATUS, e.getStatusCode().value());
 			}
-			log.error("Error received: " + e.getResponseBodyAsString(), e);
+			log.error(ERROR_RECEIVED + e.getResponseBodyAsString(), e);
 		}
 		if (response == null) {
 			return MapUtils.EMPTY_MAP;
@@ -338,7 +348,7 @@ public class OutboundRequestHandlerServiceImpl {
 				);
 			} catch (Exception e1) {
 			}
-			log.error("Error received: " + e.getResponseBodyAsString(), e);
+			log.error(ERROR_RECEIVED + e.getResponseBodyAsString(), e);
 		} catch (Exception e) {
 			log.error("Exception occurred during DELETE call", e);
 		}
@@ -379,11 +389,11 @@ public class OutboundRequestHandlerServiceImpl {
 						});
 			} catch (Exception e1) {
 			}
-			log.error("Error received: " + hce.getResponseBodyAsString(), hce);
+			log.error(ERROR_RECEIVED + hce.getResponseBodyAsString(), hce);
 		} catch(JsonProcessingException e) {
 			log.error(e);
 			try {
-				log.warn("Error Response: " + mapper.writeValueAsString(response));
+				log.warn(ERROR_RESPONSE + mapper.writeValueAsString(response));
 			} catch (Exception e1) {
 			}
 		}

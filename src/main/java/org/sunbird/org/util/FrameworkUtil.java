@@ -129,7 +129,7 @@ public class FrameworkUtil {
         Map<String, String> headers = new HashMap<>();
         headers.put(Constants.AUTHORIZATION, serverProperties.getSbApiKey());
         String url = serverProperties.getLearnerServiceHost() + serverProperties.getOrgSearchUrl();
-        Map<String, Object> termFrameworkCompetencies = (Map<String, Object>) outboundRequestHandler.fetchResultUsingPost(
+        Map<String, Object> termFrameworkCompetencies = outboundRequestHandler.fetchResultUsingPost(
                 url, buildOrgSearchRequest(orgId), headers);
         if (MapUtils.isNotEmpty(termFrameworkCompetencies)) {
             Map<String, Object> result = ((Map<String, Object>) termFrameworkCompetencies.get(Constants.RESULT));

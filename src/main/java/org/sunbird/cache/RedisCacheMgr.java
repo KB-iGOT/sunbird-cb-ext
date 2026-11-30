@@ -23,7 +23,11 @@ import javax.annotation.PostConstruct;
 @Component
 public class RedisCacheMgr {
 
-    private static int cache_ttl = 84600;
+    private static final String CACHE_KEY_VALUE = "Cache_key_value ";
+    private static final String SAVED_IN_REDIS = " is saved in redis";
+    private static final String DELETED_FROM_REDIS = " is deleted from redis";
+
+    private static int cacheTtl = 84600;
 
     @Autowired
     private JedisPool jedisPool;
@@ -41,13 +45,13 @@ public class RedisCacheMgr {
     
     ObjectMapper objectMapper = new ObjectMapper();
 
-    private static int questions_cache_ttl = 84600;
+    private static int questionsCacheTtl = 84600;
 
     @PostConstruct
     public void postConstruct() {
-        this.questions_cache_ttl = cbExtServerProperties.getRedisQuestionsReadTimeOut().intValue();
+        questionsCacheTtl = cbExtServerProperties.getRedisQuestionsReadTimeOut().intValue();
         if (!StringUtils.isEmpty(cbExtServerProperties.getRedisTimeout())) {
-            cache_ttl = Integer.parseInt(cbExtServerProperties.getRedisTimeout());
+            cacheTtl = Integer.parseInt(cbExtServerProperties.getRedisTimeout());
         }
     }
     public void putCache(String key, Object object, int ttl) {
@@ -55,20 +59,20 @@ public class RedisCacheMgr {
             String data = objectMapper.writeValueAsString(object);
             jedis.set(Constants.REDIS_COMMON_KEY + key, data);
             jedis.expire(Constants.REDIS_COMMON_KEY + key, ttl);
-            logger.debug("Cache_key_value " + Constants.REDIS_COMMON_KEY + key + " is saved in redis");
+            logger.debug(CACHE_KEY_VALUE + Constants.REDIS_COMMON_KEY + key + SAVED_IN_REDIS);
         } catch (Exception e) {
             logger.error(e);
         }
     }
     public void putCache(String key, Object object) {
-        putCache(key,object,cache_ttl);
+        putCache(key,object,cacheTtl);
     }
     public void putInQuestionCache(String key, Object object) {
         try (Jedis jedis = jedisPool.getResource()) {
             String data = objectMapper.writeValueAsString(object);
             jedis.set(Constants.REDIS_COMMON_KEY + key, data);
-            jedis.expire(Constants.REDIS_COMMON_KEY + key, questions_cache_ttl);
-            logger.debug("Cache_key_value " + Constants.REDIS_COMMON_KEY + key + " is saved in redis");
+            jedis.expire(Constants.REDIS_COMMON_KEY + key, questionsCacheTtl);
+            logger.debug(CACHE_KEY_VALUE + Constants.REDIS_COMMON_KEY + key + SAVED_IN_REDIS);
         } catch (Exception e) {
             logger.error(e);
         }
@@ -77,20 +81,20 @@ public class RedisCacheMgr {
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.set(Constants.REDIS_COMMON_KEY + key, value);
             jedis.expire(Constants.REDIS_COMMON_KEY + key, ttl);
-            logger.debug("Cache_key_value " + Constants.REDIS_COMMON_KEY + key + " is saved in redis");
+            logger.debug(CACHE_KEY_VALUE + Constants.REDIS_COMMON_KEY + key + SAVED_IN_REDIS);
         } catch (Exception e) {
             logger.error(e);
         }
     }
 
     public void putStringInCache(String key, String value) {
-        putStringInCache(key, value, cache_ttl);
+        putStringInCache(key, value, cacheTtl);
     }
 
     public boolean deleteKeyByName(String key) {
         try (Jedis jedis = jedisPool.getResource()) {
         	jedis.del(Constants.REDIS_COMMON_KEY + key);
-            logger.debug("Cache_key_value " + Constants.REDIS_COMMON_KEY + key + " is deleted from redis");
+            logger.debug(CACHE_KEY_VALUE + Constants.REDIS_COMMON_KEY + key + DELETED_FROM_REDIS);
             return true;
         } catch (Exception e) {
             logger.error(e);
@@ -105,7 +109,7 @@ public class RedisCacheMgr {
             for (String key : keys) {
             	jedis.del(key);
             }
-            logger.info("All Keys starts with " + Constants.REDIS_COMMON_KEY + " is deleted from redis");
+            logger.info("All Keys starts with " + Constants.REDIS_COMMON_KEY + DELETED_FROM_REDIS);
             return true;
         } catch (Exception e) {
             logger.error(e);
@@ -146,7 +150,7 @@ public class RedisCacheMgr {
     }
 
     public List<Map<String, Object>> getAllKeysAndValues() {
-        List<Map<String, Object>> result = new ArrayList<Map<String, Object>>();
+        List<Map<String, Object>> result = new ArrayList<>();
         try (Jedis jedis = jedisPool.getResource()) {
             String keyPattern = Constants.REDIS_COMMON_KEY + "*";
             Map<String, Object> res = new HashMap<>();
@@ -266,10 +270,10 @@ public class RedisCacheMgr {
     public void putCacheAsStringArray(String key, String[] values, Integer ttl) {
         try (Jedis jedis = jedisPool.getResource()) {
             if(null == ttl)
-                ttl = cache_ttl;
+                ttl = cacheTtl;
             jedis.sadd(Constants.REDIS_COMMON_KEY + key, values);
             jedis.expire(Constants.REDIS_COMMON_KEY + key, ttl);
-            logger.debug("Cache_key_value " + Constants.REDIS_COMMON_KEY + key + " is saved in redis");
+            logger.debug(CACHE_KEY_VALUE + Constants.REDIS_COMMON_KEY + key + SAVED_IN_REDIS);
         } catch (Exception e) {
             logger.error("An error occurred while saving data into Redis",e);
         }
@@ -290,7 +294,7 @@ public class RedisCacheMgr {
             String data = objectMapper.writeValueAsString(object);
             jedis.set(Constants.BASIC_PROFILE_KEY + key, data);
             jedis.expire(Constants.BASIC_PROFILE_KEY + key, ttl);
-            logger.debug("Cache_key_value " + Constants.BASIC_PROFILE_KEY + key + " is saved in redis");
+            logger.debug(CACHE_KEY_VALUE + Constants.BASIC_PROFILE_KEY + key + SAVED_IN_REDIS);
         } catch (Exception e) {
             logger.error(e);
         }
@@ -299,7 +303,7 @@ public class RedisCacheMgr {
     public boolean deleteKeyByNameV2(String key) {
         try (Jedis jedis = jedisPool.getResource()) {
             jedis.del(key);
-            logger.debug("Cache_key_value " + key + " is deleted from redis");
+            logger.debug(CACHE_KEY_VALUE + key + DELETED_FROM_REDIS);
             return true;
         } catch (Exception e) {
             logger.error(e);

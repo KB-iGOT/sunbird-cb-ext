@@ -38,7 +38,7 @@ public class OrgDesignationBulkUploadConsumer {
     public void processOrgDesignationBulkUploadMessage(ConsumerRecord<String, String> data) {
         logger.info(
                 "OrgDesignationBulkUploadMessage::processMessage: Received event to initiate Org Designation Bulk Upload Process...");
-        logger.info("Received message:: " + data.value());
+        logger.info("Received message:: {}", data.value());
         try {
             if (StringUtils.isNoneBlank(data.value())) {
                 synchronized (messageBuffer) {

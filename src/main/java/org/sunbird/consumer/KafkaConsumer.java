@@ -2,12 +2,8 @@ package org.sunbird.consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.batik.transcoder.TranscoderInput;
-import org.apache.batik.transcoder.TranscoderOutput;
-import org.apache.batik.transcoder.image.PNGTranscoder;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.jcodings.exception.TranscoderException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +20,6 @@ import org.sunbird.consumer.security.EncryptionService;
 import org.sunbird.storage.service.StorageService;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +63,7 @@ public class KafkaConsumer {
                 logger.error("Error in publicAssessmentCertificateEmailNotification: Invalid Kafka Msg");
             }
         } catch (Exception e) {
-            logger.error("Error while processing the kafka event : " + data);
+            logger.error("Error while processing the kafka event : {}", data);
         }
     }
 
@@ -108,14 +103,14 @@ public class KafkaConsumer {
                         notificationInput.put(Constants.PUBLIC_ASSESSMENT_ID, userCourseEnrollMap.get(Constants.PUBLIC_ASSESSMENT_ID));
                         kafkaProducer.push(serverProperties.getSpringKafkaPublicAssessmentNotificationTopicName(), notificationInput);
                     } else {
-                        logger.error("The certificateId is not present for kafka event : " + data);
+                        logger.error("The certificateId is not present for kafka event : {}", data);
                     }
                 } else {
-                    logger.error("The certPublicUrl is already present for kafka event : " + data);
+                    logger.error("The certPublicUrl is already present for kafka event : {}", data);
                 }
             }
         } catch (Exception e) {
-            logger.error("Error while processing the kafka event : " + data);
+            logger.error("Error while processing the kafka event : {}", data);
         }
     }
 
@@ -147,20 +142,6 @@ public class KafkaConsumer {
         }
     }
 
-    private void convertSvgToPng(String svgString, String outputPath) throws IOException, TranscoderException, org.apache.batik.transcoder.TranscoderException {
-        svgString = cleanInvalidStyles(svgString);
-        svgString = removeImageTags(svgString);
-        ByteArrayInputStream inputStream = new ByteArrayInputStream(svgString.getBytes(StandardCharsets.UTF_8));
-        TranscoderInput input = new TranscoderInput(inputStream);
-        OutputStream outputStream = new FileOutputStream(outputPath);
-        PNGTranscoder transcoder = new PNGTranscoder();
-        TranscoderOutput output = new TranscoderOutput(outputStream);
-        transcoder.transcode(input, output);
-        outputStream.flush();
-        outputStream.close();
-        inputStream.close();
-    }
-
     public static String cleanInvalidStyles(String svgContent) {
         // Replace 'display: inline-block;' with 'display: inline;' or 'display: block;'
         return svgContent.replaceAll("display:\\s*inline-block;", "display: inline;"); // or "display: block;"
@@ -184,8 +165,7 @@ public class KafkaConsumer {
                     JsonNode.class
             );
             if (response.getStatusCode().is2xxSuccessful()) {
-                String printUri = response.getBody().path("result").get("printUri").asText();
-                return printUri;
+                return response.getBody().path("result").get("printUri").asText();
             } else {
                 throw new RuntimeException("Failed to retrieve externalId. Status code: " + response.getStatusCodeValue());
             }
@@ -218,7 +198,7 @@ public class KafkaConsumer {
                     logger.info("Bytes successfully added to the file.");
                 }
             } else {
-                logger.error("Issue while get the data and response is: ", responseEntity);
+                logger.error("Issue while get the data and response is: {}", responseEntity);
             }
         } catch (Exception e) {
             logger.error("Issue while get the data from pdf generator repo", e);

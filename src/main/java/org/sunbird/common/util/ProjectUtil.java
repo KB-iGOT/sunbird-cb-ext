@@ -30,7 +30,7 @@ public class ProjectUtil {
 
 	public static CbExtLogger logger = new CbExtLogger(ProjectUtil.class.getName());
 
-	public static String DEFAULT_BULK_UPLOAD_VERIFICATION_REGEX ="^(?!.*\\n)[a-zA-Z\\s,]+$";
+	public static String defaultBulkUploadVerificationRegex ="^(?!.*\\n)[a-zA-Z\\s,]+$";
 
 	/**
 	 * This method will check incoming value is null or empty it will do empty check
@@ -72,7 +72,7 @@ public class ProjectUtil {
 	}
 
 	public static Map<String, String> getDefaultHeaders() {
-		Map<String, String> headers = new HashMap<String, String>();
+		Map<String, String> headers = new HashMap<>();
 		headers.put(Constants.CONTENT_TYPE, Constants.APPLICATION_JSON);
 		return headers;
 	}
@@ -143,7 +143,7 @@ public class ProjectUtil {
 	public static Boolean validateTag(List<String> tags) {
 		String regEx = PropertiesCache.getInstance().getProperty(Constants.BULK_UPLOAD_VERIFICATION_REGEX);
 		if (StringUtils.isBlank(regEx)) {
-			regEx = DEFAULT_BULK_UPLOAD_VERIFICATION_REGEX;
+			regEx = defaultBulkUploadVerificationRegex;
 		}
 		for (String tag : tags) {
 			if (!tag.matches(regEx)) {
@@ -255,7 +255,7 @@ public class ProjectUtil {
 	}
 
 	public static Map<String, String> getDefaultHeadrs(String userAuthToken) {
-		Map<String, String> headers = new HashMap<String, String>();
+		Map<String, String> headers = new HashMap<>();
 		headers.put(Constants.CONTENT_TYPE, Constants.APPLICATION_JSON);
 		headers.put(Constants.X_AUTH_TOKEN, userAuthToken);
 		return headers;

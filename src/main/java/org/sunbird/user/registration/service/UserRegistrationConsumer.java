@@ -95,11 +95,11 @@ public class UserRegistrationConsumer {
 				serverProperties.getEsProfileIndexType(), userRegistration.getRegistrationCode(),
 				mapper.convertValue(userRegistration, Map.class));
 
-		LOGGER.info("Successfully called ES update request. REST Status ? " + (status != null ? status.name() : null));
+		LOGGER.info("Successfully called ES update request. REST Status ? {}", (status != null ? status.name() : null));
 
 		if (!RestStatus.OK.equals(status)) {
-			LOGGER.info("Failed to update registration status for the document id : "
-					+ userRegistration.getRegistrationCode() + "and status : " + userRegistration.getStatus());
+			LOGGER.info("Failed to update registration status for the document id : {}and status : {}",
+					userRegistration.getRegistrationCode(), userRegistration.getStatus());
 		}
 		// send notification
 		userRegNotificationService.sendNotification(userRegistration);
@@ -109,8 +109,8 @@ public class UserRegistrationConsumer {
 	public void processCreateUserMessage(ConsumerRecord<String, String> data) {
 		try {
 			WfRequest wfRequest = gson.fromJson(data.value(), WfRequest.class);
-			LOGGER.info("Consumed Request in Topic to create user in registration:: "
-					+ mapper.writeValueAsString(wfRequest));
+			LOGGER.info("Consumed Request in Topic to create user in registration:: {}",
+					mapper.writeValueAsString(wfRequest));
 			userRegService.initiateCreateUserFlow(wfRequest.getApplicationId());
 		} catch (Exception e) {
 			LOGGER.error("Failed to process message in Topic to create user in registration.", e);
@@ -121,8 +121,8 @@ public class UserRegistrationConsumer {
 	public void processAutoCreateUserEvent(ConsumerRecord<String, String> data) {
 		try {
 			UserRegistration userRegistration = gson.fromJson(data.value(), UserRegistration.class);
-			LOGGER.info("Consumed Request in Topic to auto create user in registration:: "
-					+ mapper.writeValueAsString(userRegistration));
+			LOGGER.info("Consumed Request in Topic to auto create user in registration:: {}",
+					mapper.writeValueAsString(userRegistration));
 			userRegService.initiateCreateUserFlow(userRegistration.getRegistrationCode());
 			if (StringUtils.isNotEmpty(userRegistration.getRegistrationLink())) {
 				String orgId = userRegistration.getSbOrgId();
@@ -131,7 +131,7 @@ public class UserRegistrationConsumer {
 				if (!ObjectUtils.isEmpty(customeSelfRegistrationEntity)) {
 					long count = customeSelfRegistrationEntity.getNumberOfUsersOnboarded() + 1;
 					qrRegistrationCodeRepository.updateRegistrationQrCodeOnboardUserCount(customeSelfRegistrationEntity.getOrgId(), customeSelfRegistrationEntity.getId(), count);
-					LOGGER.info("Updated the number of user onboarded for orgId : " + orgId + " and uniqueId : " + uniqueCode + " with count : " + count);
+					LOGGER.info("Updated the number of user onboarded for orgId : {} and uniqueId : {} with count : {}", orgId, uniqueCode, count);
 				}
 			}
 		} catch (Exception e) {

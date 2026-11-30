@@ -27,8 +27,8 @@ public class CalendarBulkUploadController {
                                                      @RequestHeader(Constants.X_AUTH_USER_CHANNEL) String channel,
                                                      @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) {
         try {
-            log.info(String.format("bulkupload channel name:%s,OrgId:%s",
-                    ProjectUtil.decodeUrl(channel), rootOrgId));
+            log.info("bulkupload channel name:{},OrgId:{}",
+                    ProjectUtil.decodeUrl(channel), rootOrgId);
             SBApiResponse uploadResponse = calendarBulkUploadService.bulkUploadCalendarEvent(multipartFile, rootOrgId, userAuthToken, ProjectUtil.decodeUrl(channel));
             return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
         } catch (Exception e) {

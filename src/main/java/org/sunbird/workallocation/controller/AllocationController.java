@@ -56,6 +56,7 @@ public class AllocationController {
 		try {
 			out = allocationService.getWaPdf(userId, waId);
 		} catch (Exception e) {
+			// intentionally ignored; a null "out" below triggers the failure response
 		}
 
 		if (out == null) {
@@ -66,8 +67,6 @@ public class AllocationController {
 		headers.setContentType(MediaType.APPLICATION_PDF);
 		headers.add("Content-Disposition", "inline; filename=wa_report.pdf");
 
-		ResponseEntity<?> response = new ResponseEntity<>(out, headers, HttpStatus.OK);
-
-		return response;
+		return new ResponseEntity<>(out, headers, HttpStatus.OK);
 	}
 }

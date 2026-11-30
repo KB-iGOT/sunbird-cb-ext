@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
-import org.jboss.resteasy.spi.ApplicationException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -12,7 +11,6 @@ import org.springframework.util.CollectionUtils;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.Config;
 import org.sunbird.common.model.NotificationAsyncRequest;
-import org.sunbird.common.model.NotificationRequest;
 import org.sunbird.common.model.Template;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.Constants;
@@ -89,7 +87,7 @@ public class CbplanContentConsumer {
             } else {
                 logger.error("User search returns empty result for Id: " + mdoAdminId, new Exception());
             }
-            logger.info(String.format("Completed request for content. Time taken: ", (System.currentTimeMillis() - startTime)));
+            logger.info(String.format("Completed request for content. Time taken: %s", (System.currentTimeMillis() - startTime)));
         } catch (Exception e) {
             logger.error("Exception occurred while sending email : " + e.getMessage(), e);
         }
@@ -118,9 +116,9 @@ public class CbplanContentConsumer {
                         HashMap<String, Object> personalDetails = (HashMap<String, Object>) profileDetails
                                 .get(Constants.PERSONAL_DETAILS);
                         if (!CollectionUtils.isEmpty(personalDetails)
-                                && personalDetails.get(Constants.PRIMARY_EMAIL) != null) {
-                            if (rootOrgIds.contains(rootOrgId))
-                                providerIdEmails.add((String) personalDetails.get(Constants.PRIMARY_EMAIL));
+                                && personalDetails.get(Constants.PRIMARY_EMAIL) != null
+                                && rootOrgIds.contains(rootOrgId)) {
+                            providerIdEmails.add((String) personalDetails.get(Constants.PRIMARY_EMAIL));
                         }
                     }
                 }
@@ -145,40 +143,6 @@ public class CbplanContentConsumer {
         request.put(Constants.FIELDS_CONSTANT, Arrays.asList("profileDetails.personalDetails.primaryEmail", Constants.ROOT_ORG_ID));
         requestObject.put(Constants.REQUEST, request);
         return requestObject;
-    }
-
-    private void sendNotificationToProviders(Map<String, Object> mailNotificationDetails) {
-        List<String> providerIdList = (List<String>) mailNotificationDetails.get(Constants.PROVIDER_EMAIL_ID_LIST);
-        String mdoName = (String) mailNotificationDetails.get(Constants.MDO_NAME);
-        String mdoAdminEmail = (String) mailNotificationDetails.get(Constants.COPY_EMAIL);
-
-        Map<String, Object> params = new HashMap<>();
-        NotificationRequest notificationRequest = new NotificationRequest();
-        notificationRequest.setDeliveryType(Constants.MESSAGE);
-        notificationRequest.setIds(providerIdList);
-        notificationRequest.setMode(Constants.EMAIL);
-        notificationRequest.setCopyEmail(Collections.singletonList(mdoAdminEmail));
-
-        params.put(Constants.MDO_NAME_PARAM, mdoName);
-        params.put(Constants.NAME, mdoName);
-        params.put(Constants.COMPETENCY_AREA_PARAM, mailNotificationDetails.get(Constants.COMPETENCY_AREA));
-        params.put(Constants.COMPETENCY_THEME_PARAM, mailNotificationDetails.get(Constants.COMPETENCY_THEMES));
-        params.put(Constants.COMPETENCY_SUB_THEME_PARAM, mailNotificationDetails.get(Constants.COMPETENCY_SUB_THEMES));
-        params.put(Constants.DESCRIPTION, mailNotificationDetails.get(Constants.DESCRIPTION));
-        params.put(Constants.FROM_EMAIL, configuration.getSupportEmail());
-        params.put(Constants.ORG_NAME, mdoName);
-        Template template = new Template(constructEmailTemplate(configuration.getCbplanContentRequestTemplate(), params),configuration.getCbplanContentRequestTemplate(), params);
-        template.setParams(params);
-        Config config = new Config();
-        config.setSubject(Constants.REQUEST_CONTENT_SUBJECT);
-        config.setSender(configuration.getSupportEmail());
-        Map<String, Object> req = new HashMap<>();
-        notificationRequest.setTemplate(template);
-        notificationRequest.setConfig(config);
-        Map<String, List<NotificationRequest>> notificationMap = new HashMap<>();
-        notificationMap.put(Constants.NOTIFICATIONS, Collections.singletonList(notificationRequest));
-        req.put(Constants.REQUEST, notificationMap);
-        sendNotification(req, configuration.getNotifyServicePath());
     }
 
     private void sendNotification(Map<String, Object> request, String urlPath) {

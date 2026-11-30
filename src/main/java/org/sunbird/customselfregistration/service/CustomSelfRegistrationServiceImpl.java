@@ -21,7 +21,6 @@ import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.ProjectUtil;
-import org.sunbird.core.exception.BadRequestException;
 import org.sunbird.org.model.CustomeSelfRegistrationEntity;
 import org.sunbird.customselfregistration.model.CustomSelfRegistrationModel;
 import org.sunbird.org.repository.CustomSelfRegistrationRepository;
@@ -54,6 +53,12 @@ import java.util.regex.Pattern;
 @Service
 public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistrationService {
     private final Logger logger = LoggerFactory.getLogger(CustomSelfRegistrationServiceImpl.class);
+
+    private static final String ASIA_KOLKATA_ZONE_ID = "Asia/Kolkata";
+    private static final String DATE_TIME_FORMAT_PATTERN = "yyyy-MM-dd HH:mm:ss.SSS";
+    private static final String EXPIRED_STATUS = "expired";
+    private static final String AND_ID_SEPARATOR = " and id ";
+    private static final String REGISTRATION_LINK_MISSING_MSG = "Registration link is missing";
 
     @Autowired
     AccessTokenValidator accessTokenValidator;
@@ -135,7 +140,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
      * @return A map containing the result of the update operation.
      */
     private Map<String, Object> updateOrgDetailsToDB(String authUserToken, CustomSelfRegistrationModel customSelfRegistrationModel) {
-        logger.info("CustomSelfRegistrationServiceImpl::updateOrgDetailsToDB:Updating the Org details for the organization." + customSelfRegistrationModel.getOrgId());
+        logger.info("CustomSelfRegistrationServiceImpl::updateOrgDetailsToDB:Updating the Org details for the organization.{}", customSelfRegistrationModel.getOrgId());
         Map<String, Object> request = new HashMap<>();
         Map<String, Object> updateRequest = new HashMap<>();
         Map<String, String> headerValues = new HashMap<>();
@@ -198,19 +203,19 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
         headerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, Constants.VM);
         headerDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_HEADER);
         // Log the header details for debugging purposes
-        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails : Header details: " + headerDetails);
+        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails : Header details: {}", headerDetails);
         pdfDetails.put(Constants.HEADER, headerDetails);
         HashMap<String, String> bodyDetails = new HashMap<>();
         bodyDetails.put(Constants.BUDGET_DOC_FILE_TYPE, Constants.VM);
         bodyDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_BODY_QR);
         pdfDetails.put(Constants.BODY, bodyDetails);
-        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails :Body details:" + bodyDetails);
+        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails :Body details:{}", bodyDetails);
         HashMap<String, String> footerDetails = new HashMap<>();
         footerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, Constants.VM);
         footerDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_FOOTER);
-        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails :Footer details: " + footerDetails);
+        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails :Footer details: {}", footerDetails);
         pdfDetails.put(Constants.FOOTER, footerDetails);
-        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails :PDF template details: " + pdfDetails);
+        logger.info("CustomSelfRegistrationServiceImpl::populatePDFTemplateDetails :PDF template details: {}", pdfDetails);
         // Return the populated PDF template details
         return pdfDetails;
     }
@@ -230,8 +235,8 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
         HashMap<String, String> footerParams = new HashMap<>();
         footerParams.put(Constants.PROGRAM_NAME, Constants.EMPTY);
         params.put(Constants.FOOTER, footerParams);
-        logger.info("CustomSelfRegistrationServiceImpl::populatePDFParams : Footer parameters: " + footerParams);
-        logger.info("CustomSelfRegistrationServiceImpl::populatePDFParams : PDF parameters:  " + params);
+        logger.info("CustomSelfRegistrationServiceImpl::populatePDFParams : Footer parameters: {}", footerParams);
+        logger.info("CustomSelfRegistrationServiceImpl::populatePDFParams : PDF parameters:  {}", params);
         return params;
     }
 
@@ -254,10 +259,10 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
             String orgName= (String) cassandraResponse.get(0).get(Constants.ORG_NAME_LOWERCASE);
             session.put(Constants.ORGANISATION_NAME,orgName);
             session.put(Constants.ORGANISATIONLOGO, (String) cassandraResponse.get(0).get(Constants.LOGO));
-            logger.info("CustomSelfRegistrationServiceImpl::populateSession : Session information: " + session.get(Constants.ORGANIZATION_ID) +" "+ session.get(Constants.ORGANISATION_NAME));
+            logger.info("CustomSelfRegistrationServiceImpl::populateSession : Session information: {} {}", session.get(Constants.ORGANIZATION_ID), session.get(Constants.ORGANISATION_NAME));
             return session;
         } else {
-            logger.info("Cassadra records not found for this orgid : "+orgId);
+            logger.info("Cassadra records not found for this orgid : {}", orgId);
             throw new InternalServerErrorException("No data found for this orgId : "+orgId);
         }
     }
@@ -271,7 +276,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
      */
     public String generateCustomSelfRegistrationQRCode(String qrCodeBody, String filePath) {
         File qrCodeFile = QRCode.from(qrCodeBody).to(ImageType.JPG).withSize(750,750).file(filePath);
-        logger.info("CustomSelfRegistrationServiceImpl::generateCustomSelfRegistrationQRCode : Generated QR code file path:" + qrCodeFile.getAbsolutePath());
+        logger.info("CustomSelfRegistrationServiceImpl::generateCustomSelfRegistrationQRCode : Generated QR code file path:{}", qrCodeFile.getAbsolutePath());
         return qrCodeFile.getAbsolutePath();
     }
 
@@ -297,7 +302,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
             }
             // Construct the framework read URL
             String url = serverProperties.getKmBaseHost() + serverProperties.getFrameworkReadEndpoint() + Constants.SLASH + frameworkID;
-            logger.info("CustomSelfRegistrationServiceImpl::validateDesignation:framework read url:: " + url);
+            logger.info("CustomSelfRegistrationServiceImpl::validateDesignation:framework read url:: {}", url);
 
             Map<String, Object> frameworkReadResponse = (Map<String, Object>) outboundRequestHandlerService.fetchResult(url);
 
@@ -395,7 +400,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
      */
     private boolean isDesignationMappedToOrg(String orgId, SBApiResponse response) {
         if (!validateDesignation(orgId)) {
-            logger.info("CustomSelfRegistrationServiceImpl::isDesignationMappedToOrg:Designation is not mapped to the organization: " + orgId);
+            logger.info("CustomSelfRegistrationServiceImpl::isDesignationMappedToOrg:Designation is not mapped to the organization: {}", orgId);
             response.getParams().setStatus(HttpStatus.OK.toString());
             response.getParams().setErrmsg("Designation is not mapped to the organization");
             response.setResponseCode(HttpStatus.OK);
@@ -469,7 +474,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
         Map<String, Object> data = updateOrgDetailsToDB(authUserToken, customSelfRegistrationModel);
         updateQRCodeDetailsToDB(customSelfRegistrationModel);
         if (MapUtils.isEmpty(data) || !data.get(Constants.RESPONSE_CODE).equals(Constants.OK)) {
-            logger.info("CustomSelfRegistrationServiceImpl::processSuccessfulUpload:Failed to update Org details for organization: " + customSelfRegistrationModel.getOrgId());
+            logger.info("CustomSelfRegistrationServiceImpl::processSuccessfulUpload:Failed to update Org details for organization: {}", customSelfRegistrationModel.getOrgId());
             setInternalServerError(response, "Error while updating the organization details");
         }else {
             response = new SBApiResponse();
@@ -541,14 +546,14 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
      * @return A CustomSelfRegistrationModel instance.
      */
     public CustomSelfRegistrationModel getCustomSelfRegistrationModel(Map<String, Object> requestBody, String orgId, String registrationLink, File qrCodeFile,File qrCodeLogoFile, String userId, String uniqueId) {
-        logger.info("CustomSelfRegistrationServiceImpl::getCustomSelfRegistrationModel : Creating the CustomSelfRegistrationModel instance for organization: " + orgId);
-        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
+        logger.info("CustomSelfRegistrationServiceImpl::getCustomSelfRegistrationModel : Creating the CustomSelfRegistrationModel instance for organization: {}", orgId);
+        ZoneId zoneId = ZoneId.of(ASIA_KOLKATA_ZONE_ID);
         ZonedDateTime registrationStartDateLong = Instant.ofEpochMilli(Long.parseLong(String.valueOf(requestBody.get(Constants.REGISTRATION_START_DATE)))).atZone(zoneId);
         ZonedDateTime registrationEndDateLong = Instant.ofEpochMilli(Long.parseLong(String.valueOf(requestBody.get(Constants.REGISTRATION_END_DATE)))).atZone(zoneId)
                 .withHour(23)
                 .withMinute(59)
                 .withSecond(59);
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(DATE_TIME_FORMAT_PATTERN);
         String formattedRegistrationStartDate = registrationStartDateLong.format(formatter);
         String formattedRegistrationEndDate = registrationEndDateLong.format(formatter);
         return CustomSelfRegistrationModel.builder()
@@ -580,7 +585,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
                 filter(qrCodeDetails -> Constants.ACTIVE.equalsIgnoreCase(qrCodeDetails.getStatus())).
                 forEach(qrCodeDetails -> {
                     try {
-                        qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(qrCodeDetails.getOrgId(), qrCodeDetails.getId(), "expired");
+                        qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(qrCodeDetails.getOrgId(), qrCodeDetails.getId(), EXPIRED_STATUS);
                     } catch (Exception e) {
                         logger.error("CustomSelfRegistrationServiceImpl::getCustomSelfRegistrationModel :Failed to update QR code with ID {}: {}", qrCodeDetails.getId(), e.getMessage());
                     }
@@ -666,8 +671,8 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
         // Validate the request body
         String orgId = validateRequestBody(requestBody, outgoingResponse);
         if (StringUtils.isBlank(orgId)) return outgoingResponse;
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
-        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(DATE_TIME_FORMAT_PATTERN);
+        ZoneId zoneId = ZoneId.of(ASIA_KOLKATA_ZONE_ID);
         LocalDateTime currentDate = LocalDateTime.now(zoneId);
         List<CustomeSelfRegistrationEntity> qrRegistrationCodeByOrgIds = qrRegistrationCodeRepository.findAllByOrgId(orgId);
         List<String> orgIds = new ArrayList<>();
@@ -678,12 +683,12 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
                 try {
                     LocalDateTime endDate = LocalDateTime.parse(endDateStr, formatter);
                     if (currentDate.isAfter(endDate)) {
-                        qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(record.getOrgId(), record.getId(), "expired");
+                        qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(record.getOrgId(), record.getId(), EXPIRED_STATUS);
                         orgIds.add(record.getOrgId() + "-" + record.getId());
-                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId " + orgId + " and id " + record.getId());
+                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
                     }
                 } catch (Exception e) {
-                    logger.error("Error while updating the data for the orgId " + orgId + " and id " + record.getId());
+                    logger.error("Error while updating the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
                 }
             }
         }
@@ -746,23 +751,23 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
         }
         String errMsgForRegistration = validateRegistrationLink(orgId, uniqueCode,outgoingResponse);
         if (StringUtils.isNotEmpty(errMsgForRegistration)) return outgoingResponse;
-        logger.info("CustomSelfRegistrationServiceImpl::isRegistrationQRActive :" + orgId + " " + uniqueCode);
+        logger.info("CustomSelfRegistrationServiceImpl::isRegistrationQRActive :{} {}", orgId, uniqueCode);
         CustomeSelfRegistrationEntity customeSelfRegistrationEntity = qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId(orgId, uniqueCode);
         if (Objects.isNull(customeSelfRegistrationEntity)) {
-            logger.info("CustomSelfRegistrationServiceImpl::isRegistrationQRActive : No registration data found for orgId " + orgId + " and uniqueCode " + uniqueCode);
+            logger.info("CustomSelfRegistrationServiceImpl::isRegistrationQRActive : No registration data found for orgId {} and uniqueCode {}", orgId, uniqueCode);
             outgoingResponse.getParams().setStatus(Constants.FAILED);
-            outgoingResponse.getParams().setErrmsg("Registration link is missing");
+            outgoingResponse.getParams().setErrmsg(REGISTRATION_LINK_MISSING_MSG);
             outgoingResponse.setResponseCode(HttpStatus.BAD_REQUEST);
             return outgoingResponse;
         }
         String startDate = customeSelfRegistrationEntity.getStartDate();
         String endDate = customeSelfRegistrationEntity.getEndDate();
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(DATE_TIME_FORMAT_PATTERN);
         ZonedDateTime registrationStartDate = ZonedDateTime.parse(startDate, formatter.withZone(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE)));
         ZonedDateTime registrationEndDate = ZonedDateTime.parse(endDate, formatter.withZone(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE)));
         ZonedDateTime currentDateTime = ZonedDateTime.now(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE));
         if (currentDateTime.isAfter(registrationStartDate) && currentDateTime.isBefore(registrationEndDate) && customeSelfRegistrationEntity.getStatus().equals(Constants.ACTIVE)) {
-            logger.info("CustomSelfRegistrationServiceImpl::isRegistrationQRActive : Registration link is active for orgId " + orgId + " and uniqueCode " + uniqueCode);
+            logger.info("CustomSelfRegistrationServiceImpl::isRegistrationQRActive : Registration link is active for orgId {} and uniqueCode {}", orgId, uniqueCode);
             outgoingResponse.getParams().setStatus(Constants.OK);
             outgoingResponse.getParams().setErrmsg("Registration link is active");
             outgoingResponse.setResponseCode(HttpStatus.OK);
@@ -788,9 +793,9 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
             return "Request Body is missing";
         } else if (StringUtils.isBlank((String) request.get("registrationLink"))) {
             response.getParams().setStatus(Constants.FAILED);
-            response.getParams().setErrmsg("Registration link is missing");
+            response.getParams().setErrmsg(REGISTRATION_LINK_MISSING_MSG);
             response.setResponseCode(HttpStatus.BAD_REQUEST);
-            return "Registration link is missing";
+            return REGISTRATION_LINK_MISSING_MSG;
         }
         return "";
     }
@@ -822,8 +827,8 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
     public SBApiResponse expireRegistrationQRCodesByCronJob() {
         logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes");
         SBApiResponse outgoingResponse = ProjectUtil.createDefaultResponse(Constants.CUSTOM_SELF_REGISTRATION_CREATE_API);
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
-        ZoneId zoneId = ZoneId.of("Asia/Kolkata");
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(DATE_TIME_FORMAT_PATTERN);
+        ZoneId zoneId = ZoneId.of(ASIA_KOLKATA_ZONE_ID);
         LocalDateTime currentDate = LocalDateTime.now(zoneId);
         List<CustomeSelfRegistrationEntity> qrRegistrationCodeByOrgIds = qrRegistrationCodeRepository.findAll();
         List<String> orgIds = new ArrayList<>();
@@ -835,12 +840,12 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
                 try {
                     LocalDateTime endDate = LocalDateTime.parse(endDateStr, formatter);
                     if (currentDate.isAfter(endDate)) {
-                        qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(record.getOrgId(), record.getId(), "expired");
+                        qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(record.getOrgId(), record.getId(), EXPIRED_STATUS);
                         orgIds.add(record.getOrgId() + "-" + record.getId());
-                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId " + orgId + " and id " + record.getId());
+                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
                     }
                 } catch (Exception e) {
-                    logger.error("Error while updating the data for the orgId " + orgId + " and id " + record.getId());
+                    logger.error("Error while updating the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
                 }
             }
         }
@@ -861,10 +866,10 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
      * @return an error message if the validation fails, or an empty string if it succeeds
      */
     private String validateRegistrationLink(String orgId, String uniqueCode, SBApiResponse outgoingResponse) {
-        logger.info("CustomSelfRegistrationServiceImpl::validateRegistrationLink" + orgId + " " + uniqueCode);
+        logger.info("CustomSelfRegistrationServiceImpl::validateRegistrationLink{} {}", orgId, uniqueCode);
         List<Map<String, Object>> orgDetails = fetchOrgDetailsById(orgId);
         if (Objects.isNull(orgDetails) || orgDetails.isEmpty()) {
-            logger.info("CustomSelfRegistrationServiceImpl::validateRegistrationLink : No data found for orgId :" + orgId);
+            logger.info("CustomSelfRegistrationServiceImpl::validateRegistrationLink : No data found for orgId :{}", orgId);
             outgoingResponse.getParams().setStatus(Constants.FAILED);
             outgoingResponse.getParams().setErrmsg("Invalid Organisation is Provided in the Registration Link");
             outgoingResponse.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -872,7 +877,7 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
         }
         CustomeSelfRegistrationEntity customeSelfRegistrationEntity = qrRegistrationCodeRepository.findAllByUniqueId(uniqueCode);
         if (Objects.isNull(customeSelfRegistrationEntity)) {
-            logger.info("CustomSelfRegistrationServiceImpl::validateRegistrationLink : No data found for uniqueCode :" + uniqueCode);
+            logger.info("CustomSelfRegistrationServiceImpl::validateRegistrationLink : No data found for uniqueCode :{}", uniqueCode);
             outgoingResponse.getParams().setStatus(Constants.FAILED);
             outgoingResponse.getParams().setErrmsg("Invalid Unique Code is Provided in the Registration Link");
             outgoingResponse.setResponseCode(HttpStatus.BAD_REQUEST);

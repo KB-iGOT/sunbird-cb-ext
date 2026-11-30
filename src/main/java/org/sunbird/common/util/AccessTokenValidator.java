@@ -86,8 +86,8 @@ public class AccessTokenValidator {
         int currentTime = Time.currentTime();
         boolean retValue = (currentTime > expiration);
         if (retValue) {
-            logger.warn(String.format("Received expired auth token request. Current time: {}, Token expire time: {}",
-                    currentTime, expiration));
+            logger.warn("Received expired auth token request. Current time: {}, Token expire time: {}",
+                    currentTime, expiration);
         }
         return retValue;
     }

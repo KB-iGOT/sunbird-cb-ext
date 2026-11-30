@@ -39,6 +39,8 @@ import java.util.*;
 @Service
 public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService {
 
+    private static final String INVALID_COLUMN_TYPE_STRING_FORMAT = "Invalid column type. Expecting string format";
+
     private Logger logger = LoggerFactory.getLogger(CalendarBulkUploadServiceImpl.class);
 
     @Autowired
@@ -84,7 +86,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
             SBApiResponse uploadResponse = storageService.uploadFile(multipartFile, serverConfig.getCalendarEventBulkUploadContainerName());
             if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
                 setErrorData(response, String.format("Failed to upload file. Error: %s",
-                        (String) uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
+                        uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
 
@@ -114,7 +116,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
             kafkaProducer.pushWithKey(serverConfig.getCalendarEventBulkUploadTopic(), uploadedFile, orgId);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process calendar Event bulk upload request. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to process calendar Event bulk upload request. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -135,19 +137,18 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                 storageService.downloadFile(inputDataMap.get(Constants.FILE_NAME), serverConfig.getCalendarEventBulkUploadContainerName());
                 processBulkUpload(inputDataMap);
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
             logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
                     e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("UserBulkUploadService:: initiateUserBulkUploadProcess: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("UserBulkUploadService:: initiateUserBulkUploadProcess: Completed. Time taken: {} milli-seconds", duration);
     }
 
     private boolean isFileExistForProcessingForOrg(String mdoId) {
-        Map<String, Object> bulkUplaodPrimaryKey = new HashMap<String, Object>();
+        Map<String, Object> bulkUplaodPrimaryKey = new HashMap<>();
         bulkUplaodPrimaryKey.put(Constants.ROOT_ORG_ID, mdoId);
         List<String> fields = Arrays.asList(Constants.ROOT_ORG_ID, Constants.IDENTIFIER, Constants.STATUS);
 
@@ -229,7 +230,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                 }
                 int count = 0;
                 while (rowIterator.hasNext()) {
-                    logger.info("CalendarBulkUploadService:: Record " + count++);
+                    logger.info("CalendarBulkUploadService:: Record {}", count++);
                     long duration = 0;
                     long startTime = System.currentTimeMillis();
                     StringBuffer str = new StringBuffer();
@@ -245,7 +246,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                         if (nextRow.getCell(0).getCellType() == CellType.STRING) {
                             eventInfoMap.put(Constants.NAME, nextRow.getCell(0).getStringCellValue().trim());
                         } else {
-                            invalidErrList.add("Invalid column type. Expecting string format");
+                            invalidErrList.add(INVALID_COLUMN_TYPE_STRING_FORMAT);
                         }
                     }
                     if (nextRow.getCell(1) == null || nextRow.getCell(1).getCellType() == CellType.BLANK) {
@@ -254,7 +255,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                         if (nextRow.getCell(1).getCellType() == CellType.STRING) {
                             eventInfoMap.put(Constants.REGISTRATION_LINK, nextRow.getCell(1).getStringCellValue().trim());
                         } else {
-                            invalidErrList.add("Invalid column type. Expecting string format");
+                            invalidErrList.add(INVALID_COLUMN_TYPE_STRING_FORMAT);
                         }
                     }
                     if (nextRow.getCell(2) == null || nextRow.getCell(2).getCellType() == CellType.BLANK) {
@@ -263,7 +264,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                         if (nextRow.getCell(2).getCellType() == CellType.STRING) {
                             eventInfoMap.put(Constants.DESCRIPTION, nextRow.getCell(2).getStringCellValue().trim());
                         } else {
-                            invalidErrList.add("Invalid column type. Expecting string format");
+                            invalidErrList.add(INVALID_COLUMN_TYPE_STRING_FORMAT);
                         }
                     }
                     if (nextRow.getCell(3) == null || nextRow.getCell(3).getCellType() == CellType.BLANK) {
@@ -272,7 +273,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                         if (nextRow.getCell(3).getCellType() == CellType.STRING) {
                             eventInfoMap.put(Constants.EVENT_TYPE, nextRow.getCell(3).getStringCellValue().trim());
                         } else {
-                            invalidErrList.add("Invalid column type. Expecting string format");
+                            invalidErrList.add(INVALID_COLUMN_TYPE_STRING_FORMAT);
                         }
                     }
                     if (nextRow.getCell(4) == null || nextRow.getCell(4).getCellType() == CellType.BLANK) {
@@ -327,7 +328,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                             eventVenueInfo.put(Constants.ADDRESS, nextRow.getCell(8).getStringCellValue().trim());
                             eventInfoMap.put(Constants.LOCATION, eventVenueInfo);
                         } else {
-                            invalidErrList.add("Invalid column type. Expecting string format");
+                            invalidErrList.add(INVALID_COLUMN_TYPE_STRING_FORMAT);
                         }
                     }
                     eventInfoMap.put(Constants.SOURCE_NAME, (inputDataMap.get(Constants.ORG_NAME)));
@@ -421,8 +422,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                         }
                     }
                     duration = System.currentTimeMillis() - startTime;
-                    logger.info("UserBulkUploadService:: Record Completed. Time taken: "
-                            + duration + " milli-seconds");
+                    logger.info("UserBulkUploadService:: Record Completed. Time taken: {} milli-seconds", duration);
                 }
                 if (totalRecordsCount == 0) {
                     XSSFRow row = sheet.createRow(sheet.getLastRowNum() + 1);
@@ -470,8 +470,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
         fileOut.close();
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverConfig.getCalendarEventBulkUploadContainerName(), serverConfig.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s",
-                    uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}", uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;

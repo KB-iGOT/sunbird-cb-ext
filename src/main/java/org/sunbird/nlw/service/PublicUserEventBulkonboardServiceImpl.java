@@ -111,7 +111,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
             response.getResult().putAll(uploadedFile);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process event user bulk onboard request. Error: ", e.getMessage()));
+                    String.format("Failed to process event user bulk onboard request. Error: %s", e.getMessage()));
         }
         return response;
     }
@@ -123,7 +123,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
     }
 
     private boolean isFileExistForProcessing(String eventId) {
-        Map<String, Object> bulkUplaodPrimaryKey = new HashMap<String, Object>();
+        Map<String, Object> bulkUplaodPrimaryKey = new HashMap<>();
         bulkUplaodPrimaryKey.put(Constants.PUBLIC_CONTEXT_ID, eventId);
         List<String> fields = Arrays.asList(Constants.PUBLIC_CONTEXT_ID, Constants.IDENTIFIER, Constants.STATUS);
 
@@ -221,7 +221,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
             response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get user event bulk onboard request status. Error: ", e.getMessage()));
+                    String.format("Failed to get user event bulk onboard request status. Error: %s", e.getMessage()));
         }
         return response;
     }
@@ -249,6 +249,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
                     file.delete();
                 }
             } catch (Exception e1) {
+                // Ignore failure to delete the temporary downloaded file
             }
         }
     }

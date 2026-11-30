@@ -22,7 +22,7 @@ public class OrgDesignationCompetencyBulkUploadConsumer {
     public void processOrgDesignationCompetencyBulkUploadMessage(ConsumerRecord<String, String> data) {
         logger.info(
                 "OrgDesignationCompetencyBulkUploadMessage::processMessage: Received event to initiate Org Competency Designation Bulk Upload Process...");
-        logger.info("Received message:: " + data.value());
+        logger.info("Received message:: {}", data.value());
         try {
             if (StringUtils.isNoneBlank(data.value())) {
                 CompletableFuture.runAsync(() -> {

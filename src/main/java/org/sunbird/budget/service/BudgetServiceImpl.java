@@ -30,6 +30,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class BudgetServiceImpl implements BudgetService {
+	private static final String BUDGET_YEAR_LABEL = ", BudgetYear: ";
+	private static final String FAILED_TO_FIND_BUDGET_SCHEME_FOR_ORG_ID = "Failed to find BudgetScheme for OrgId: ";
+	private static final String ID_LABEL = ", Id: ";
+	private static final String EMPTY_FIELDS_MSG = "One or more required fields are empty. Empty fields ";
 	private ObjectMapper mapper = new ObjectMapper();
 	private SimpleDateFormat dateFormatter = new SimpleDateFormat(Constants.DATE_FORMAT);
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
@@ -52,7 +56,7 @@ public class BudgetServiceImpl implements BudgetService {
 
 			if (!existingDataList.isEmpty()) {
 				String errMsg = "Budget Scheme exist for given name. Failed to create BudgetInfo for OrgId: "
-						+ data.getOrgId() + ", BudgetYear: " + data.getBudgetYear() + ", SchemeName: "
+						+ data.getOrgId() + BUDGET_YEAR_LABEL + data.getBudgetYear() + ", SchemeName: "
 						+ data.getSchemeName();
 				logger.error(errMsg);
 				response.getParams().setErr(errMsg);
@@ -96,8 +100,8 @@ public class BudgetServiceImpl implements BudgetService {
 					Constants.TABLE_ORG_BUDGET_SCHEME, propertyMap, new ArrayList<>());
 
 			if (existingBudgetInfo.isEmpty()) {
-				String errMsg = "Failed to find BudgetScheme for OrgId: " + docInfo.getOrgId() + ", Id: "
-						+ docInfo.getId() + ", BudgetYear: " + docInfo.getBudgetYear();
+				String errMsg = FAILED_TO_FIND_BUDGET_SCHEME_FOR_ORG_ID + docInfo.getOrgId() + ID_LABEL
+						+ docInfo.getId() + BUDGET_YEAR_LABEL + docInfo.getBudgetYear();
 				logger.error(errMsg);
 				response.getParams().setErrmsg(errMsg);
 				response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -162,7 +166,7 @@ public class BudgetServiceImpl implements BudgetService {
 			errMsg = "No Budget Year Collection found for Org: " + orgId;
 		} else {
 			budgetResponseList = getSpecificBudgetYearDetails(orgId, budgetYear);
-			errMsg = "No Budget Scheme found for Org: " + orgId + ", BudgetYear: " + budgetYear;
+			errMsg = "No Budget Scheme found for Org: " + orgId + BUDGET_YEAR_LABEL + budgetYear;
 		}
 
 		if (CollectionUtils.isEmpty(budgetResponseList)) {
@@ -191,8 +195,8 @@ public class BudgetServiceImpl implements BudgetService {
 			List<Map<String, Object>> existingBudgetInfo = cassandraOperation.getRecordsByProperties(Constants.KEYSPACE_SUNBIRD,
 					Constants.TABLE_ORG_BUDGET_SCHEME, keyMap, null);
 			if (existingBudgetInfo.isEmpty()) {
-				String errMsg = "Failed to find BudgetScheme for OrgId: " + data.getOrgId() + ", Id: " + data.getId()
-						+ ", BudgetYear: " + data.getBudgetYear();
+				String errMsg = FAILED_TO_FIND_BUDGET_SCHEME_FOR_ORG_ID + data.getOrgId() + ID_LABEL + data.getId()
+						+ BUDGET_YEAR_LABEL + data.getBudgetYear();
 				logger.error(errMsg);
 				response.getParams().setErrmsg(errMsg);
 				response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -207,15 +211,14 @@ public class BudgetServiceImpl implements BudgetService {
 				if (!CollectionUtils.isEmpty(existingList)) {
 					boolean isOtherRecordExist = false;
 					for (Map<String, Object> map : existingList) {
-						if (!((String) map.get(Constants.ID)).equalsIgnoreCase(data.getId())) {
-							if (((String) map.get(Constants.SCHEME_NAME)).equalsIgnoreCase(data.getSchemeName())) {
-								isOtherRecordExist = true;
-							}
+						if (!((String) map.get(Constants.ID)).equalsIgnoreCase(data.getId())
+								&& ((String) map.get(Constants.SCHEME_NAME)).equalsIgnoreCase(data.getSchemeName())) {
+							isOtherRecordExist = true;
 						}
 					}
 					if (isOtherRecordExist) {
 						String errMsg = "Budget Scheme exist for given name. Failed to update BudgetInfo for OrgId: "
-								+ data.getOrgId() + ", BudgetYear: " + data.getBudgetYear() + ", SchemeName: "
+								+ data.getOrgId() + BUDGET_YEAR_LABEL + data.getBudgetYear() + ", SchemeName: "
 								+ data.getSchemeName();
 						logger.error(errMsg);
 						response.getParams().setErr(errMsg);
@@ -272,7 +275,7 @@ public class BudgetServiceImpl implements BudgetService {
 				response.getParams().setStatus(Constants.SUCCESSFUL);
 				response.setResponseCode(HttpStatus.OK);
 			} else {
-				String errMsg = "Failed to find BudgetScheme for OrgId: " + orgId + ", Id: " + id + ", BudgetYear: "
+				String errMsg = FAILED_TO_FIND_BUDGET_SCHEME_FOR_ORG_ID + orgId + ID_LABEL + id + BUDGET_YEAR_LABEL
 						+ budgetYear;
 				logger.error(errMsg);
 				response.getParams().setErrmsg(errMsg);
@@ -301,8 +304,8 @@ public class BudgetServiceImpl implements BudgetService {
 			if (!budgetInfo.isEmpty()) {
 				BudgetInfo budgetInfoModel = mapper.convertValue(budgetInfo.get(0), BudgetInfo.class);
 				if (CollectionUtils.isEmpty(budgetInfoModel.getProofDocs())) {
-					String errMsg = "Failed to find BudgetScheme for OrgId: " + orgId + ", Id: " + budgetDetailsId
-							+ ", BudgetYear: " + budgetYear;
+					String errMsg = FAILED_TO_FIND_BUDGET_SCHEME_FOR_ORG_ID + orgId + ID_LABEL + budgetDetailsId
+							+ BUDGET_YEAR_LABEL + budgetYear;
 					logger.error(errMsg);
 					response.getParams().setErrmsg(errMsg);
 					response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -334,8 +337,8 @@ public class BudgetServiceImpl implements BudgetService {
 					response.setResponseCode(HttpStatus.OK);
 				}
 			} else {
-				String errMsg = "Failed to find BudgetScheme for OrgId: " + orgId + ", Id: " + budgetDetailsId
-						+ ", BudgetYear: " + budgetYear;
+				String errMsg = FAILED_TO_FIND_BUDGET_SCHEME_FOR_ORG_ID + orgId + ID_LABEL + budgetDetailsId
+						+ BUDGET_YEAR_LABEL + budgetYear;
 				logger.error(errMsg);
 				response.getParams().setErrmsg(errMsg);
 				response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -399,7 +402,7 @@ public class BudgetServiceImpl implements BudgetService {
 	}
 
 	private void validateAddBudgetInfo(BudgetInfo budgetInfo) throws Exception {
-		List<String> errObjList = new ArrayList<String>();
+		List<String> errObjList = new ArrayList<>();
 		if (StringUtils.isEmpty(budgetInfo.getOrgId())) {
 			errObjList.add(Constants.ORG_ID);
 		}
@@ -409,10 +412,9 @@ public class BudgetServiceImpl implements BudgetService {
 		if (StringUtils.isEmpty(budgetInfo.getSchemeName())) {
 			errObjList.add(Constants.SCHEME_NAME);
 		} else {
-			if ("all".equalsIgnoreCase(budgetInfo.getSchemeName())) {
-				if (budgetInfo.getSalaryBudgetAllocated() == null || budgetInfo.getSalaryBudgetAllocated() < 0) {
-					errObjList.add(Constants.SALARY_BUDGET_ALLOCATED);
-				}
+			if ("all".equalsIgnoreCase(budgetInfo.getSchemeName())
+					&& (budgetInfo.getSalaryBudgetAllocated() == null || budgetInfo.getSalaryBudgetAllocated() < 0)) {
+				errObjList.add(Constants.SALARY_BUDGET_ALLOCATED);
 			}
 		}
 
@@ -424,12 +426,12 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
 		}
 	}
 
 	private void validateUpdateBudgetInfo(BudgetInfo budgetInfo) throws Exception {
-		List<String> errObjList = new ArrayList<String>();
+		List<String> errObjList = new ArrayList<>();
 		if (StringUtils.isEmpty(budgetInfo.getOrgId())) {
 			errObjList.add(Constants.ORG_ID);
 		}
@@ -440,7 +442,10 @@ public class BudgetServiceImpl implements BudgetService {
 			errObjList.add(Constants.BUDGET_YEAR);
 		}
 
-		boolean schemeName = false, sBudgetAllocated = false, tBudgetAllocated = false, tBudgetUtilization = false;
+		boolean schemeName = false;
+		boolean sBudgetAllocated = false;
+		boolean tBudgetAllocated = false;
+		boolean tBudgetUtilization = false;
 		if (budgetInfo.getSchemeName() != null) {
 			if (StringUtils.isEmpty(budgetInfo.getSchemeName())) {
 				errObjList.add(Constants.SCHEME_NAME);
@@ -477,7 +482,7 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (schemeName && sBudgetAllocated && tBudgetAllocated && tBudgetUtilization) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
 		} else {
 			if (schemeName)
 				errObjList.remove(Constants.SCHEME_NAME);
@@ -490,24 +495,9 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
 		}
 	}
-
-	// private List<Object> getAllBudgetYearDetails(String orgId) {
-	// List<BudgetInfoModel> budgetDetails =
-	// budgetRepository.getDistinctBudgetYear();
-	// if (CollectionUtils.isEmpty(budgetDetails)) {
-	// return Collections.emptyList();
-	// }
-	// List<Object> budgetResponse = new ArrayList<>();
-	// for (BudgetInfoModel budget : budgetDetails) {
-	// if (budget.getPrimaryKey().getOrgId().equals(orgId)) {
-	// budgetResponse.add(budget.getPrimaryKey().getBudgetYear());
-	// }
-	// }
-	// return budgetResponse;
-	// }
 
 	private List<Map<String, Object>> getSpecificBudgetYearDetails(String orgId, String budgetYear) {
 		Map<String, Object> propertyMap = new HashMap<>();
@@ -550,7 +540,7 @@ public class BudgetServiceImpl implements BudgetService {
 	}
 
 	private void validateAddBudgetDocInfo(BudgetDocInfo budgetInfo) throws Exception {
-		List<String> errObjList = new ArrayList<String>();
+		List<String> errObjList = new ArrayList<>();
 		if (StringUtils.isEmpty(budgetInfo.getOrgId())) {
 			errObjList.add(Constants.ORG_ID);
 		}
@@ -574,7 +564,7 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
 		}
 	}
 }

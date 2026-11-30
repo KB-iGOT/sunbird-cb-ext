@@ -45,6 +45,8 @@ import java.util.*;
 @Service
 public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
+    private static final String ATTACHMENT_FILENAME_PREFIX = "attachment; filename=\"";
+
     private final Logger logger = LoggerFactory.getLogger(OrgHierarchyServiceImpl.class);
 
 
@@ -91,7 +93,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             List<Map<String, Object>> categoryList = frameworkUtil.populateDataFromFrameworkTerm(frameworkId);
             String[] referenceSheetHeaders = categoryList.stream()
                     .map(cat -> (String) cat.get(Constants.CODE))
-                    .filter(code -> code != null)
+                    .filter(Objects::nonNull)
                     .toArray(String[]::new);
             excelUtil.createHeaderRowForYourWorkBook(referenceSheetCompetency, referenceSheetHeaders);
             excelUtil.createHeaderRow(orgDesignationMasterSheet, serverProperties.getBulkUploadOrgHierarchyMasterDataHeaders());
@@ -120,7 +122,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
 
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
 
             return ResponseEntity.ok()
                     .headers(headers)
@@ -143,7 +145,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             List<Map<String, Object>> categoryList = frameworkUtil.populateDataFromFrameworkTerm(frameworkId);
             String[] referenceSheetHeaders = categoryList.stream()
                     .map(cat -> (String) cat.get(Constants.CODE))
-                    .filter(code -> code != null)
+                    .filter(Objects::nonNull)
                     .toArray(String[]::new);
             excelUtil.createHeaderRowForYourWorkBook(referenceSheetCompetency, referenceSheetHeaders);
 
@@ -163,7 +165,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
 
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
 
             return ResponseEntity.ok()
                     .headers(headers)
@@ -203,7 +205,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getOrgHierarchyBulkUploadContainerName());
             if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
                 setErrorData(response, String.format("Failed to upload file. Error: %s",
-                        (String) uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
+                        uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
 
@@ -233,7 +235,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             kafkaProducer.pushWithKey(serverProperties.getOrgHierarchyBulkUploadTopic(), uploadedFile, rootOrgId);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process Org competency Designation bulk upload request. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to process Org competency Designation bulk upload request. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -260,7 +262,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             Path tmpPath = Paths.get(Constants.LOCAL_BASE_PATH + fileName);
             ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(tmpPath));
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
             return ResponseEntity.ok()
                     .headers(headers)
                     .contentLength(tmpPath.toFile().length())
@@ -276,6 +278,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
                     file.delete();
                 }
             } catch (Exception e1) {
+                // ignore: best-effort cleanup of the downloaded temp file
             }
         }
     }
@@ -296,7 +299,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
                 return response;
             }
             if (!validateUserOrgId(rootOrgId, userId)) {
-                logger.error("User is not authorized to get the fileInfo for other org: " + rootOrgId + ", request orgId " + orgId);
+                logger.error("User is not authorized to get the fileInfo for other org: {}, request orgId {}", rootOrgId, orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized to get the fileInfo for other org");
                 response.setResponseCode(HttpStatus.UNAUTHORIZED);
@@ -310,7 +313,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get user bulk upload request status. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to get user bulk upload request status. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }

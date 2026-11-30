@@ -13,7 +13,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.annotation.TopicPartition;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
@@ -105,7 +104,6 @@ public class WATConsumer {
 				Event event = getTelemetryEvent(watObj);
 				logger.info("Posting WAT event to telemetry ...");
 				logger.info(mapper.writeValueAsString(event));
-				// postTelemetryEvent(event);
 				producer.push(telemetryEventTopicName, event);
 			}
 		} catch (IOException e) {
@@ -121,11 +119,6 @@ public class WATConsumer {
 		String writer = mapper1.writer(filters).writeValueAsString(watObj);
 		watObj = mapper1.readValue(writer, Map.class);
 		return watObj;
-	}
-
-	private void postTelemetryEvent(Event event) {
-		outboundRequestHandlerService.fetchResultUsingPost(
-				cbExtServerProperties.getTelemetryBaseUrl() + cbExtServerProperties.getTelemetryEndpoint(), event);
 	}
 
 	private Event getTelemetryEvent(Map<String, Object> watObject) {
@@ -165,7 +158,6 @@ public class WATConsumer {
 		objectData.setId((String) watObject.get("id"));
 		objectData.setType(WorkAllocationConstants.WORK_ORDER_ID_CONST);
 		event.setObject(objectData);
-		// event.setType(WorkAllocationConstants.EVENTS_NAME);
 		return event;
 	}
 

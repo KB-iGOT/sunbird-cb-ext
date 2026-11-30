@@ -49,6 +49,7 @@ import java.util.stream.Collectors;
 public class BPReportConsumer {
 
     private static final Logger logger = LoggerFactory.getLogger(BPReportConsumer.class);
+    private static final String PROFILE_FIELD_DISPLAY_NAME_ERROR = "Profile field display name cannot be null or empty";
 
     private final ObjectMapper mapper;
     private final WfStatusEntityRepository wfStatusEntityRepository;
@@ -534,7 +535,7 @@ public class BPReportConsumer {
         for (Map.Entry<String, Object> entry : headerKeyMapping.entrySet()) {
             String displayName = (String) entry.getValue();
             if (displayName == null || displayName.isEmpty()) {
-                throw new IllegalArgumentException("Profile field display name cannot be null or empty");
+                throw new IllegalArgumentException(PROFILE_FIELD_DISPLAY_NAME_ERROR);
             }
 
             Cell cell = headerRow.createCell(currentColumnIndex++);
@@ -696,7 +697,7 @@ public class BPReportConsumer {
         for (Map.Entry<String, String> entry : bpReportDefaultFieldsMap.entrySet()) {
             String displayName = entry.getValue();
             if (displayName == null || displayName.isEmpty()) {
-                throw new IllegalArgumentException("Profile field display name cannot be null or empty");
+                throw new IllegalArgumentException(PROFILE_FIELD_DISPLAY_NAME_ERROR);
             }
 
             Cell cell = headerRow.createCell(currentColumnIndex++);
@@ -754,7 +755,7 @@ public class BPReportConsumer {
         for (Map<String, Object> profileField : mandatoryProfileFields) {
             String displayName = profileField.get(Constants.DISPLAY_NAME).toString();
             if (displayName == null || displayName.isEmpty()) {
-                throw new IllegalArgumentException("Profile field display name cannot be null or empty");
+                throw new IllegalArgumentException(PROFILE_FIELD_DISPLAY_NAME_ERROR);
             }
 
             // Extract and map the last part of the field key to display name

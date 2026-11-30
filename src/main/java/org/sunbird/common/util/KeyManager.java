@@ -33,17 +33,14 @@ public class KeyManager {
     String basePath = propertiesCache.getProperty(Constants.ACCESS_TOKEN_PUBLICKEY_BASEPATH);
     try (Stream<Path> walk = Files.walk(Paths.get(basePath))) {
       List<String> result =
-              walk.filter(Files::isRegularFile).map(x -> x.toString()).collect(Collectors.toList());
+              walk.filter(Files::isRegularFile).map(Object::toString).collect(Collectors.toList());
       result.forEach(
               file -> {
                 try {
                   StringBuilder contentBuilder = new StringBuilder();
                   Path path = Paths.get(file);
                   Files.lines(path, StandardCharsets.UTF_8)
-                          .forEach(
-                                  x -> {
-                                    contentBuilder.append(x);
-                                  });
+                          .forEach(contentBuilder::append);
                   KeyData keyData =
                           new KeyData(
                                   path.getFileName().toString(), loadPublicKey(contentBuilder.toString()));

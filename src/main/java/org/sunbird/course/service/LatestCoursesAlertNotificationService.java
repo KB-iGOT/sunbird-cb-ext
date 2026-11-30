@@ -202,13 +202,12 @@ public class LatestCoursesAlertNotificationService {
 
 									if (MapUtils.isNotEmpty(personalDetails)) {
 										String email = (String) personalDetails.get(Constants.PRIMARY_EMAIL);
-										if (StringUtils.isNotBlank(email) && !excludeEmailList.contains(email)) {
-											if (!CollectionUtils
-													.isEmpty(serverProperties.getLatestCoursesAlertUserEmailList())
-													&& !serverProperties.getLatestCoursesAlertUserEmailList()
-															.contains(email))
-												emails.add(email);
-										}
+										if (StringUtils.isNotBlank(email) && !excludeEmailList.contains(email)
+												&& !CollectionUtils
+														.isEmpty(serverProperties.getLatestCoursesAlertUserEmailList())
+												&& !serverProperties.getLatestCoursesAlertUserEmailList()
+														.contains(email))
+											emails.add(email);
 									}
 								}
 							}

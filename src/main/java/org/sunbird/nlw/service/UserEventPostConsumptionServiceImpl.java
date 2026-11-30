@@ -37,6 +37,14 @@ import java.util.*;
 @Service
 public class UserEventPostConsumptionServiceImpl implements UserEventPostConsumptionService {
 
+    private static final String BATCH_ID_KEY = "batchid";
+    private static final String LRC_PROGRESSDETAILS_KEY = "lrc_progressdetails";
+    private static final String STATUS_KEY = "status";
+    private static final String COMPLETEDON_KEY = "completedon";
+    private static final String ISSUED_CERTIFICATES_KEY = "issuedCertificates";
+    private static final String DURATION_KEY = "duration";
+    private static final String MAX_SIZE_KEY = "max_size";
+
     @Autowired
     CbExtServerProperties serverProperties;
     @Autowired
@@ -110,19 +118,19 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
     private void processRecord(CSVRecord record) throws IOException {
         String userid = record.get("userid");
         String contentid = record.get("contentid");
-        String batchid = record.get("batchid");
+        String batchid = record.get(BATCH_ID_KEY);
         logger.info(String.format("Processing User event enrolment. UserId: %s, EventId: %s, BatchId: %s", userid, contentid, batchid));
         List<Map<String, Object>> enrolmentRecords = fetchEnrolmentRecordsForUser(userid, contentid, batchid);
         if (!enrolmentRecords.isEmpty()) {
             logger.info("User event enrolment found.");
             Map<String, Object> enrolmentRecord = enrolmentRecords.get(0);
-            if (((int) enrolmentRecord.get("status") == 0) || enrolmentRecord.get("lrc_progressdetails") == null) {
+            if (((int) enrolmentRecord.get(STATUS_KEY) == 0) || enrolmentRecord.get(LRC_PROGRESSDETAILS_KEY) == null) {
                 logger.info("Status is 0 or progressDetails not found. Skipping record.");
                 return;
             }
             Map<String, Object> updateEnrollmentRecords = prepareUpdatedEnrollmentRecord(enrolmentRecord);
             if (updateEnrollmentRecords != null) {
-                Date completedon = (Date) updateEnrollmentRecords.get("completedon");
+                Date completedon = (Date) updateEnrollmentRecords.get(COMPLETEDON_KEY);
                 Map<String, Object> keyMap = new HashMap<>();
                 keyMap.put(Constants.USER_ID, userid);
                 keyMap.put(Constants.CONTENT_ID_KEY, contentid);
@@ -132,7 +140,7 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
                         serverProperties.getUserEventEnrolmentTable(), updateEnrollmentRecords, keyMap);
                 if (resp.get(Constants.RESPONSE).equals(Constants.SUCCESS)) {
                     logger.info("Successfully updated DB");
-                    if (enrolmentRecord.get("issuedCertificates") == null || ((List<?>)enrolmentRecord.get("issuedCertificates")).size() == 0) {
+                    if (enrolmentRecord.get(ISSUED_CERTIFICATES_KEY) == null || ((List<?>)enrolmentRecord.get(ISSUED_CERTIFICATES_KEY)).isEmpty()) {
                         generateIssueCertificateEvent(batchid, contentid, Arrays.asList(userid), 100.0, userid,
                                 completedon);
                     }
@@ -220,8 +228,7 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
         compositeKey.put(Constants.CONTEXT_ID_CAMEL, eventId);
         compositeKey.put(Constants.BATCH_ID, batchId);
 
-        List<Map<String, Object>> enrolmentRecords = cassandraOperation.getRecordsByPropertiesWithoutFiltering(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME, serverProperties.getUserEventEnrolmentTable(), compositeKey, null);
-        return enrolmentRecords;
+        return cassandraOperation.getRecordsByPropertiesWithoutFiltering(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME, serverProperties.getUserEventEnrolmentTable(), compositeKey, null);
     }
 
     private Map<String, Object> prepareUpdatedEnrollmentRecord(Map<String, Object> enrolmentRecord) throws IOException {
@@ -232,12 +239,12 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
         Date eventUpdatedEndDate = null;
         if (eventInfoCache.containsKey(cacheKey)) { 
             Map<String, Object> eventInfo = (Map<String, Object>) eventInfoCache.get(cacheKey);
-            eventDuration = (Integer) eventInfo.get("duration");
-            eventUpdatedEndDate = (Date) eventInfo.get("completedon");
+            eventDuration = (Integer) eventInfo.get(DURATION_KEY);
+            eventUpdatedEndDate = (Date) eventInfo.get(COMPLETEDON_KEY);
         } else {
             Map<String, Object> keyMap = new HashMap<>();
             keyMap.put("eventid", contentId);
-            keyMap.put("batchid", batchId);
+            keyMap.put(BATCH_ID_KEY, batchId);
             List<Map<String, Object>> eventData = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                     Constants.SUNBIRD_COURSES_KEY_SPACE_NAME, Constants.EVENT_BATCH_TABLE_NAME, keyMap,
                     Arrays.asList("end_date", "batch_attributes"));
@@ -248,7 +255,7 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
 
                     JsonNode batchAttributesJson = (new ObjectMapper())
                             .readTree((String) eventData.get(0).get("batch_attributes"));
-                    String endTimeStr = batchAttributesJson.get("endTime").asText();
+                    String endTimeStr = batchAttributesJson.get("endTime").asText(); // NOSONAR
 
                     // Parse endTime with offset as OffsetTime, then reduce it by 1 minute
                     DateTimeFormatter timeFormatter = DateTimeFormatter.ofPattern("HH:mm:ssXXX");
@@ -263,10 +270,10 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
                     eventUpdatedEndDate = Date.from(endDateTime.toInstant());
                     // Get Duration from batchAttributes column - duration value which is in
                     // minutes.
-                    eventDuration = 60 * batchAttributesJson.get("duration").asInt();
-                    Map<String, Object> eventInfo = new HashMap<String, Object>();
-                    eventInfo.put("completedon", eventUpdatedEndDate);
-                    eventInfo.put("duration", eventDuration);
+                    eventDuration = 60 * batchAttributesJson.get(DURATION_KEY).asInt();
+                    Map<String, Object> eventInfo = new HashMap<>();
+                    eventInfo.put(COMPLETEDON_KEY, eventUpdatedEndDate);
+                    eventInfo.put(DURATION_KEY, eventDuration);
                     eventInfoCache.put(cacheKey, eventInfo);
                 } catch (Exception e) {
                     logger.error("Failed to parse the end_date details. Exception: ", e);
@@ -281,30 +288,30 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
         Map<String, Object> updatedRecord = new HashMap<>();
         updatedRecord.put("completionpercentage", 100.0f);
         updatedRecord.put("progress", 100);
-        updatedRecord.put("status", 2);
-        updatedRecord.put("completedon", eventUpdatedEndDate);
+        updatedRecord.put(STATUS_KEY, 2);
+        updatedRecord.put(COMPLETEDON_KEY, eventUpdatedEndDate);
 
-        String lrcProgressdetailsJson = (String) enrolmentRecord.get("lrc_progressdetails");
+        String lrcProgressdetailsJson = (String) enrolmentRecord.get(LRC_PROGRESSDETAILS_KEY);
         Map<String, Object> lrcProgressdetailsMap = objectMapper.readValue(lrcProgressdetailsJson,
                 new TypeReference<Map<String, Object>>() {
                 });
         // Check existing max_size is String or integer
         Integer maxSize = 0;
-        if (lrcProgressdetailsMap.get("max_size") instanceof String) {
-            maxSize = (int) Double.parseDouble((String) lrcProgressdetailsMap.get("max_size"));
-        } else if (lrcProgressdetailsMap.get("max_size") instanceof Double) {
-            maxSize = (int) ((double) lrcProgressdetailsMap.get("max_size"));
+        if (lrcProgressdetailsMap.get(MAX_SIZE_KEY) instanceof String) {
+            maxSize = (int) Double.parseDouble((String) lrcProgressdetailsMap.get(MAX_SIZE_KEY));
+        } else if (lrcProgressdetailsMap.get(MAX_SIZE_KEY) instanceof Double) {
+            maxSize = (int) ((double) lrcProgressdetailsMap.get(MAX_SIZE_KEY));
         } else {
-            maxSize = (int) lrcProgressdetailsMap.get("max_size");
+            maxSize = (int) lrcProgressdetailsMap.get(MAX_SIZE_KEY);
         }
 
         Integer duration = 0;
-        if (lrcProgressdetailsMap.get("duration") instanceof Double) {
-            duration = (int) ((double) lrcProgressdetailsMap.get("duration"));
+        if (lrcProgressdetailsMap.get(DURATION_KEY) instanceof Double) {
+            duration = (int) ((double) lrcProgressdetailsMap.get(DURATION_KEY));
         } else {
-            duration = (int) lrcProgressdetailsMap.get("duration");
+            duration = (int) lrcProgressdetailsMap.get(DURATION_KEY);
         }
-        Integer status = (Integer) enrolmentRecord.get("status");
+        Integer status = (Integer) enrolmentRecord.get(STATUS_KEY);
         // is this maxSize is minutes or seconds ?
         if (!eventDuration.equals(maxSize)) {
             // this is in minutes... convert duration to seconds
@@ -315,19 +322,17 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
             // We don't need to update anything... just return null;
             logger.info("Skipping record. Status is 0 OR Event consumption duration is less than 180 seconds.");
             return null;
-        } else if (status == 2) {
-            if (enrolmentRecord.get("issuedCertificates") == null || ((List<?>)enrolmentRecord.get("issuedCertificates")).size() == 0) {
-                logger.error("Skipping malformed user record. Status is 2 but cert is not issued.");
-                return null;
-            }
+        } else if (status == 2 && (enrolmentRecord.get(ISSUED_CERTIFICATES_KEY) == null || ((List<?>)enrolmentRecord.get(ISSUED_CERTIFICATES_KEY)).isEmpty())) {
+            logger.error("Skipping malformed user record. Status is 2 but cert is not issued.");
+            return null;
         }
 
-        lrcProgressdetailsMap.put("max_size", eventDuration);
-        lrcProgressdetailsMap.put("duration", eventDuration);
+        lrcProgressdetailsMap.put(MAX_SIZE_KEY, eventDuration);
+        lrcProgressdetailsMap.put(DURATION_KEY, eventDuration);
         lrcProgressdetailsMap.put("stateMetaData", eventDuration);
-        updatedRecord.put("lrc_progressdetails", objectMapper.writeValueAsString(lrcProgressdetailsMap));
+        updatedRecord.put(LRC_PROGRESSDETAILS_KEY, objectMapper.writeValueAsString(lrcProgressdetailsMap));
 
-        logger.info("Updated completedOn with event end_date: " + eventUpdatedEndDate);
+        logger.info("Updated completedOn with event end_date: {}", eventUpdatedEndDate);
 
         return updatedRecord;
     }
@@ -335,17 +340,17 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
     private void processRecordForStatus(CSVRecord record) throws IOException {
         String userid = record.get("userid");
         String contentid = record.get("contentid");
-        String batchid = record.get("batchid");
+        String batchid = record.get(BATCH_ID_KEY);
         logger.info(String.format("Processing User event enrolment. UserId: %s, EventId: %s, BatchId: %s", userid, contentid, batchid));
         List<Map<String, Object>> enrolmentRecords = fetchEnrolmentRecordsForUser(userid, contentid, batchid);
         if (!enrolmentRecords.isEmpty()) {
             logger.info("User event enrolment found.");
             Map<String, Object> enrolmentRecord = enrolmentRecords.get(0);
-            int status = (int) enrolmentRecord.get("status");
-            if (status == 2 && enrolmentRecord.get("issuedCertificate") == null || ((List<?>)enrolmentRecord.get("issuedCertificates")).size() == 0) {
+            int status = (int) enrolmentRecord.get(STATUS_KEY);
+            if (status == 2 && enrolmentRecord.get("issuedCertificate") == null || ((List<?>)enrolmentRecord.get(ISSUED_CERTIFICATES_KEY)).isEmpty()) {
                 //Status is 2 -- but no certificate... setting this back to 1
-                Map<String, Object> updateEnrollmentRecords = new HashMap<String, Object>();
-                updateEnrollmentRecords.put("status", 1);
+                Map<String, Object> updateEnrollmentRecords = new HashMap<>();
+                updateEnrollmentRecords.put(STATUS_KEY, 1);
                 Map<String, Object> keyMap = new HashMap<>();
                 keyMap.put(Constants.USER_ID, userid);
                 keyMap.put(Constants.CONTENT_ID_KEY, contentid);

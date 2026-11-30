@@ -63,7 +63,6 @@ import java.security.SecureRandom;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.text.ParseException;
-import java.text.SimpleDateFormat;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -79,6 +78,12 @@ public class OperationalReportServiceImpl implements OperationalReportService {
     private static final Logger logger = LoggerFactory.getLogger(OperationalReportServiceImpl.class);
 
     private static final String ALPHANUMERIC_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+    private static final String ERR_FAILED_TO_READ_USER_DETAILS = "Failed to read user details from access token.";
+    private static final String EXCEPTION_SUFFIX = ", Exception: ";
+    private static final String FAILED_TO_DELETE_FILE = "Failed to delete the file: ";
+    private static final String MDOID_PATH_SEGMENT = "/mdoid=";
+    private static final String LOG_FILENAME_IS = "The fileName is";
 
     private final CbExtServerProperties serverProperties;
     private final PropertiesConfig configuration;
@@ -102,7 +107,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
             if (StringUtils.isBlank(mdoLeaderUserId)) {
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
                 response.getParams().setStatus(Constants.FAILED);
-                response.getParams().setErrmsg("Failed to read user details from access token.");
+                response.getParams().setErrmsg(ERR_FAILED_TO_READ_USER_DETAILS);
                 return response;
             }
             Map<String, Object> request = (Map<String, Object>) requestBody.get(Constants.REQUEST);
@@ -144,7 +149,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                         serverProperties.getSbUrl() + serverProperties.getSbAssignRolePath(), assignRoleReq,
                         assignRoleHeaders);
                 if (!Constants.OK.equalsIgnoreCase((String) assignRoleResp.get(Constants.RESPONSE_CODE))) {
-                    logger.error("Failed to assign MDO_REPORT_ACCESSOR role for user. Response : %s",
+                    logger.error("Failed to assign MDO_REPORT_ACCESSOR role for user. Response : {}",
                             (new ObjectMapper()).writeValueAsString(assignRoleResp));
                     response.getParams().setStatus(Constants.FAILED);
                     response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -213,15 +218,15 @@ public class OperationalReportServiceImpl implements OperationalReportService {
             sourceFolderPath = String.format("%s/%s/%s/", Constants.LOCAL_BASE_PATH, rootOrg, UUID.randomUUID());
             String outputPath = sourceFolderPath +  Constants.OUTPUT_PATH;
             if (serverProperties.getSpvChannelName().equalsIgnoreCase(channel)) {
-                logger.info("This is under spv: " + channel);
+                logger.info("This is under spv: {}", channel);
                 reportFileName = serverProperties.getSpvFullReportFileName();
                 String objectKey = serverProperties.getReportDownloadFolderName() + "/" + serverProperties.getSpvFullReportReportFolderName() + "/"
                         + serverProperties.getSpvFullReportFileName();
                 inputStreamResource = getInputStreamForZip(reportFileName, objectKey, headers, sourceFolderPath);
             } else {
-                logger.info("This is under mdo: " + channel + " rootOrgId: " + rootOrg);
+                logger.info("This is under mdo: {} rootOrgId: {}", channel, rootOrg);
                 reportFileName = serverProperties.getOperationReportFileName();
-                String objectKey = serverProperties.getOperationalReportFolderName() + "/mdoid=" + rootOrg + "/"
+                String objectKey = serverProperties.getOperationalReportFolderName() + MDOID_PATH_SEGMENT + rootOrg + "/"
                         + serverProperties.getOperationReportFileName();
                 inputStreamResource = getInputStreamForZip(reportFileName, objectKey, headers, sourceFolderPath);
             }
@@ -233,14 +238,14 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                     .body(inputStreamResource);
         } catch (Exception e) {
             logger.error("Failed to read the downloaded file: " + serverProperties.getOperationReportFileName()
-                    + ", Exception: ", e);
+                    + EXCEPTION_SUFFIX, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }  finally {
             if (sourceFolderPath != null) {
                 try {
                     removeDirectory(String.valueOf(Paths.get(sourceFolderPath)));
                 } catch (InvalidPathException e) {
-                    logger.error("Failed to delete the file: " + sourceFolderPath + ", Exception: ", e);
+                    logger.error(FAILED_TO_DELETE_FILE + sourceFolderPath + EXCEPTION_SUFFIX, e);
                 }
             }
         }
@@ -303,7 +308,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                 try {
                     removeDirectory(String.valueOf(Paths.get(zipFilePath)));
                 } catch (InvalidPathException e) {
-                    logger.error("Failed to delete the file: " + zipFilePath + ", Exception: ", e);
+                    logger.error(FAILED_TO_DELETE_FILE + zipFilePath + EXCEPTION_SUFFIX, e);
                 }
             }
         }
@@ -384,28 +389,6 @@ public class OperationalReportServiceImpl implements OperationalReportService {
         return sb.toString();
     }
 
-    private Map<String, Object> getSearchObject(List<String> userIds) {
-        Map<String, Object> requestObject = new HashMap<>();
-        Map<String, Object> request = new HashMap<>();
-        Map<String, Object> filters = new HashMap<>();
-        filters.put(Constants.USER_ID, userIds);
-        request.put(Constants.LIMIT, userIds.size());
-        request.put(Constants.OFFSET, 0);
-        request.put(Constants.FILTERS, filters);
-        request.put(Constants.FIELDS_CONSTANT,
-                Arrays.asList(Constants.USER_ID, Constants.STATUS, Constants.CHANNEL, Constants.ROOT_ORG_ID));
-        requestObject.put(Constants.REQUEST, request);
-        return requestObject;
-    }
-
-    private long getParsedDate(String reportExpiryDate) throws ParseException {
-        long reportExpiryDateMillis;
-        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd");
-        Date parsedDate = dateFormat.parse(reportExpiryDate);
-        reportExpiryDateMillis = parsedDate.getTime();
-        return reportExpiryDateMillis;
-    }
-
     public SBApiResponse getFileInfo(String authToken) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.GET_FILE_INFO_OPERATIONAL_REPORTS);
         try {
@@ -423,14 +406,14 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                     userInfoMap);
             Map<String, String> userDetailsMap = userInfoMap.get(userId);
             String rootOrg = userDetailsMap.get(Constants.ROOT_ORG_ID);
-            String objectKey = serverProperties.getOperationalReportFolderName() + "/mdoid=" + rootOrg + "/"
+            String objectKey = serverProperties.getOperationalReportFolderName() + MDOID_PATH_SEGMENT + rootOrg + "/"
                     + serverProperties.getOperationReportFileName();
-            logger.info("Object key for the operational Reports : " + objectKey);
+            logger.info("Object key for the operational Reports : {}", objectKey);
             Model.Blob blob = storageService.getObject(serverProperties.getReportDownloadContainerName(), objectKey,
                     Option.apply(Boolean.FALSE));
             if (blob != null) {
-                logger.info("File details" + blob.lastModified());
-                logger.info("File details" + blob.metadata());
+                logger.info("File details{}", blob.lastModified());
+                logger.info("File details{}", blob.metadata());
                 response.put(Constants.LAST_MODIFIED, blob.lastModified());
                 response.put(Constants.FILE_METADATA, blob.metadata());
             }
@@ -450,7 +433,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
         if (StringUtils.isBlank(userId)) {
             response.setResponseCode(HttpStatus.BAD_REQUEST);
             response.getParams().setStatus(Constants.FAILED);
-            response.getParams().setErrmsg("Failed to read user details from access token.");
+            response.getParams().setErrmsg(ERR_FAILED_TO_READ_USER_DETAILS);
             return response;
         }
         Map<String, Map<String, String>> userInfoMap = new HashMap<>();
@@ -498,7 +481,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
             String userId = accessTokenValidator.fetchUserIdFromAccessToken(authToken);
             InputStreamResource inputStreamResource = null;
             if (StringUtils.isBlank(userId)) {
-                throw new Exception("Failed to read user details from access token.");
+                throw new Exception(ERR_FAILED_TO_READ_USER_DETAILS);
             }
             Map<String, Map<String, String>> userInfoMap = new HashMap<>();
             userUtilityService.getUserDetailsFromDB(
@@ -539,7 +522,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                 //boolean isChildPresent = orgHierarchyRepository.isChildOrgPresent(mapId, childId);
                // if (isChildPresent) {
                     logger.info("This is under mdo: " + childId + " rootOrgId: " + rootOrgId);
-                    String objectKey = serverProperties.getOperationalReportFolderName() + "/mdoid=" + childId + "/"
+                    String objectKey = serverProperties.getOperationalReportFolderName() + MDOID_PATH_SEGMENT + childId + "/"
                             + serverProperties.getOperationReportFileName();
                     createTheZipAndStoreForOrg(reportFileName, objectKey, sourceFolderPath);
                 // } else {
@@ -550,7 +533,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                 // }
             }
             if (CollectionUtils.isEmpty(childIds)) {
-                String objectKey = serverProperties.getOperationalReportFolderName() + "/mdoid=" + rootOrgId + "/"
+                String objectKey = serverProperties.getOperationalReportFolderName() + MDOID_PATH_SEGMENT + rootOrgId + "/"
                         + serverProperties.getOperationReportFileName();
                 createTheZipAndStoreForOrg(reportFileName, objectKey, sourceFolderPath);
             }
@@ -561,14 +544,14 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                     .body(inputStreamResource);
         } catch (Exception e) {
             logger.error("Failed to read the downloaded file: " + serverProperties.getOperationReportFileName()
-                    + ", Exception: ", e);
+                    + EXCEPTION_SUFFIX, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } finally {
             if (sourceFolderPath != null) {
                 try {
                     removeDirectory(String.valueOf(Paths.get(sourceFolderPath)));
                 } catch (InvalidPathException e) {
-                    logger.error("Failed to delete the file: " + sourceFolderPath + ", Exception: ", e);
+                    logger.error(FAILED_TO_DELETE_FILE + sourceFolderPath + EXCEPTION_SUFFIX, e);
                 }
             }
         }
@@ -600,8 +583,8 @@ public class OperationalReportServiceImpl implements OperationalReportService {
     }
 
     private InputStreamResource getInputStreamForZip(String fileName, String objectKey, HttpHeaders headers, String sourceFolderPath) throws IOException {
-        logger.info("The fileName is" + fileName);
-        logger.info("The ObjectKey is" + objectKey);
+        logger.info("{}{}", LOG_FILENAME_IS, fileName);
+        logger.info("The ObjectKey is{}", objectKey);
         storageService.download(serverProperties.getReportDownloadContainerName(), objectKey,
                 sourceFolderPath + Constants.INPUT_PATH, Option.apply(Boolean.FALSE));
         // Set the file path
@@ -627,8 +610,8 @@ public class OperationalReportServiceImpl implements OperationalReportService {
 
     private void createTheZipAndStoreForOrg(String fileName, String objectKey, String sourceFolderPath) {
         try {
-            logger.info("The fileName is" + fileName);
-            logger.info("The ObjectKey is" + objectKey);
+            logger.info("{}{}", LOG_FILENAME_IS, fileName);
+            logger.info("The ObjectKey is{}", objectKey);
             storageService.download(serverProperties.getReportDownloadContainerName(), objectKey,
                     sourceFolderPath + Constants.INPUT_PATH, Option.apply(Boolean.FALSE));
             // Set the file path
@@ -644,8 +627,8 @@ public class OperationalReportServiceImpl implements OperationalReportService {
 
     private InputStreamResource getPasswordProtectedInputStream(String fileName, HttpHeaders headers, String sourceFolderPath, String rootOrgId) throws Exception {
         try {
-            logger.info("The fileName is" + fileName);
-            logger.info("The sourceFolderPath is" + sourceFolderPath + "rootOrgId: " + rootOrgId);
+            logger.info("{}{}", LOG_FILENAME_IS, fileName);
+            logger.info("The sourceFolderPath is{}rootOrgId: {}", sourceFolderPath, rootOrgId);
             headers.add(HttpHeaders.CONTENT_DISPOSITION,
                     "attachment; filename=\"" + fileName + "\"");
             headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
@@ -727,7 +710,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
 
             String objectKey =
                     serverProperties.getOperationalReportFolderName()
-                            + "/mdoid="
+                            + MDOID_PATH_SEGMENT
                             + targetId
                             + "/"
                             + serverProperties.getOperationReportFileName();

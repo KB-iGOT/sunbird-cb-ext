@@ -156,9 +156,8 @@ public class AssessmentRepositoryImpl implements AssessmentRepository {
 		Map<String, Object> request = new HashMap<>();
 		request.put(Constants.USER_ID, userId);
 		request.put(Constants.ASSESSMENT_ID_KEY, assessmentIdentifier);
-		List<Map<String, Object>> existingDataList = cassandraOperation.getRecordsByProperties(
+		return cassandraOperation.getRecordsByProperties(
 				Constants.KEYSPACE_SUNBIRD, Constants.TABLE_USER_ASSESSMENT_DATA, request, null);
-		return existingDataList;
 	}
 
 	@Override

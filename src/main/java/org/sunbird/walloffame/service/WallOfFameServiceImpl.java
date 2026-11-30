@@ -58,7 +58,6 @@ public class WallOfFameServiceImpl implements WallOfFameService {
     @Override
     public Map<String, Object> fetchWallOfFameData() {
         Map<String, Object> resultMap = new HashMap<>();
-        LocalDate currentDate = LocalDate.now();
         LocalDate lastMonthDate = LocalDate.now().minusMonths(1);
         int lastMonthValue = lastMonthDate.getMonthValue();
         int lastMonthYearValue = lastMonthDate.getYear();

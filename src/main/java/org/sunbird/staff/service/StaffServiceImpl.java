@@ -28,6 +28,8 @@ public class StaffServiceImpl implements StaffService {
 	private ObjectMapper mapper = new ObjectMapper();
 	private SimpleDateFormat dateFormatter = new SimpleDateFormat(Constants.DATE_FORMAT);
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
+	private static final String POSITION_LABEL = ", Position: ";
+	private static final String REQUIRED_FIELDS_EMPTY_MSG = "One or more required fields are empty. Empty fields ";
 
 	@Autowired
 	private CassandraOperation cassandraOperation;
@@ -42,7 +44,7 @@ public class StaffServiceImpl implements StaffService {
 					data.getPosition());
 			if (!CollectionUtils.isEmpty(existingList)) {
 				String errMsg = "Position exist for given name. Failed to create StaffInfo for OrgId: "
-						+ data.getOrgId() + ", Position: " + data.getPosition();
+						+ data.getOrgId() + POSITION_LABEL + data.getPosition();
 				logger.error(errMsg);
 				response.getParams().setErrmsg(errMsg);
 				response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -84,7 +86,7 @@ public class StaffServiceImpl implements StaffService {
 			List<StaffInfo> existingStaffList = getStaffListByProperty(data.getOrgId(), data.getId(),
 					StringUtils.EMPTY);
 
-			StaffInfo existingStaffInfo = new StaffInfo();
+			StaffInfo existingStaffInfo;
 			if (!existingStaffList.isEmpty()) {
 				existingStaffInfo = existingStaffList.get(0);
 			} else {
@@ -102,16 +104,15 @@ public class StaffServiceImpl implements StaffService {
 				if (!CollectionUtils.isEmpty(existingList)) {
 					boolean isAnyOtherRecordExist = false;
 					for (StaffInfo sModel : existingList) {
-						if (!sModel.getId().equalsIgnoreCase(data.getId())) {
-							if (sModel.getPosition().equalsIgnoreCase(data.getPosition())) {
-								isAnyOtherRecordExist = true;
-							}
+						if (!sModel.getId().equalsIgnoreCase(data.getId())
+								&& sModel.getPosition().equalsIgnoreCase(data.getPosition())) {
+							isAnyOtherRecordExist = true;
 						}
 					}
 					if (isAnyOtherRecordExist) {
 						// Return error
 						String errMsg = "Position exist for given name. Failed to update StaffInfo for OrgId: "
-								+ data.getOrgId() + ", Position: " + data.getPosition();
+								+ data.getOrgId() + POSITION_LABEL + data.getPosition();
 						logger.error(errMsg);
 						response.getParams().setErrmsg(errMsg);
 						response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -231,7 +232,7 @@ public class StaffServiceImpl implements StaffService {
 				response.getParams().setStatus(Constants.SUCCESSFUL);
 				response.setResponseCode(HttpStatus.OK);
 			} else {
-				String errMsg = "Staff Position doesn't exist for OrgId: " + orgId + ", Position: " + staffInfoId;
+				String errMsg = "Staff Position doesn't exist for OrgId: " + orgId + POSITION_LABEL + staffInfoId;
 				logger.error(errMsg);
 				response.getParams().setErrmsg(errMsg);
 				response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -248,7 +249,6 @@ public class StaffServiceImpl implements StaffService {
 	@Override
 	public SBApiResponse getStaffAudit(String orgId) throws Exception {
 		SBApiResponse response = new SBApiResponse(Constants.API_STAFF_POSITION_HISTORY_READ);
-		// List<Audit> auditDetails = auditRepository.getAudit(orgId, Constants.STAFF);
 
 		Map<String, Object> propertyMap = new HashMap<>();
 		propertyMap.put(Constants.ORG_ID, orgId);
@@ -280,7 +280,7 @@ public class StaffServiceImpl implements StaffService {
 	}
 
 	private void validateAddStaffInfo(StaffInfo staffInfo) throws Exception {
-		List<String> errObjList = new ArrayList<String>();
+		List<String> errObjList = new ArrayList<>();
 		if (StringUtils.isEmpty(staffInfo.getOrgId())) {
 			errObjList.add(Constants.ORG_ID);
 		}
@@ -295,19 +295,21 @@ public class StaffServiceImpl implements StaffService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
 		}
 	}
 
 	private void validateUpdateStaffInfo(StaffInfo staffInfo) throws Exception {
-		List<String> errObjList = new ArrayList<String>();
+		List<String> errObjList = new ArrayList<>();
 		if (StringUtils.isEmpty(staffInfo.getOrgId())) {
 			errObjList.add(Constants.ORG_ID);
 		}
 		if (StringUtils.isEmpty(staffInfo.getId())) {
 			errObjList.add(Constants.ID);
 		}
-		boolean position = false, filled = false, vacant = false;
+		boolean position = false;
+		boolean filled = false;
+		boolean vacant = false;
 		if (staffInfo.getPosition() != null) {
 			if (StringUtils.isEmpty(staffInfo.getPosition())) {
 				errObjList.add(Constants.POSITION);
@@ -335,7 +337,7 @@ public class StaffServiceImpl implements StaffService {
 		}
 
 		if (position && filled && vacant) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
 		} else {
 			if (position)
 				errObjList.remove(Constants.POSITION);
@@ -346,7 +348,7 @@ public class StaffServiceImpl implements StaffService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception("One or more required fields are empty. Empty fields " + errObjList.toString());
+			throw new Exception(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
 		}
 	}
 }

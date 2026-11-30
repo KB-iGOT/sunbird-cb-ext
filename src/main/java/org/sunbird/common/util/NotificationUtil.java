@@ -30,7 +30,7 @@ public class NotificationUtil {
 			String notificationUrl, String emailTemplate, String emailSubject) {
 		try {
 			HttpHeaders headers = new HttpHeaders();
-			RestTemplate restTemplate = new RestTemplate();
+			RestTemplate localRestTemplate = new RestTemplate();
 			headers.setContentType(MediaType.APPLICATION_JSON);
 			Map<String, Object> notificationRequest = new HashMap<>();
 			List<Object> notificationTosend = new ArrayList<>(Arrays.asList(
@@ -41,9 +41,9 @@ public class NotificationUtil {
 					put(Constants.NOTIFICATIONS, notificationTosend);
 				}
 			});
-			logger.debug(String.format("Notification Request : %s", notificationRequest));
+			logger.debug("Notification Request : {}", notificationRequest);
 			HttpEntity<Object> req = new HttpEntity<>(notificationRequest, headers);
-			restTemplate.postForEntity(notificationUrl, req, String.class);
+			localRestTemplate.postForEntity(notificationUrl, req, String.class);
 		} catch (Exception e) {
 			logger.error(String.format(EXCEPTION, e.getMessage()));
 		}
