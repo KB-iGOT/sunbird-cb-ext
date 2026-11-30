@@ -304,8 +304,8 @@ public class CassandraOperationImpl implements CassandraOperation {
 				objectInfo.put(rowMap.get(key), rowMap);
 			});
 		}
-		logger.info(String.format("Competed Oeration in %s seconds",
-				TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startTime)));
+		logger.info("Competed Oeration in {} seconds",
+				TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startTime));
 	}
 
 	@Override

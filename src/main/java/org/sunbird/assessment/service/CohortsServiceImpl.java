@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -316,7 +317,7 @@ public class CohortsServiceImpl implements CohortsService {
 				} catch (IllegalArgumentException e) {
 					return null;
 				}
-			}).filter(sunbirdClass -> sunbirdClass != null).collect(Collectors.toList()));
+			}).filter(Objects::nonNull).collect(Collectors.toList()));
 			if (CollectionUtils.isEmpty(batchDetails)) {
 				ProjectUtil.updateErrorDetails(finalResponse, Constants.BATCH_NOT_AVAILABLE_ERROR_MSG, HttpStatus.BAD_REQUEST);
 				return finalResponse;

@@ -434,7 +434,6 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 		Integer currentOffSetFromRequest = (Integer) request.get(Constants.OFFSET);
 		String pageId = (String) request.get(Constants.PAGE_ID);
 		String previousPageId = null;
-		int currentOffSet = 0;
 		String currentPagingState = null;
 		Long count = cassandraOperation.getCountOfRecordByIdentifier(Constants.KEYSPACE_SUNBIRD_COURSES,
 				Constants.TABLE_ENROLLMENT_BATCH_LOOKUP, queryMap, Constants.USER_ID);
@@ -470,7 +469,6 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 				} else {
 					logger.info("No active enrolment for user : "+userCourse.get(Constants.USER_ID).toString()+" course : "+request.get(Constants.COURSE_ID).toString()+" batch : "+request.get(Constants.BATCH_ID).toString());
 				}
-				currentOffSet++;
 			}
 			//We may have read the given limit... if so, break from while loop
 			if (userList.size() == limit) {

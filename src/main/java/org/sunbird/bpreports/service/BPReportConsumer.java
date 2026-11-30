@@ -110,8 +110,8 @@ public class BPReportConsumer {
                     e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("BPReportConsumer:: initiateBPReportGeneration: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("BPReportConsumer:: initiateBPReportGeneration: Completed. Time taken: {} milli-seconds",
+                duration);
     }
 
     public void generateBPReport(Map<String, Object> request) throws IOException {
@@ -596,10 +596,11 @@ public class BPReportConsumer {
         Row row = sheet.createRow(rowNum);
         int cellNum = 0;
 
-        for (String columnKey : headerKeyMapping.keySet()) {
+        for (Map.Entry<String, Object> headerKeyMappingEntry : headerKeyMapping.entrySet()) {
+            String columnKey = headerKeyMappingEntry.getKey();
             if (columnKey.equalsIgnoreCase(Constants.FORM_QUESTIONS)) {
                 Map<String, Object> formAllQuestionsAns = (Map<String, Object>) reportInfo.get(Constants.FORM_QUESTIONS_ANSWER);
-                List<String> formAllRequiredQuestionskey = (List<String>) headerKeyMapping.get(columnKey);
+                List<String> formAllRequiredQuestionskey = (List<String>) headerKeyMappingEntry.getValue();
 
                 if (!CollectionUtils.isEmpty(formAllRequiredQuestionskey)) {
                     if (formAllQuestionsAns != null) {

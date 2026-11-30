@@ -272,6 +272,7 @@ public class OutboundRequestHandlerServiceImpl {
 					.append(System.lineSeparator());
 			log.debug(str.toString());
 		} catch (JsonProcessingException je) {
+			// ignore: logging of request/response details failed, nothing more to do
 		}
 	}
 
@@ -306,6 +307,7 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {
 						});
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
 			log.error("Failed to get details. ", e);
 		} catch (Exception e) {
@@ -347,6 +349,7 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {}
 				);
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
 			log.error(ERROR_RECEIVED + e.getResponseBodyAsString(), e);
 		} catch (Exception e) {
@@ -388,6 +391,7 @@ public class OutboundRequestHandlerServiceImpl {
 						new TypeReference<HashMap<String, Object>>() {
 						});
 			} catch (Exception e1) {
+				// ignore: fall back to the already captured error response
 			}
 			log.error(ERROR_RECEIVED + hce.getResponseBodyAsString(), hce);
 		} catch(JsonProcessingException e) {
@@ -395,6 +399,7 @@ public class OutboundRequestHandlerServiceImpl {
 			try {
 				log.warn(ERROR_RESPONSE + mapper.writeValueAsString(response));
 			} catch (Exception e1) {
+				// ignore: logging of response failed, nothing more to do
 			}
 		}
 		return response;

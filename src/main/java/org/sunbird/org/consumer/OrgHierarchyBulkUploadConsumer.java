@@ -78,7 +78,7 @@ public class OrgHierarchyBulkUploadConsumer {
                 logger.error("Error in Process OrgHierarchy BulkUpload Mapping Bulk Upload Consumer: Invalid Kafka Msg");
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in Process OrgHierarchy BulkUpload Message Consumer: Error Msg :%s", e.getMessage()), e);
+            logger.error("Error in Process OrgHierarchy BulkUpload Message Consumer: Error Msg :{}", e.getMessage(), e);
         }
     }
 
@@ -97,11 +97,10 @@ public class OrgHierarchyBulkUploadConsumer {
                 storageService.downloadFile(inputDataMap.get(Constants.FILE_NAME), serverProperties.getOrgHierarchyBulkUploadContainerName());
                 processBulkHierarchyUpload(inputDataMap);
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
-                    e);
+            logger.error("Error in the scheduler to upload bulk users {}", e.getMessage(), e);
         }
         duration = System.currentTimeMillis() - startTime;
         logger.info("initiateUserBulkUploadProcess: Completed. Time taken: {} milli-seconds", duration);
@@ -130,7 +129,7 @@ public class OrgHierarchyBulkUploadConsumer {
             cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD, Constants.ORG_HIERARCHY_MAPPING_BULK_UPLOAD,
                     fieldsToBeUpdated, compositeKeys);
         } catch (Exception e) {
-            logger.error(String.format("Error in Updating  Bulk Upload Status in Cassandra %s", e.getMessage()), e);
+            logger.error("Error in Updating  Bulk Upload Status in Cassandra {}", e.getMessage(), e);
         }
     }
 
@@ -189,7 +188,7 @@ public class OrgHierarchyBulkUploadConsumer {
         fileOut.close();
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getOrgHierarchyBulkUploadContainerName(), serverProperties.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s", uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}", uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;

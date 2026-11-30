@@ -128,7 +128,7 @@ public class CatalogServiceImpl {
 	}
 
 	private void processSector(Map<String, Object> sector, List<Map<String, Object>> sectors) {
-		Map<String, Object> newSector = new HashMap<String, Object>();
+		Map<String, Object> newSector = new HashMap<>();
 		for (String field : extServerProperties.getSectorFields()) {
 			if (sector.containsKey(field)) {
 				newSector.put(field, sector.get(field));
@@ -143,7 +143,7 @@ public class CatalogServiceImpl {
 
 	private void processSubSector(Map<String, Object> sector, Map<String, Object> newSector) {
 		List<Map<String, Object>> subSectorList = (List<Map<String, Object>>) sector.get(Constants.CHILDREN);
-		Set<String> uniqueSubSector = new HashSet<String>();
+		Set<String> uniqueSubSector = new HashSet<>();
 		for (Map<String, Object> subSector : subSectorList) {
 			if (uniqueSubSector.contains(subSector.get(Constants.IDENTIFIER))) {
 				continue;
@@ -363,7 +363,7 @@ public class CatalogServiceImpl {
 			}
 		}
 		if (sectorInput.containsKey(Constants.CHILDREN)) {
-			sectorMap.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
+			sectorMap.put(Constants.CHILDREN, new ArrayList<>());
 			processSubSector(sectorInput, sectorMap);
 		}
 	}

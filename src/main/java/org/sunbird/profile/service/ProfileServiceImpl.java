@@ -590,8 +590,8 @@ public class ProfileServiceImpl implements ProfileService {
 
 				Map<String, Object> orgProfileDetailsMap = (Map<String, Object>) requestData
 						.get(Constants.PROFILE_DETAILS);
-				for (String keys : orgProfileDetailsMap.keySet()) {
-					esOrgProfileMap.put(keys, orgProfileDetailsMap.get(keys));
+				for (Map.Entry<String, Object> entry : orgProfileDetailsMap.entrySet()) {
+					esOrgProfileMap.put(entry.getKey(), entry.getValue());
 				}
 				RestStatus status = null;
 				if (isOrgProfileExist) {
@@ -667,7 +667,7 @@ public class ProfileServiceImpl implements ProfileService {
 			setErrorDataWithStatus(response, migrateErrorResponse);
 			return response;
 		}
-		log.info(String.format("Successfully migrated user. UserId: %s, Channel: %s", userId, orgName));
+		log.info("Successfully migrated user. UserId: {}, Channel: {}", userId, orgName);
 
 		Map<String, Object> userData = getUserDetailsForId(userId);
 		if (ObjectUtils.isEmpty(userData)) {
@@ -1036,7 +1036,7 @@ public class ProfileServiceImpl implements ProfileService {
 			sendBulkUploadNotification(orgId, channel, (String) uploadResponse.getResult().get(Constants.URL));
 		} catch (Exception e) {
 			setErrorData(response,
-					String.format("Failed to process user bulk upload request. Error: ", e.getMessage()));
+					String.format("Failed to process user bulk upload request. Error: %s", e.getMessage()));
 		}
 		return response;
 	}
@@ -1057,7 +1057,7 @@ public class ProfileServiceImpl implements ProfileService {
 			response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
 		} catch (Exception e) {
 			setErrorData(response,
-					String.format("Failed to get user bulk upload request status. Error: ", e.getMessage()));
+					String.format("Failed to get user bulk upload request status. Error: %s", e.getMessage()));
 		}
 		return response;
 	}
@@ -1118,12 +1118,8 @@ public class ProfileServiceImpl implements ProfileService {
 	}
 
 	public boolean validateRequest(Map<String, Object> requestBody) {
-		if (!(ObjectUtils.isEmpty(requestBody.get(Constants.USER_ID)))
-				&& !(ObjectUtils.isEmpty(requestBody.get(Constants.PROFILE_DETAILS)))) {
-			return true;
-		} else {
-			return false;
-		}
+		return !(ObjectUtils.isEmpty(requestBody.get(Constants.USER_ID)))
+				&& !(ObjectUtils.isEmpty(requestBody.get(Constants.PROFILE_DETAILS)));
 	}
 
 	private void getModifiedPersonalDetails(Object personalDetailsObj, Map<String, Object> updatedRequest) {
@@ -1147,12 +1143,11 @@ public class ProfileServiceImpl implements ProfileService {
 
 	public Map<String, Object> getOrgProfileForOrgId(String registrationCode) {
 		try {
-			Map<String, Object> esObject = indexerService.readEntity(serverConfig.getOrgOnboardingIndex(),
+			return indexerService.readEntity(serverConfig.getOrgOnboardingIndex(),
 					serverConfig.getEsProfileIndexType(), registrationCode);
-			return esObject;
 		} catch (Exception e) {
 			log.error("Failed to get Org Profile. Exception: ", e);
-			log.warn(String.format("Exception in %s : %s", "getUserRegistrationDetails", e.getMessage()));
+			log.warn("Exception in {} : {}", "getUserRegistrationDetails", e.getMessage());
 		}
 		return null;
 	}
@@ -1282,8 +1277,8 @@ public class ProfileServiceImpl implements ProfileService {
 			if (orgResponse.getResponseCode() == HttpStatus.OK) {
 				String orgId = (String) orgResponse.getResult().get(Constants.ORGANIZATION_ID);
 				requestBody.put(Constants.SB_ORG_ID, orgId);
-				log.info(String.format("New org created for basicProfileUpdate. OrgName: %s, OrgId: %s",
-						requestBody.get(Constants.CHANNEL), orgId));
+				log.info("New org created for basicProfileUpdate. OrgName: {}, OrgId: {}",
+						requestBody.get(Constants.CHANNEL), orgId);
 				// We got the orgId successfully... let's migrate the user to this org.
 				try {
 					Thread.sleep(1000);
@@ -1296,8 +1291,9 @@ public class ProfileServiceImpl implements ProfileService {
 			} else {
 				try {
 					errMsg = "Failed to auto onboard org.";
-					log.warn(String.format("%s. Error: %s", errMsg, mapper.writeValueAsString(orgResponse)));
+					log.warn("{}. Error: {}", errMsg, mapper.writeValueAsString(orgResponse));
 				} catch (Exception e) {
+					// Intentionally ignored: failure to serialize orgResponse for logging should not affect the flow.
 				}
 			}
 		} else {
@@ -1314,14 +1310,15 @@ public class ProfileServiceImpl implements ProfileService {
 						(String) requestBody.get(Constants.CHANNEL), true),
 				MapUtils.EMPTY_MAP);
 		if (Constants.OK.equalsIgnoreCase((String) migrateResponse.get(Constants.RESPONSE_CODE))) {
-			log.info(String.format("Successfully self migrated user. UserId: %s, Channel: %s",
-					(String) requestBody.get(Constants.USER_ID), (String) requestBody.get(Constants.CHANNEL)));
+			log.info("Successfully self migrated user. UserId: {}, Channel: {}",
+					(String) requestBody.get(Constants.USER_ID), (String) requestBody.get(Constants.CHANNEL));
 			errMsg = updateUserProfile(requestBody, userToken);
 		} else {
 			try {
 				errMsg = "Failed to Self migrate User.";
-				log.warn(String.format("%s. Error: %s", errMsg, mapper.writeValueAsString(migrateResponse)));
+				log.warn("{}. Error: {}", errMsg, mapper.writeValueAsString(migrateResponse));
 			} catch (Exception e) {
+				// Intentionally ignored: failure to serialize migrateResponse for logging should not affect the flow.
 			}
 		}
 		return errMsg;
@@ -1402,11 +1399,10 @@ public class ProfileServiceImpl implements ProfileService {
 
 		Map<String, Object> existingPersonalDetail = (Map<String, Object>) existingProfile
 				.get(Constants.PERSONAL_DETAILS);
-		if (!ObjectUtils.isEmpty(existingPersonalDetail)) {
-			if (StringUtils.isNotBlank((String) request.get(Constants.FIRSTNAME))) {
-				existingPersonalDetail.put(Constants.FIRSTNAME.toLowerCase(), request.get(Constants.FIRSTNAME));
-				updateReqBody.put(Constants.FIRSTNAME, request.get(Constants.FIRSTNAME));
-			}
+		if (!ObjectUtils.isEmpty(existingPersonalDetail)
+				&& StringUtils.isNotBlank((String) request.get(Constants.FIRSTNAME))) {
+			existingPersonalDetail.put(Constants.FIRSTNAME.toLowerCase(), request.get(Constants.FIRSTNAME));
+			updateReqBody.put(Constants.FIRSTNAME, request.get(Constants.FIRSTNAME));
 		}
 		updateReqBody.put(Constants.PROFILE_DETAILS, existingProfile);
 		updateReqBody.put(Constants.USER_ID, request.get(Constants.USER_ID));
@@ -1768,23 +1764,23 @@ public class ProfileServiceImpl implements ProfileService {
 				log.info("No records found in the user enolment table.");
 				return response;
 			}
-			log.info(String.format("Found %s records in user enrolment table.", userEnrolmentList.size()));
+			log.info("Found {} records in user enrolment table.", userEnrolmentList.size());
 
 			List<String> enrolledUserIdList = userEnrolmentList.stream()
 					.map(obj -> (String) obj.get(Constants.USER_ID_CONSTANT)).collect(Collectors.toList());
 			List<String> userIdsDistinct = enrolledUserIdList.stream().distinct().collect(toList());
-			log.info(String.format("Found %s unique users in user enrolment table.", userIdsDistinct.size()));
+			log.info("Found {} unique users in user enrolment table.", userIdsDistinct.size());
 			enrichUserDetails(userIdsDistinct, userInfoMap, orgInfoMap);
-			log.info(String.format("Enriched %s records in userInfo and %s records in orgInfo", userInfoMap.size(),
-					orgInfoMap.size()));
+			log.info("Enriched {} records in userInfo and {} records in orgInfo", userInfoMap.size(),
+					orgInfoMap.size());
 
 			List<String> enrolledCourseIdList = userEnrolmentList.stream()
 					.map(obj -> (String) obj.get(Constants.COURSE_ID)).collect(Collectors.toList());
 			List<String> courseIdsDistinct = enrolledCourseIdList.stream().distinct().collect(toList());
-			log.info(String.format("Found %s unique courses in user enrolment table.", courseIdsDistinct.size()));
+			log.info("Found {} unique courses in user enrolment table.", courseIdsDistinct.size());
 			enrichCourseDetails(courseIdsDistinct, courseInfoMap, orgInfoMap);
-			log.info(String.format("Enriched %s records in courseInfo and %s records in orgInfo", courseInfoMap.size(),
-					orgInfoMap.size()));
+			log.info("Enriched {} records in courseInfo and {} records in orgInfo", courseInfoMap.size(),
+					orgInfoMap.size());
 
 			Map<String, Map<String, String>> userEnrolmentMap = new HashMap<>();
 			// Construct the userEnrolment Map;
@@ -1800,32 +1796,32 @@ public class ProfileServiceImpl implements ProfileService {
 				if (userInfoMap.containsKey(userId)) {
 					copyReportDetails(enrolmentReport, userInfoMap.get(userId), Constants.USER_CONST);
 				} else {
-					log.error(String.format(
-							"Failed to get user details for Id: %s, this user may have deactivated. Skipping user. ",
-							userId));
+					log.error(
+							"Failed to get user details for Id: {}, this user may have deactivated. Skipping user. ",
+							userId);
 					isInfoAvailable = false;
 				}
 
 				if (courseInfoMap.containsKey(courseId)) {
 					copyReportDetails(enrolmentReport, courseInfoMap.get(courseId), Constants.COURSE);
 				} else {
-					log.error(String.format(
-							"Failed to get course details for Id: %s, this user may have deactivated. Skipping record. ",
-							courseId));
+					log.error(
+							"Failed to get course details for Id: {}, this user may have deactivated. Skipping record. ",
+							courseId);
 					isInfoAvailable = false;
 				}
 
 				if (!isInfoAvailable) {
-					log.error(String.format(
-							"Failed to enrich basic Details. Skipping record for UserId: %s, CourseId: %s, BatchId: %s",
-							userId, courseId, batchId));
+					log.error(
+							"Failed to enrich basic Details. Skipping record for UserId: {}, CourseId: {}, BatchId: {}",
+							userId, courseId, batchId);
 					continue;
 				}
 
 				userEnrolmentMap.put(enrolmentId, enrolmentReport);
 
 				Integer status = (Integer) enrolment.get(Constants.STATUS);
-				String strStatus = StringUtils.EMPTY;
+				String strStatus;
 				switch (status) {
 				case 0:
 					strStatus = Constants.STATUS_ENROLLED;
@@ -1852,6 +1848,7 @@ public class ProfileServiceImpl implements ProfileService {
 							try {
 								leafNodeCount = Integer.parseInt(strLeafNode);
 							} catch (NumberFormatException nfe) {
+								// Intentionally ignored: fall back to default leafNodeCount on parse failure.
 							}
 						}
 					}
@@ -1904,7 +1901,7 @@ public class ProfileServiceImpl implements ProfileService {
 
 				if (index == 0) {
 					userCount = searchResponse.getHits().getTotalHits();
-					log.info(String.format("Number of users in ES index : %s", userCount));
+					log.info("Number of users in ES index : {}", userCount);
 					wb = reportService.createReportWorkbook(fields);
 				}
 				for (SearchHit hit : searchResponse.getHits()) {
@@ -1939,8 +1936,8 @@ public class ProfileServiceImpl implements ProfileService {
 				}
 			}
 		}
-		log.info(String.format("Generate User Report Competed Oeration in %s seconds",
-				TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startTime)));
+		log.info("Generate User Report Competed Oeration in {} seconds",
+				TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startTime));
 		return response;
 	}
 
@@ -1979,7 +1976,7 @@ public class ProfileServiceImpl implements ProfileService {
 			Map<String, String> orgInfoMap) {
 		long startTime = System.currentTimeMillis();
 		userUtilityService.getUserDetailsFromDB(userIdList, Constants.USER_ENROLMENT_REPORT_FIELDS, userInfoMap);
-		log.info(String.format("User enrichment took %s seconds", (System.currentTimeMillis() - startTime) / 1000));
+		log.info("User enrichment took {} seconds", (System.currentTimeMillis() - startTime) / 1000);
 		startTime = System.currentTimeMillis();
 		Iterator<Entry<String, Map<String, String>>> it = userInfoMap.entrySet().iterator();
 		while (it.hasNext()) {
@@ -1989,7 +1986,7 @@ public class ProfileServiceImpl implements ProfileService {
 				orgInfoMap.put(orgId, item.getValue().get(Constants.CHANNEL));
 			}
 		}
-		log.info(String.format("Org enrichment took %s seconds", (System.currentTimeMillis() - startTime) / 1000));
+		log.info("Org enrichment took {} seconds", (System.currentTimeMillis() - startTime) / 1000);
 	}
 
 	private void enrichCourseDetails(List<String> courseIdList, Map<String, Map<String, String>> courseInfoMap,
@@ -2070,6 +2067,7 @@ public class ProfileServiceImpl implements ProfileService {
 					file.delete();
 				}
 			} catch(Exception e1) {
+				// Intentionally ignored: best-effort cleanup of the temporary local file.
 			}
 		}
 	}
@@ -2102,9 +2100,9 @@ public class ProfileServiceImpl implements ProfileService {
 			Map<String, Object> profileDetailsMap = (Map<String, Object>) requestData.get(Constants.PROFILE_DETAILS);
 			List<String> allowedAdminUpdateFields = adminApprovalFields();
 			Map<String, Object> adminUpdateMap = new HashMap<>();
-			for (String key : profileDetailsMap.keySet()) {
-				if (allowedAdminUpdateFields.contains(key)) {
-					adminUpdateMap.put(key, profileDetailsMap.get(key));
+			for (Map.Entry<String, Object> entry : profileDetailsMap.entrySet()) {
+				if (allowedAdminUpdateFields.contains(entry.getKey())) {
+					adminUpdateMap.put(entry.getKey(), entry.getValue());
 				}
 			}
 			Map<String, String> headerValues = new HashMap<>();
@@ -2158,8 +2156,9 @@ public class ProfileServiceImpl implements ProfileService {
 								existingProfessionalDetailsMap = professionalList.get(0);
 								Map<String, Object> updatedProfessionalDetailsMap = ((List<Map<String, Object>>) profileDetailsMap
 										.get(changedObj)).get(0);
-								for (String childKey : updatedProfessionalDetailsMap.keySet()) {
-									String updatedValue = (String) updatedProfessionalDetailsMap.get(childKey);
+								for (Map.Entry<String, Object> entry : updatedProfessionalDetailsMap.entrySet()) {
+									String childKey = entry.getKey();
+									String updatedValue = (String) entry.getValue();
 									if (childKey.equalsIgnoreCase(Constants.GROUP)) {
 										if (!userUtilityService.validateGroup(updatedValue)) {
 											response.setResponseCode(HttpStatus.BAD_REQUEST);
@@ -2174,8 +2173,7 @@ public class ProfileServiceImpl implements ProfileService {
 													(String) existingProfessionalDetailsMap.get(childKey))) {
 										isGroupOrDesignationUpdated = true;
 									}
-									existingProfessionalDetailsMap.put(childKey,
-											updatedProfessionalDetailsMap.get(childKey));
+									existingProfessionalDetailsMap.put(childKey, entry.getValue());
 								}
 							}
 							updatedGroupVal = (String) existingProfessionalDetailsMap.get(Constants.GROUP);
@@ -2196,8 +2194,8 @@ public class ProfileServiceImpl implements ProfileService {
 									.get(changedObj);
 							Map<String, Object> requestedProfileChild = (Map<String, Object>) profileDetailsMap
 									.get(changedObj);
-							for (String childKey : requestedProfileChild.keySet()) {
-								existingProfileChild.put(childKey, requestedProfileChild.get(childKey));
+							for (Map.Entry<String, Object> entry : requestedProfileChild.entrySet()) {
+								existingProfileChild.put(entry.getKey(), entry.getValue());
 							}
 						} else {
 							existingProfileDetails.put(changedObj, profileDetailsMap.get(changedObj));
@@ -2222,10 +2220,9 @@ public class ProfileServiceImpl implements ProfileService {
 					}
 				}
 				String profileStatus = (String) existingProfileDetails.get(Constants.PROFILE_STATUS);
-				if (StringUtils.isBlank(updatedProfileStatus) && (Constants.NOT_VERIFIED.equalsIgnoreCase(profileStatus))) {
-					if (StringUtils.isNotBlank(updatedDesignationVal) && StringUtils.isNotBlank(updatedGroupVal)) {
-						updatedProfileStatus = Constants.VERIFIED;
-					}
+				if (StringUtils.isBlank(updatedProfileStatus) && (Constants.NOT_VERIFIED.equalsIgnoreCase(profileStatus))
+						&& StringUtils.isNotBlank(updatedDesignationVal) && StringUtils.isNotBlank(updatedGroupVal)) {
+					updatedProfileStatus = Constants.VERIFIED;
 				}
 				if (Constants.VERIFIED.equalsIgnoreCase(updatedProfileStatus)) {
 					existingProfileDetails.put(Constants.PROFILE_GROUP_STATUS, Constants.VERIFIED);
@@ -2242,7 +2239,7 @@ public class ProfileServiceImpl implements ProfileService {
 					isGroupOrDesignationUpdated = false;
 					existingProfileDetails.put(Constants.PROFILE_GROUP_STATUS, Constants.NOT_VERIFIED);
 					existingProfileDetails.put(Constants.PROFILE_DESIGNATION_STATUS, Constants.NOT_VERIFIED);
-					log.info("NOT MY USER existingProfileDetails before removing date "+existingProfileDetails);
+					log.info("NOT MY USER existingProfileDetails before removing date {}", existingProfileDetails);
 					existingProfileDetails.remove(Constants.UPDATE_AS_NOT_MY_USER);
 					LocalDateTime localDateTime = LocalDateTime.now();
 					ZoneId zoneId = ZoneId.of("UTC");
@@ -2253,9 +2250,9 @@ public class ProfileServiceImpl implements ProfileService {
 
 					String notMyUserUpdatedAt = zonedDateTime.format(formatter);
 
-					log.info("NOT MY USER status notMyUserUpdatedAt "+notMyUserUpdatedAt);
+					log.info("NOT MY USER status notMyUserUpdatedAt {}", notMyUserUpdatedAt);
 					existingProfileDetails.put(Constants.UPDATE_AS_NOT_MY_USER, notMyUserUpdatedAt);
-					log.info("NOT MY USER existingProfileDetails "+existingProfileDetails);
+					log.info("NOT MY USER existingProfileDetails {}", existingProfileDetails);
 				}
 				if (isGroupOrDesignationUpdated) {
 					if (StringUtils.isNotBlank(updatedGroupVal)) {
@@ -2456,12 +2453,8 @@ public class ProfileServiceImpl implements ProfileService {
 	}
 
 	private boolean validateSystemUpdateRequest(Map<String, Object> requestBody) {
-		if (ObjectUtils.isEmpty(requestBody.get(Constants.EMAIL))
-				 || ObjectUtils.isEmpty(requestBody.get(Constants.EXTERNAL_SYSTEM))  || ObjectUtils.isEmpty(requestBody.get(Constants.EXTERNAL_SYSTEM_ID))) {
-			return false;
-		} else {
-			return true;
-		}
+		return !(ObjectUtils.isEmpty(requestBody.get(Constants.EMAIL))
+				 || ObjectUtils.isEmpty(requestBody.get(Constants.EXTERNAL_SYSTEM))  || ObjectUtils.isEmpty(requestBody.get(Constants.EXTERNAL_SYSTEM_ID)));
 	}
 
 	public List<String> adminApprovalFields() {
@@ -2632,7 +2625,7 @@ public class ProfileServiceImpl implements ProfileService {
 						.setIgnoreSurroundingSpaces(true)
 						.setTrim(true)
 						.build();
-				CSVParser csvParser = new CSVParser(reader, csvFormat);
+				new CSVParser(reader, csvFormat);
 				log.info("userBulkUpload::System successfully parsed the uploaded CSV file for orgId: {}", orgId);
 			} catch (Exception e) {
 				log.error("userBulkUpload::Failed to parse the uploaded csv file for orgId: {}, Error: ", orgId, e);

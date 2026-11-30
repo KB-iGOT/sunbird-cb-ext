@@ -140,8 +140,7 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
                 logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
-                    e);
+            logger.error("Error in the scheduler to upload bulk users {}", e.getMessage(), e);
         }
         duration = System.currentTimeMillis() - startTime;
         logger.info("UserBulkUploadService:: initiateUserBulkUploadProcess: Completed. Time taken: {} milli-seconds", duration);

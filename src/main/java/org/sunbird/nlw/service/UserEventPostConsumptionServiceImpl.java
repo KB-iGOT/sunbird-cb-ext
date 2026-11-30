@@ -119,7 +119,7 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
         String userid = record.get("userid");
         String contentid = record.get("contentid");
         String batchid = record.get(BATCH_ID_KEY);
-        logger.info(String.format("Processing User event enrolment. UserId: %s, EventId: %s, BatchId: %s", userid, contentid, batchid));
+        logger.info("Processing User event enrolment. UserId: {}, EventId: {}, BatchId: {}", userid, contentid, batchid);
         List<Map<String, Object>> enrolmentRecords = fetchEnrolmentRecordsForUser(userid, contentid, batchid);
         if (!enrolmentRecords.isEmpty()) {
             logger.info("User event enrolment found.");

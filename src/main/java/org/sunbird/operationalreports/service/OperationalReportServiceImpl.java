@@ -356,14 +356,14 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                             // Attempt to delete each path (file or directory)
                             Files.delete(p);
                         } catch (IOException e) {
-                            logger.info("Failed to delete: " + p + " - " + e.getMessage());
+                            logger.info("Failed to delete: {} - {}", p, e.getMessage());
                         }
                     });
             // Delete the directory itself if it still exists
             Files.deleteIfExists(path);
             logger.info("Directory removed successfully.");
         } catch (IOException e) {
-            logger.info("Failed to remove directory: " + e.getMessage());
+            logger.info("Failed to remove directory: {}", e.getMessage());
         }
     }
 
@@ -489,7 +489,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
                     userInfoMap);
             Map<String, String> userDetailsMap = userInfoMap.get(userId);
             String rootOrg = userDetailsMap.get(Constants.ROOT_ORG_ID);
-            logger.info("the rootOrg for user is:" + rootOrg + " the rootOrgId is: " + rootOrgId);
+            logger.info("the rootOrg for user is:{} the rootOrgId is: {}", rootOrg, rootOrgId);
             if (StringUtils.isNotBlank(rootOrg) && StringUtils.isNotBlank(rootOrgId)) {
                 if (!rootOrg.equalsIgnoreCase(rootOrgId)) {
                     throw new Exception("the org is not proper.");
@@ -506,10 +506,8 @@ public class OperationalReportServiceImpl implements OperationalReportService {
             orgIds.add(rootOrgId);
             List<OrgHierarchy> orgHierarchyList = orgHierarchyRepository.findAllBySbOrgId(orgIds);
             String mapId = "";
-            if (CollectionUtils.isNotEmpty(orgHierarchyList)) {
-                if (orgHierarchyList.get(0) != null) {
-                    mapId = orgHierarchyList.get(0).getMapId();
-                }
+            if (CollectionUtils.isNotEmpty(orgHierarchyList) && orgHierarchyList.get(0) != null) {
+                mapId = orgHierarchyList.get(0).getMapId();
             }
 
             if (StringUtils.isBlank(mapId) && CollectionUtils.isNotEmpty((childIds))) {
@@ -521,7 +519,7 @@ public class OperationalReportServiceImpl implements OperationalReportService {
             for (String childId : childIds) {
                 //boolean isChildPresent = orgHierarchyRepository.isChildOrgPresent(mapId, childId);
                // if (isChildPresent) {
-                    logger.info("This is under mdo: " + childId + " rootOrgId: " + rootOrgId);
+                    logger.info("This is under mdo: {} rootOrgId: {}", childId, rootOrgId);
                     String objectKey = serverProperties.getOperationalReportFolderName() + MDOID_PATH_SEGMENT + childId + "/"
                             + serverProperties.getOperationReportFileName();
                     createTheZipAndStoreForOrg(reportFileName, objectKey, sourceFolderPath);

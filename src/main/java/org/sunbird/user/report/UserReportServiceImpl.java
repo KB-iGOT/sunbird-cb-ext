@@ -99,7 +99,7 @@ public class UserReportServiceImpl implements UserReportService {
 	}
 
 	public Workbook appendData(Workbook wb, List<String> fields, Map<String, Map<String, String>> userInfoMap) {
-		int rowNum = 0;
+		int rowNum;
 		int cellNum = 0;
 		try {
 			Sheet sheet = wb.getSheet("KarmayogiBharat User Details");

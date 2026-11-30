@@ -31,7 +31,7 @@ public class UserBulkUploadConsumer {
                 logger.error("Error in User Bulk Upload Consumer: Invalid Kafka Msg");
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in User Bulk Upload Consumer: Error Msg :%s", e.getMessage()), e);
+            logger.error("Error in User Bulk Upload Consumer: Error Msg :{}", e.getMessage(), e);
         }
     }
 }

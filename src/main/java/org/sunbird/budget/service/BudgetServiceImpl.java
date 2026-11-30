@@ -411,11 +411,9 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 		if (StringUtils.isEmpty(budgetInfo.getSchemeName())) {
 			errObjList.add(Constants.SCHEME_NAME);
-		} else {
-			if ("all".equalsIgnoreCase(budgetInfo.getSchemeName())
-					&& (budgetInfo.getSalaryBudgetAllocated() == null || budgetInfo.getSalaryBudgetAllocated() < 0)) {
-				errObjList.add(Constants.SALARY_BUDGET_ALLOCATED);
-			}
+		} else if ("all".equalsIgnoreCase(budgetInfo.getSchemeName())
+				&& (budgetInfo.getSalaryBudgetAllocated() == null || budgetInfo.getSalaryBudgetAllocated() < 0)) {
+			errObjList.add(Constants.SALARY_BUDGET_ALLOCATED);
 		}
 
 		if (budgetInfo.getTrainingBudgetAllocated() == null || budgetInfo.getTrainingBudgetAllocated() < 0) {

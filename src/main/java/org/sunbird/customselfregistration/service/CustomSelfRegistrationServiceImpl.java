@@ -685,10 +685,10 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
                     if (currentDate.isAfter(endDate)) {
                         qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(record.getOrgId(), record.getId(), EXPIRED_STATUS);
                         orgIds.add(record.getOrgId() + "-" + record.getId());
-                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
+                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId {}{}{}", orgId, AND_ID_SEPARATOR, record.getId());
                     }
                 } catch (Exception e) {
-                    logger.error("Error while updating the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
+                    logger.error("Error while updating the data for the orgId {}{}{}", orgId, AND_ID_SEPARATOR, record.getId());
                 }
             }
         }
@@ -842,10 +842,10 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
                     if (currentDate.isAfter(endDate)) {
                         qrRegistrationCodeRepository.updateRegistrationQrCodeWithStatus(record.getOrgId(), record.getId(), EXPIRED_STATUS);
                         orgIds.add(record.getOrgId() + "-" + record.getId());
-                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
+                        logger.info("CustomSelfRegistrationServiceImpl::expireRegistrationQRCodes : Updated the data for the orgId {}{}{}", orgId, AND_ID_SEPARATOR, record.getId());
                     }
                 } catch (Exception e) {
-                    logger.error("Error while updating the data for the orgId {}" + AND_ID_SEPARATOR + "{}", orgId, record.getId());
+                    logger.error("Error while updating the data for the orgId {}{}{}", orgId, AND_ID_SEPARATOR, record.getId());
                 }
             }
         }

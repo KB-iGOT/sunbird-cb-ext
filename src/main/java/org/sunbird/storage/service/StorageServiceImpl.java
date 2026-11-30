@@ -135,9 +135,9 @@ public class StorageServiceImpl implements StorageService {
 			response.getResult().putAll(uploadedFile);
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
@@ -184,7 +184,7 @@ public class StorageServiceImpl implements StorageService {
 			return uploadFile(file, cloudFolderName, containerName);
 
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to upload file");
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -280,7 +280,7 @@ public class StorageServiceImpl implements StorageService {
 			response.setResponseCode(HttpStatus.OK);
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to delete file: " + fileName + EXCEPTION_SUFFIX, e);
+			logger.error("Failed to delete file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to delete file. Exception: " + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -296,7 +296,7 @@ public class StorageServiceImpl implements StorageService {
 					Option.apply(Boolean.FALSE));
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to download the file: " + fileName + EXCEPTION_SUFFIX, e);
+			logger.error("Failed to download the file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to download the file. Exception: " + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -315,7 +315,7 @@ public class StorageServiceImpl implements StorageService {
 			Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 			userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID), userInfoMap);
 			if (MapUtils.isEmpty(userInfoMap)) {
-				logger.error(FAILED_TO_GET_USERINFO_FROM_CASSANDRA + "{}", userId);
+				logger.error("{}{}", FAILED_TO_GET_USERINFO_FROM_CASSANDRA, userId);
 				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 			}
 			String rootOrgId = userInfoMap.get(userId).get(Constants.ROOT_ORG_ID);
@@ -323,7 +323,7 @@ public class StorageServiceImpl implements StorageService {
 				rootOrgId = "mdoid=" + rootOrgId;
 			}
 			if (!rootOrgId.equalsIgnoreCase(orgId)) {
-				logger.error(USER_NOT_AUTHORIZED_FOR_ORG + "{}, request orgId {}", rootOrgId, orgId);
+				logger.error("{}{}, request orgId {}", USER_NOT_AUTHORIZED_FOR_ORG, rootOrgId, orgId);
 				return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 			}
 			String objectKey = "";
@@ -346,7 +346,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error(FAILED_TO_READ_DOWNLOADED_FILE + fileName + EXCEPTION_SUFFIX, e);
+			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
@@ -396,7 +396,7 @@ public class StorageServiceImpl implements StorageService {
 					resourceMap.put(FILE_META_DATA_KEY, blob.metadata());
 				}
 			} catch (Exception e) {
-				logger.error(FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL + "{}", objectKey);
+				logger.error("{}{}", FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL, objectKey);
 				LocalDateTime yesterday = now.minusDays(1);
 				String yesterdayFormattedDate = yesterday.format(dateFormat);
 				if (serverProperties.getReportPropertyFileAllMdo().contains(fileName)) {
@@ -415,7 +415,7 @@ public class StorageServiceImpl implements StorageService {
 						logger.info("Unable to fetch fileInfo");
 					}
 				} catch (Exception ex) {
-					logger.error(FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL + "{}", objectKey);
+					logger.error("{}{}", FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL, objectKey);
 				}
 			}
 			reportTypeInfo.put(fileName, resourceMap);
@@ -437,7 +437,7 @@ public class StorageServiceImpl implements StorageService {
 			Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 			userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.CHANNEL), userInfoMap);
 			if (MapUtils.isEmpty(userInfoMap)) {
-				logger.error(FAILED_TO_GET_USERINFO_FROM_CASSANDRA + "{}", userId);
+				logger.error("{}{}", FAILED_TO_GET_USERINFO_FROM_CASSANDRA, userId);
 				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 			}
 			String channel = userInfoMap.get(userId).get(Constants.CHANNEL);
@@ -460,7 +460,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error(FAILED_TO_READ_DOWNLOADED_FILE + fileName + EXCEPTION_SUFFIX, e);
+			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
@@ -485,7 +485,7 @@ public class StorageServiceImpl implements StorageService {
 		Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 		userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.CHANNEL), userInfoMap);
 		if (MapUtils.isEmpty(userInfoMap)) {
-			logger.error(FAILED_TO_GET_USERINFO_FROM_CASSANDRA + "{}", userId);
+			logger.error("{}{}", FAILED_TO_GET_USERINFO_FROM_CASSANDRA, userId);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		}
 		String channel = userInfoMap.get(userId).get(Constants.CHANNEL);
@@ -514,7 +514,7 @@ public class StorageServiceImpl implements StorageService {
 					resourceMap.put(FILE_META_DATA_KEY, blob.metadata());
 				}
 			} catch (Exception e) {
-				logger.error(FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL + "{}", objectKey);
+				logger.error("{}{}", FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL, objectKey);
 			}
 			reportTypeInfo.put(fileName, resourceMap);
 		}
@@ -532,7 +532,7 @@ public class StorageServiceImpl implements StorageService {
 					Option.apply(Boolean.FALSE));
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to download the file: {}" + EXCEPTION_SUFFIX, fileName, e);
+			logger.error("Failed to download the file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to download the file. Exception: " + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -585,9 +585,9 @@ public class StorageServiceImpl implements StorageService {
 			fos.close();
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
@@ -610,9 +610,9 @@ public class StorageServiceImpl implements StorageService {
 			fos.close();
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
@@ -638,7 +638,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error(FAILED_TO_READ_DOWNLOADED_FILE + fileName + EXCEPTION_SUFFIX, e);
+			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
@@ -716,13 +716,13 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error(FAILED_TO_READ_DOWNLOADED_FILE + fileName + EXCEPTION_SUFFIX, e);
+			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
 				Files.deleteIfExists(tmpPath);
 			} catch (IOException e) {
-				logger.error("Failed to delete the temporary file: " + fileName + EXCEPTION_SUFFIX, e);
+				logger.error("Failed to delete the temporary file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			}
 		}
 	}
@@ -761,9 +761,9 @@ public class StorageServiceImpl implements StorageService {
 				return uploadFile(file, (String) requestBody.get("cloudFolderName"), (String) requestBody.get("containerName"));
 			}
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		}
@@ -1355,7 +1355,7 @@ public class StorageServiceImpl implements StorageService {
 			return uploadFile(file, cloudFolderName, containerName);
 
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to upload file");
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);

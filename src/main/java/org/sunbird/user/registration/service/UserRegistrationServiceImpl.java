@@ -657,12 +657,12 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 		String orgId = userRegistrationInfo.getSbOrgId();
 		String uniqueCode = extractIdFromUrl(userRegistrationInfo.getRegistrationLink());
 		if (StringUtils.isEmpty(uniqueCode)) {
-			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : uniqueCode is missing for orgId " + orgId);
+			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : uniqueCode is missing for orgId {}", orgId);
 			return "";
 		}
 		CustomeSelfRegistrationEntity customeSelfRegistrationEntity = qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId(orgId, uniqueCode);
 		if (Objects.isNull(customeSelfRegistrationEntity)) {
-			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : No registration data found for orgId " + orgId + " and uniqueCode " + uniqueCode);
+			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : No registration data found for orgId {} and uniqueCode {}", orgId, uniqueCode);
 			return "No registration data found";
 		}
 		String registrationstartdate = customeSelfRegistrationEntity.getStartDate();
@@ -673,10 +673,10 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			ZonedDateTime registrationEndDate = ZonedDateTime.parse(registrationenddate, formatter.withZone(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE)));
 			ZonedDateTime currentDateTime = ZonedDateTime.now(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE));
 			if (currentDateTime.isAfter(registrationStartDate) && currentDateTime.isBefore(registrationEndDate) && customeSelfRegistrationEntity.getStatus().equals(Constants.ACTIVE)) {
-				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is active for orgId" + orgId + "id : " + uniqueCode);
+				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is active for orgId{}id : {}", orgId, uniqueCode);
 				return "";
 			} else {
-				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is expired for orgId" + orgId + "id : " + uniqueCode);
+				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is expired for orgId{}id : {}", orgId, uniqueCode);
 				return "Registration Time Period is expired";
 			}
 		}

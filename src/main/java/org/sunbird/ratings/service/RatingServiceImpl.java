@@ -652,7 +652,7 @@ public class RatingServiceImpl implements RatingService {
 
     public SBApiResponse readRatings(Map<String, Object> request) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_RATINGS_READ);
-        String errMsg = "";
+        String errMsg;
         String activityId = "";
         try {
             errMsg = validateRequest(request);

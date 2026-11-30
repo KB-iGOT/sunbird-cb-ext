@@ -220,7 +220,6 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 			log.error("Exception occurred while loading the default department logo");
 		}
 		headerDetails.put(DEPT_NAME,  workOrder.get(DEPT_NAME));
-//		headerDetails.put("deptImgUrl",  (String) workOrder.get("deptImgUrl"));
 		String headerMessage = readVm("pdf-header.vm", headerDetails);
 		String headerHtmlFilePath = createHTMLFile("pdf-header", headerMessage);
 
@@ -377,7 +376,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 					log.info("Writing the pdf file {}", line);
 				}
 			} catch (IOException e) {
-				log.error("Exception occurred while writing the pdf file {}", e);
+				log.error("Exception occurred while writing the pdf file", e);
 			} finally {
 				if (brCleanUp != null) {
 					brCleanUp.close();
@@ -551,10 +550,9 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		filters.put(Constants.IDENTIFIER, courseId);
 		req.put(Constants.FILTERS, filters);
 		reqBody.put(Constants.REQUEST, req);
-		Map<String, Object> compositeSearchRes = outboundRequestHandlerService.fetchResultUsingPost(
+		return outboundRequestHandlerService.fetchResultUsingPost(
 				serverProperties.getKmBaseHost() + serverProperties.getKmCompositeSearchPath(), reqBody,
 				headers);
-		return compositeSearchRes;
 	}
 
 	public File generatePdfV2(HashMap<String, HashMap<String, String>> pdfDetails, HashMap<String, HashMap> params) throws IOException {
@@ -643,7 +641,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 					log.info("Writing the png file {}", line);
 				}
 			} catch (IOException e) {
-				log.error("Exception occurred while writing the png file {}", e);
+				log.error("Exception occurred while writing the png file", e);
 			} finally {
 				if (brCleanUp != null) {
 					brCleanUp.close();
@@ -704,7 +702,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 					log.info("Writing the jpg file {}", line);
 				}
 			} catch (IOException e) {
-				log.error("Exception occurred while writing the png file {}", e);
+				log.error("Exception occurred while writing the png file", e);
 			} finally {
 				if (brCleanUp != null) {
 					brCleanUp.close();

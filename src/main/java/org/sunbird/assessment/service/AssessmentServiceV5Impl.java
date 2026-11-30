@@ -698,10 +698,6 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
             existingAssessmentData.putAll(existingDataList.get(0));
         }
 
-        //if (Constants.SUBMITTED.equalsIgnoreCase((String) existingAssessmentData.get(Constants.STATUS))) {
-        //    return Constants.ASSESSMENT_ALREADY_SUBMITTED;
-        //}
-
         Date assessmentStartTime = (Date) existingAssessmentData.get(Constants.START_TIME);
         if (assessmentStartTime == null) {
             return Constants.READ_ASSESSMENT_START_TIME_FAILED;
@@ -1060,12 +1056,6 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                         existingAssessmentEndTime.getTime());
                 Timestamp existingAssessmentStarTimeTimestamp = new Timestamp(
                         existingAssessmentStartTime.getTime());
-                List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
-                List<Map<String, Object>> hierarchySectionList = new ArrayList<>();
-                Map<String, Object> assessmentHierarchy = new HashMap<>();
-                Map<String, Object> existingAssessmentData = new HashMap<>();
-                 //errMsg = validateSubmitAssessmentRequest(submitRequest, userId, hierarchySectionList,
-                 //       sectionListFromSubmitRequest, assessmentHierarchy, existingAssessmentData,token,editMode);
                 if (StringUtils.isNotBlank(errMsg)) {
                     updateErrorDetails(response, Constants.ASSESSMENT_HIERARCHY_READ_FAILED,
                             HttpStatus.INTERNAL_SERVER_ERROR);
