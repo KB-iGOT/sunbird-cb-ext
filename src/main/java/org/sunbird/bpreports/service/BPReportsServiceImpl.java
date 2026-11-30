@@ -407,7 +407,10 @@ public class BPReportsServiceImpl implements BPReportsService {
         try {
             File file = new File(filePath);
             if (file.exists()) {
-                file.delete();
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
             }
         } catch (Exception e) {
             logger.warn("Failed to delete temporary file: {}, Exception: {}", filePath, e);

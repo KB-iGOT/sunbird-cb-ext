@@ -137,8 +137,12 @@ public class KafkaConsumer {
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
-            if (mFile != null)
-                mFile.delete();
+            if (mFile != null) {
+                boolean deleted = mFile.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", mFile.getAbsolutePath());
+                }
+            }
         }
     }
 

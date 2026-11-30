@@ -475,8 +475,12 @@ public class UserBulkUploadService {
                 wb.close();
             if (fis != null)
                 fis.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
+            }
         }
     }
     public void processCSVBulkUploadV2(HashMap<String, String> inputDataMap) throws IOException {
@@ -510,7 +514,7 @@ public class UserBulkUploadService {
                 List<CSVRecord> csvRecords = csvParser.getRecords();
                 List<Map<String, String>> updatedRecords = new ArrayList<>();
                 List<String> headers = new ArrayList<>(csvParser.getHeaderNames());
-                headers.replaceAll(header -> header.replaceAll("^\"|\"$", ""));
+                headers.replaceAll(header -> header.replaceAll("(?:^\")|(?:\"$)", ""));
 
                if (!headers.contains(Constants.PASCALCASESTATUS)) {
                    headers.add(Constants.PASCALCASESTATUS);
@@ -733,25 +737,26 @@ public class UserBulkUploadService {
                         .setQuote('"')
                         .setQuoteMode(QuoteMode.MINIMAL)
                         .build();
-                csvPrinter = new CSVPrinter(bufferedWriter, outputFormat);
+                try (CSVPrinter csvPrinterResource = new CSVPrinter(bufferedWriter, outputFormat)) {
+                    csvPrinter = csvPrinterResource;
 
-
-                for (Map<String, String> record : updatedRecords) {
-                    List<String> recordValues = new ArrayList<>();
-                    for (String header :  headers) {
-                        recordValues.add(record.get(header));
+                    for (Map<String, String> record : updatedRecords) {
+                        List<String> recordValues = new ArrayList<>();
+                        for (String header :  headers) {
+                            recordValues.add(record.get(header));
+                        }
+                        csvPrinter.printRecord(recordValues);
                     }
-                    csvPrinter.printRecord(recordValues);
-                }
 
-                if (totalRecordsCount == 0) {
-                    List<String> singleRow = new ArrayList<>(Collections.nCopies(headers.size(), ""));
-                    singleRow.set(headers.indexOf(Constants.PASCALCASESTATUS), Constants.FAILED_UPPERCASE);
-                    singleRow.set(headers.indexOf(Constants.CSV_COLUMN_ERROR_DETAILS), Constants.EMPTY_FILE_FAILED);
-                    csvPrinter.printRecord(singleRow);
-                    status = Constants.FAILED_UPPERCASE;
+                    if (totalRecordsCount == 0) {
+                        List<String> singleRow = new ArrayList<>(Collections.nCopies(headers.size(), ""));
+                        singleRow.set(headers.indexOf(Constants.PASCALCASESTATUS), Constants.FAILED_UPPERCASE);
+                        singleRow.set(headers.indexOf(Constants.CSV_COLUMN_ERROR_DETAILS), Constants.EMPTY_FILE_FAILED);
+                        csvPrinter.printRecord(singleRow);
+                        status = Constants.FAILED_UPPERCASE;
+                    }
+                    csvPrinter.flush();
                 }
-                csvPrinter.flush();
 
                 status = uploadTheUpdatedCSVFile(file);
 
@@ -779,8 +784,12 @@ public class UserBulkUploadService {
                bufferedWriter.close();
            if (fileWriter != null)
                fileWriter.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
+            }
         }
    }
 

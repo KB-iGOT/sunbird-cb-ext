@@ -246,7 +246,10 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    boolean deleted = file.delete();
+                    if (!deleted) {
+                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                    }
                 }
             } catch (Exception e1) {
                 // Ignore failure to delete the temporary downloaded file

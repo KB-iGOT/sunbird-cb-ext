@@ -717,12 +717,8 @@ public class ProfileServiceImpl implements ProfileService {
 			return response;
 		}
 
-		Map<String, Object> compositeKey = new HashMap<String, Object>() {
-			private static final long serialVersionUID = 1L;
-			{
-				put(Constants.ID, userId);
-			}
-		};
+		Map<String, Object> compositeKey = new HashMap<>();
+		compositeKey.put(Constants.ID, userId);
 		Map<String, Object> updateDBResponse = cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD,
 				Constants.TABLE_USER, updateDBRequest, compositeKey);
 		if (updateDBResponse != null
@@ -1250,22 +1246,16 @@ public class ProfileServiceImpl implements ProfileService {
 	}
 
 	private Map<String, Object> getUserMigrateRequest(String userId, String channel, boolean isSelfMigrate) {
-		Map<String, Object> requestBody = new HashMap<String, Object>() {
-			{
-				put(Constants.USER_ID, userId);
-				put(Constants.CHANNEL, channel);
-				put(Constants.SOFT_DELETE_OLD_ORG, true);
-				put(Constants.NOTIFY_MIGRATION, false);
-				if (!isSelfMigrate) {
-					put(Constants.FORCE_MIGRATION, true);
-				}
-			}
-		};
-		Map<String, Object> request = new HashMap<String, Object>() {
-			{
-				put(Constants.REQUEST, requestBody);
-			}
-		};
+		Map<String, Object> requestBody = new HashMap<>();
+		requestBody.put(Constants.USER_ID, userId);
+		requestBody.put(Constants.CHANNEL, channel);
+		requestBody.put(Constants.SOFT_DELETE_OLD_ORG, true);
+		requestBody.put(Constants.NOTIFY_MIGRATION, false);
+		if (!isSelfMigrate) {
+			requestBody.put(Constants.FORCE_MIGRATION, true);
+		}
+		Map<String, Object> request = new HashMap<>();
+		request.put(Constants.REQUEST, requestBody);
 		return request;
 	}
 
@@ -2064,7 +2054,10 @@ public class ProfileServiceImpl implements ProfileService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if(file.exists()) {
-					file.delete();
+					boolean deleted = file.delete();
+					if (!deleted) {
+						log.warn("Failed to delete file: {}", file.getAbsolutePath());
+					}
 				}
 			} catch(Exception e1) {
 				// Intentionally ignored: best-effort cleanup of the temporary local file.

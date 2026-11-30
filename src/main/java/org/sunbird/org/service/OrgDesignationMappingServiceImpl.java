@@ -112,8 +112,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
      */
     @Override
     public ResponseEntity<?> getSampleFileForOrgDesignationMapping(String rootOrgId, String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             // Create sheets with safe names
             Sheet yourWorkspaceSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadCompetencyYourWorkSpaceName()));
@@ -141,7 +140,6 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
 
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
-            workbook.close();
 
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
@@ -573,7 +571,10 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    boolean deleted = file.delete();
+                    if (!deleted) {
+                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                    }
                 }
             } catch (Exception e1) {
                 // Ignore failure to delete the temporary downloaded file
@@ -908,8 +909,12 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 wb.close();
             if (fis != null)
                 fis.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
+            }
         }
     }
 

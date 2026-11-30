@@ -561,19 +561,15 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			Map<String, Object> sortByMap = new HashMap<>();
 			sortByMap.put(Constants.CHANNEL, Constants.ASC_ORDER);
 			requestMap.put(Constants.SORT_BY, sortByMap);
-			requestMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-				{
-					put(Constants.IS_TENANT, Boolean.TRUE);
-				}
-			});
+			Map<String, Object> filtersMap = new HashMap<>();
+			filtersMap.put(Constants.IS_TENANT, Boolean.TRUE);
+			requestMap.put(Constants.FILTERS, filtersMap);
 
 			String serviceURL = serverProperties.getSbUrl() + serverProperties.getSbOrgSearchPath();
+			Map<String, Object> postBody = new HashMap<>();
+			postBody.put(Constants.REQUEST, requestMap);
 			SunbirdApiResp orgResponse = mapper.convertValue(
-					outboundRequestHandlerService.fetchResultUsingPost(serviceURL, new HashMap<String, Object>() {
-						{
-							put(Constants.REQUEST, requestMap);
-						}
-					}), SunbirdApiResp.class);
+					outboundRequestHandlerService.fetchResultUsingPost(serviceURL, postBody), SunbirdApiResp.class);
 
 			SunbirdApiResultResponse resultResp = orgResponse.getResult().getResponse();
 			count = resultResp.getCount();

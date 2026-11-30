@@ -64,12 +64,14 @@ public class UserReportServiceImpl implements UserReportService {
 				+ System.currentTimeMillis() + ".xlsx";
 		log.info("Constructed File Name -> {}", fileName);
 
-		try {
+		try (Workbook wbResource = wb) {
 			File file = new File(fileName);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				log.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 			OutputStream fileOut = new FileOutputStream(file, false);
 			wb.write(fileOut);
-			wb.close();
 			response.getResult().put(Constants.FILE_NAME, fileName);
 		} catch (Exception e) {
 			log.error("Failed to write the workbook created for UserEnrolment Report. Exception: ", e);
@@ -132,7 +134,10 @@ public class UserReportServiceImpl implements UserReportService {
 					+ ".xlsx";
 			log.info("Constructed File Name -> {}", fileName);
 			File file = new File(fileName);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				log.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 			OutputStream fileOut = new FileOutputStream(file, false);
 			wb.write(fileOut);
 			wb.close();

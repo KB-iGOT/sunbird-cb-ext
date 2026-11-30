@@ -85,8 +85,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
     @Override
     public ResponseEntity<ByteArrayResource> bulkUploadOrganisationMapping(String rootOrgId, String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             Sheet referenceSheetCompetency = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadOrgHierarchyReferenceWorkSpaceName()));
             Sheet orgDesignationMasterSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadOrgHierarchyMasterDesignationWorkSpaceName()));
@@ -116,8 +115,6 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
 
-            workbook.close();
-
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
 
@@ -138,8 +135,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
     @Override
     public ResponseEntity<ByteArrayResource> exportOrgHierarchyToExcel(String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             Sheet referenceSheetCompetency = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadOrgHierarchyReferenceWorkSpaceName()));
             List<Map<String, Object>> categoryList = frameworkUtil.populateDataFromFrameworkTerm(frameworkId);
@@ -158,8 +154,6 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
-
-            workbook.close();
 
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
@@ -275,7 +269,10 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    boolean deleted = file.delete();
+                    if (!deleted) {
+                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                    }
                 }
             } catch (Exception e1) {
                 // ignore: best-effort cleanup of the downloaded temp file

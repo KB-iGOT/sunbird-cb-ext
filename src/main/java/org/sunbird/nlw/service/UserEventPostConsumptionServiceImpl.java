@@ -157,7 +157,7 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
     }
 
     private void cleanHeaders(List<String> headers) {
-        headers.replaceAll(header -> header.replaceAll("^\"|\"$", ""));
+        headers.replaceAll(header -> header.replaceAll("(?:^\")|(?:\"$)", ""));
     }
 
     // RFC 4180 compliant format to properly handle quoted fields containing the delimiter character

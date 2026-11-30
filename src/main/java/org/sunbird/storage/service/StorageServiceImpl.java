@@ -103,7 +103,10 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 			// Use try-with-resources to ensure FileOutputStream is closed
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -117,7 +120,10 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -142,7 +148,10 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -176,7 +185,10 @@ public class StorageServiceImpl implements StorageService {
 
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -191,7 +203,10 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -352,7 +367,10 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if(file.exists()) {
-					file.delete();
+					boolean deleted = file.delete();
+					if (!deleted) {
+						logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					}
 				}
 			} catch(Exception e1) {
 				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
@@ -466,7 +484,10 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					file.delete();
+					boolean deleted = file.delete();
+					if (!deleted) {
+						logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					}
 				}
 			} catch (Exception e1) {
 				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
@@ -579,10 +600,13 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
-			FileOutputStream fos = new FileOutputStream(file);
-			fos.write(mFile.getBytes());
-			fos.close();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
+			try (FileOutputStream fos = new FileOutputStream(file)) {
+				fos.write(mFile.getBytes());
+			}
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
 			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
@@ -592,7 +616,10 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -604,10 +631,13 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
-			FileOutputStream fos = new FileOutputStream(file);
-			fos.write(mFile.getBytes());
-			fos.close();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
+			try (FileOutputStream fos = new FileOutputStream(file)) {
+				fos.write(mFile.getBytes());
+			}
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
 			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
@@ -617,7 +647,10 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -644,7 +677,10 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					file.delete();
+					boolean deleted = file.delete();
+					if (!deleted) {
+						logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					}
 				}
 			} catch (Exception e1) {
 				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
@@ -668,7 +704,10 @@ public class StorageServiceImpl implements StorageService {
 				return response;
 			}
 			tempFile = new File(System.currentTimeMillis() + "_" + fileName);
-			tempFile.createNewFile();
+			boolean tempCreated = tempFile.createNewFile();
+			if (!tempCreated) {
+				logger.warn("Failed to create temporary file: {}", tempFile.getAbsolutePath());
+			}
 			try (FileInputStream fis = new FileInputStream(file);
 				 FileOutputStream fos = new FileOutputStream(tempFile)) {
 				byte[] buffer = new byte[1024];
@@ -689,10 +728,16 @@ public class StorageServiceImpl implements StorageService {
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 			if (tempFile != null && tempFile.exists()) {
-				tempFile.delete();
+				boolean tempDeleted = tempFile.delete();
+				if (!tempDeleted) {
+					logger.warn("Failed to delete temporary file: {}", tempFile.getAbsolutePath());
+				}
 			}
 		}
 
@@ -1038,7 +1083,10 @@ public class StorageServiceImpl implements StorageService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    boolean deleted = file.delete();
+                    if (!deleted) {
+                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                    }
                 }
             } catch (Exception ignore) {
             }
@@ -1347,7 +1395,10 @@ public class StorageServiceImpl implements StorageService {
 
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -1362,7 +1413,10 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				boolean deleted = file.delete();
+				if (!deleted) {
+					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+				}
 			}
 		}
 	}

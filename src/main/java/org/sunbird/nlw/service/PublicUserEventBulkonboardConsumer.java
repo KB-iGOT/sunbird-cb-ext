@@ -219,7 +219,7 @@ public class PublicUserEventBulkonboardConsumer {
      * Cleans up the headers by removing any surrounding quotes.
      */
     private void cleanHeaders(List<String> headers) {
-        headers.replaceAll(header -> header.replaceAll("^\"|\"$", ""));
+        headers.replaceAll(header -> header.replaceAll("(?:^\")|(?:\"$)", ""));
     }
 
     // RFC 4180 compliant format to properly handle quoted fields containing the delimiter character
@@ -366,11 +366,9 @@ public class PublicUserEventBulkonboardConsumer {
         for (int i = 0; i < values.size(); i += batchSize) {
             int end = Math.min(i + batchSize, values.size());
             List<String> subList = values.subList(i, end);
-            reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-                {
-                    put(key, subList);
-                }
-            });
+            Map<String, Object> filters = new HashMap<>();
+            filters.put(key, subList);
+            reqMap.put(Constants.FILTERS, filters);
             requestObj.setRequest(reqMap);
 
             try {

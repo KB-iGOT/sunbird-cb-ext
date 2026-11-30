@@ -114,7 +114,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		InputStream inputStream = getClass().getClassLoader().getResourceAsStream(footerTemplateName);
 
 		byte[] buffer = new byte[inputStream.available()];
-		inputStream.read(buffer);
+		IOUtils.readFully(inputStream, buffer);
 
 		File htmlFooterPath = new File("/tmp/" + deptId + "pdf-draft-footer.html");
 		try(OutputStream outStream = new FileOutputStream(htmlFooterPath)){
@@ -131,7 +131,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		File file = new File(pdfFilePath);
 		byte[] bytes = new byte[(int) file.length()];
 		try (FileInputStream fis = new FileInputStream(file)) {
-			fis.read(bytes);
+			IOUtils.readFully(fis, bytes);
 		}
 		return bytes;
 	}
@@ -143,7 +143,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 			File file = new File(pdfFilePath);
 			byte[] bytes = new byte[(int) file.length()];
 			try (FileInputStream fis = new FileInputStream(file)) {
-				fis.read(bytes);
+				IOUtils.readFully(fis, bytes);
 			}
 			return bytes;
 
@@ -233,7 +233,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		InputStream inputStream = getClass().getClassLoader().getResourceAsStream(footerTemplateName);
 
 		byte[] buffer = new byte[inputStream.available()];
-		inputStream.read(buffer);
+		IOUtils.readFully(inputStream, buffer);
 
 		File htmlFooterPath = new File("/tmp/" + deptId + "pdf-draft-footer.html");
 		try(OutputStream outStream = new FileOutputStream(htmlFooterPath)){
@@ -499,7 +499,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		File file = new File(pdfFilePath);
 		byte[] bytes = new byte[(int) file.length()];
 		try (FileInputStream fis = new FileInputStream(file)) {
-			fis.read(bytes);
+			IOUtils.readFully(fis, bytes);
 		}
 		return bytes;
 	}

@@ -166,11 +166,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(Constants.USER_ID, userIds);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(Constants.USER_ID, userIds);
+		reqMap.put(Constants.FILTERS, filters);
 		reqMap.put(Constants.FIELDS_CONSTANT, fields);
 		requestObj.setRequest(reqMap);
 
@@ -440,11 +438,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(Constants.USER_ID, userIds);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(Constants.USER_ID, userIds);
+		reqMap.put(Constants.FILTERS, filters);
 		reqMap.put(Constants.FIELDS_CONSTANT, fields);
 		requestObj.setRequest(reqMap);
 
@@ -553,11 +549,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(key, value);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(key, value);
+		reqMap.put(Constants.FILTERS, filters);
 		requestObj.setRequest(reqMap);
 
 		HashMap<String, String> headersValue = new HashMap<>();
@@ -1074,11 +1068,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(key, value);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(key, value);
+		reqMap.put(Constants.FILTERS, filters);
 		requestObj.setRequest(reqMap);
 
 		HashMap<String, String> headersValue = new HashMap<>();

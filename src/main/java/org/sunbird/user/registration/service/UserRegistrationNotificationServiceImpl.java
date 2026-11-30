@@ -35,11 +35,9 @@ public class UserRegistrationNotificationServiceImpl implements UserRegistration
 		Map<String, Object> notificationObj = new HashMap<>();
 		notificationObj.put(Constants.MODE, Constants.EMAIL);
 		notificationObj.put(Constants.DELIVERY_TYPE, Constants.MESSAGE);
-		notificationObj.put(Constants.CONFIG, new HashMap<String, Object>() {
-			{
-				put(Constants.SUBJECT, serverProperties.getUserRegistrationSubject());
-			}
-		});
+		Map<String, Object> configMap = new HashMap<>();
+		configMap.put(Constants.SUBJECT, serverProperties.getUserRegistrationSubject());
+		notificationObj.put(Constants.CONFIG, configMap);
 		notificationObj.put(Constants.IDS, sendTo);
 		notificationObj.put(Constants.TEMPLATE,
 				notificationMessage(userRegistration.getStatus(), userRegistration.getRegistrationCode()));

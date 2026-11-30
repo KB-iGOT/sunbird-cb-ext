@@ -50,20 +50,16 @@ public class PortalServiceImpl implements PortalService {
 				requestMap.put(Constants.LIMIT, 100);
 				requestMap.put(Constants.FIELDS,
 						new ArrayList<>(Arrays.asList(Constants.CHANNEL, Constants.IS_MDO, Constants.IS_CBP)));
-				requestMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-					{
-						put(Constants.IS_TENANT, Boolean.TRUE);
-						put(Constants.STATUS, 1);
-					}
-				});
+				Map<String, Object> filtersMap = new HashMap<>();
+				filtersMap.put(Constants.IS_TENANT, Boolean.TRUE);
+				filtersMap.put(Constants.STATUS, 1);
+				requestMap.put(Constants.FILTERS, filtersMap);
 
 				String serviceURL = serverConfig.getSbUrl() + serverConfig.getSbOrgSearchPath();
+				Map<String, Object> postBody = new HashMap<>();
+				postBody.put(Constants.REQUEST, requestMap);
 				SunbirdApiResp orgResponse = mapper.convertValue(
-						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, new HashMap<String, Object>() {
-							{
-								put(Constants.REQUEST, requestMap);
-							}
-						}), SunbirdApiResp.class);
+						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, postBody), SunbirdApiResp.class);
 
 				SunbirdApiResultResponse resultResp = orgResponse.getResult().getResponse();
 				count = resultResp.getCount();
@@ -113,20 +109,16 @@ public class PortalServiceImpl implements PortalService {
 				requestMap.put(Constants.LIMIT, 100);
 				requestMap.put(Constants.FIELDS,
 						new ArrayList<>(Arrays.asList(Constants.CHANNEL, Constants.IS_MDO, Constants.IS_CBP, Constants.ID)));
-				requestMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-					{
-						put(Constants.IS_TENANT, Boolean.TRUE);
-						put(Constants.STATUS, 1);
-					}
-				});
+				Map<String, Object> filtersMap = new HashMap<>();
+				filtersMap.put(Constants.IS_TENANT, Boolean.TRUE);
+				filtersMap.put(Constants.STATUS, 1);
+				requestMap.put(Constants.FILTERS, filtersMap);
 
 				String serviceURL = serverConfig.getSbUrl() + serverConfig.getSbOrgSearchPath();
+				Map<String, Object> postBody = new HashMap<>();
+				postBody.put(Constants.REQUEST, requestMap);
 				SunbirdApiResp orgResponse = mapper.convertValue(
-						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, new HashMap<String, Object>() {
-							{
-								put(Constants.REQUEST, requestMap);
-							}
-						}), SunbirdApiResp.class);
+						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, postBody), SunbirdApiResp.class);
 
 				SunbirdApiResultResponse resultResp = orgResponse.getResult().getResponse();
 				count = resultResp.getCount();
