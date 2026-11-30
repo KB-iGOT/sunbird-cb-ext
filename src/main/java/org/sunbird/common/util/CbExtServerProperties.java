@@ -1426,16 +1426,16 @@ public class CbExtServerProperties {
 	@Value("${karma.coin.convert.lock.key.pattern:karmaCoinConvertLock:{userId}}")
 	private String karmaCoinConvertLockKeyPattern;
 
-	@Value("${org.hierarchy.service.url}")
+	@Value("${org.hierarchy.service.url:http://cb-org-hierarchy-service:8888}")
 	private String orgHierarchyServiceUrl;
 
-	@Value("${org.hierarchy.service.complete.path}")
+	@Value("${org.hierarchy.service.complete.path:/org/v2/hierarchy}")
 	private String orgHierarchyServiceCompletePath;
 
-	@Value("${org.hierarchy.service.master.data.redis.ttl}")
+	@Value("${org.hierarchy.service.master.data.redis.ttl:14400}")
 	private int orgHierarchyServiceMasterDataRedisTtl;
 
-	@Value("${bulk.user.transfer.use.cb.org.hierarchy.service}")
+	@Value("${bulk.user.transfer.use.cb.org.hierarchy.service:false}")
 	private boolean bulkUserTransferUseCbOrgHierarchyService;
 
 	public int getUserSearchLimit() {

@@ -60,6 +60,8 @@ public class OrgHierarchyServiceClient {
 
         if (CollectionUtils.isNotEmpty(masterData)) {
             redisCacheMgr.putCache(cacheKey, masterData, serverConfig.getOrgHierarchyServiceMasterDataRedisTtl());
+        } else {
+            log.warn("cb-org-hierarchy-service : hierarchy complete API returned a successful response with no org records for orgId: {}", orgId);
         }
         return masterData;
     }
