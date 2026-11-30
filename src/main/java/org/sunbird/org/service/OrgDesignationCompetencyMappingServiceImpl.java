@@ -136,7 +136,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     .body(resource);
 
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Error while generating bulk upload organisation competency mapping file", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }

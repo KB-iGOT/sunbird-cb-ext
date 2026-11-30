@@ -479,7 +479,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 		userRegistration.setRegistrationLink(userRegInfo.getRegistrationLink());
 		if (StringUtils.isBlank(userRegInfo.getRegistrationCode())) {
 			userRegistration.setRegistrationCode(serverProperties.getUserRegCodePrefix() + "-"
-					+ userRegistration.getMapId() + "-" + RandomStringUtils.random(8, Boolean.TRUE, Boolean.TRUE));
+					+ userRegistration.getMapId() + "-" + RandomStringUtils.random(8, 0, 0, Boolean.TRUE, Boolean.TRUE, null, new java.security.SecureRandom()));
 			userRegistration.setCreatedOn(new Date().getTime());
 		} else {
 			userRegistration.setUpdatedOn(new Date().getTime());

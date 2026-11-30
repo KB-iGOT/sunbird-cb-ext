@@ -625,7 +625,7 @@ public class PublicUserEventBulkonboardConsumer {
             String utcDateString = sdf.format(date);
             return sdf.parse(utcDateString); // Return as Date
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Failed to convert date to UTC", e);
             return null;
         }
     }
