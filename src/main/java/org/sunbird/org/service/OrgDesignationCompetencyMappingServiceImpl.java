@@ -603,7 +603,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     .contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
                     .body(resource);
         } catch (IOException e) {
-            logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+            logger.error("Failed to read the downloaded file: {}, Exception: ", fileName, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } finally {
             try {

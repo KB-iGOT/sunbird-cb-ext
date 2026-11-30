@@ -115,13 +115,13 @@ public class CbPlanServiceImpl implements CbPlanService {
                     response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
                 }
             } catch (JsonProcessingException e) {
-                logger.error(FAILED_TO_CREATE_CB_PLAN_FOR_ORG_ID + userOrgId, e);
+                logger.error(FAILED_TO_CREATE_CB_PLAN_FOR_ORG_ID + "{}", userOrgId, e);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg(e.getMessage());
                 response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
             }
         } catch (Exception e) {
-            logger.error(FAILED_TO_CREATE_CB_PLAN_FOR_ORG_ID + userOrgId, e);
+            logger.error(FAILED_TO_CREATE_CB_PLAN_FOR_ORG_ID + "{}", userOrgId, e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -221,7 +221,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
             }
         } catch (Exception e) {
-            logger.error("Failed to Update CB Plan for OrgId: " + userOrgId, e);
+            logger.error("Failed to Update CB Plan for OrgId: {}", userOrgId, e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -296,7 +296,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                         endDate = dateFormat.parse(String.valueOf(
                                 cbPlanDtoMap.getOrDefault(Constants.END_DATE, publishCbPlan.get(Constants.END_DATE))));
                     } catch (ParseException e) {
-                        logger.error("Failed to parse the end date: " + e.getMessage(), e);
+                        logger.error("Failed to parse the end date: {}", e.getMessage(), e);
                     }
                     cbPlan.put(Constants.END_DATE, endDate);
                     if (cbPlanDtoMap.containsKey(Constants.IS_APAR)) {
@@ -337,7 +337,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
             }
         } catch (Exception e) {
-            logger.error("Failed to Publish CB Plan for OrgId: " + userOrgId, e);
+            logger.error("Failed to Publish CB Plan for OrgId: {}", userOrgId, e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -414,7 +414,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
             }
         } catch (Exception e) {
-            logger.error("Failed to Retire CB Plan for OrgId: " + userOrgId, e);
+            logger.error("Failed to Retire CB Plan for OrgId: {}", userOrgId, e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -504,7 +504,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             }
             List<String> assignmentTypeInfoKeyQueryList = new ArrayList<>(Arrays.asList(userId, Constants.ALL_USER));
             if (StringUtils.isNotEmpty(userDesignation)) {
-                logger.info("User Designation : " + userDesignation);
+                logger.info("User Designation : {}", userDesignation);
                 assignmentTypeInfoKeyQueryList.add(userDesignation);
             }
             propertiesMap.clear();
@@ -559,7 +559,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                                 courseDetailsMap.put(courseId, contentDetails);
                             }
                         } else {
-                            logger.error("Failed to read course details for Id: " + courseId);
+                            logger.error("Failed to read course details for Id: {}", courseId);
                         }
                     } else {
                         contentDetails = (Map<String, Object>) courseDetailsMap.get(courseId);
@@ -571,11 +571,11 @@ public class CbPlanServiceImpl implements CbPlanService {
                 cbPlanDetails.put(Constants.CB_CONTENT_LIST, courseList);
                 resultMap.add(cbPlanDetails);
             }
-            logger.info("Number of CB Plan Available for the user is " + resultMap.size());
+            logger.info("Number of CB Plan Available for the user is {}", resultMap.size());
             response.getResult().put(Constants.COUNT, resultMap.size());
             response.getResult().put(Constants.CONTENT, resultMap);
         } catch (Exception e) {
-            logger.error("Failed to lookup for user cb plan details. Exception: " + e.getMessage(), e);
+            logger.error("Failed to lookup for user cb plan details. Exception: {}", e.getMessage(), e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -612,7 +612,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             propertiesMap.put(Constants.EMAIL, mdoInfo.get(Constants.EMAIL));
             kafkaProducer.push(cbExtServerProperties.getCbplanContentRequestKafkaTopic(), propertiesMap);
         } catch (Exception e) {
-            logger.error("Failed to send request for a content for cbplan Exception: " + e.getMessage(), e);
+            logger.error("Failed to send request for a content for cbplan Exception: {}", e.getMessage(), e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -810,11 +810,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             lookupInfo.put(Constants.IS_APAR, planDto.getIsApar() != null ? planDto.getIsApar() : false);
             SBApiResponse resp = cassandraOperation.insertRecord(Constants.KEYSPACE_SUNBIRD,
                     Constants.TABLE_CB_PLAN_LOOKUP, lookupInfo);
-            if (!resp.get(Constants.RESPONSE).equals(Constants.SUCCESS)) {
-                isUpdatedLookup = false;
-            } else {
-                isUpdatedLookup = true;
-            }
+            isUpdatedLookup = resp.get(Constants.RESPONSE).equals(Constants.SUCCESS);
         }
 
         for (String assignmentTypeInfo : cbPlanInfoUpdateAssignmentKey) {
@@ -833,11 +829,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             lookupInfoUpdated.put(Constants.IS_APAR, planDto.getIsApar() != null ? planDto.getIsApar() : false);
             Map<String, Object> resp = cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD,
                     Constants.TABLE_CB_PLAN_LOOKUP, lookupInfoUpdated, compositeKey);
-            if (resp.get(Constants.RESPONSE).equals(Constants.SUCCESS)) {
-                isUpdatedLookup = true;
-            } else {
-                isUpdatedLookup = false;
-            }
+            isUpdatedLookup = resp.get(Constants.RESPONSE).equals(Constants.SUCCESS);
         }
         return isUpdatedLookup;
     }
@@ -898,11 +890,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                 lookupInfoUpdated.put(Constants.CB_IS_ACTIVE, false);
                 Map<String, Object> resp = cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD,
                         Constants.TABLE_CB_PLAN_LOOKUP, lookupInfoUpdated, compositeKey);
-                if (resp.get(Constants.RESPONSE).equals(Constants.SUCCESS)) {
-                    isUpdatedLookup = true;
-                } else {
-                    isUpdatedLookup = false;
-                }
+                isUpdatedLookup = resp.get(Constants.RESPONSE).equals(Constants.SUCCESS);
             }
         }
         return isUpdatedLookup;
@@ -1044,7 +1032,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             response.getResult().put(Constants.COUNT, filteredCbPlanList.size());
             response.getResult().put(Constants.CONTENT, filteredCbPlanList);
         } catch (Exception e) {
-            logger.error("Failed to list CB Plan for OrgId: " + userOrgId, e);
+            logger.error("Failed to list CB Plan for OrgId: {}", userOrgId, e);
             response.getParams().setErrmsg(e.getMessage());
             response.getParams().setStatus(Constants.FAILED);
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -1108,7 +1096,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                 userDesignation = (String) professionalDetails.get(0).get(Constants.DESIGNATION);
             }
         } catch (Exception e) {
-            logger.error("Not able to read the profile Details for userId: " + userId, e);
+            logger.error("Not able to read the profile Details for userId: {}", userId, e);
         }
         return userDesignation;
     }
@@ -1181,7 +1169,7 @@ public class CbPlanServiceImpl implements CbPlanService {
 
             // ---- fetch user (unchanged logic, Java 8 compatible) ----
             List<String> fields = Arrays.asList(Constants.PROFILE_DETAILS, Constants.ROOT_ORG_ID);
-            Map<String, Object> propertiesMap = new HashMap<String, Object>();
+            Map<String, Object> propertiesMap = new HashMap<>();
             propertiesMap.put(Constants.ID, userId);
             List<Map<String, Object>> userDetailsResult = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                     Constants.SUNBIRD_KEY_SPACE_NAME, Constants.USER, propertiesMap, fields);
@@ -1212,7 +1200,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             }
 
             // ---- CB plan lookup (unchanged idea) ----
-            List<String> assignmentTypeInfoKeyQueryList = new ArrayList<String>(Arrays.asList(userId, Constants.ALL_USER));
+            List<String> assignmentTypeInfoKeyQueryList = new ArrayList<>(Arrays.asList(userId, Constants.ALL_USER));
             if (StringUtils.isNotEmpty(userDesignation)) {
                 logger.info("User Designation : {}", userDesignation);
                 assignmentTypeInfoKeyQueryList.add(userDesignation);
@@ -1222,7 +1210,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             propertiesMap.put(Constants.CB_ASSIGNMENT_TYPE_INFO_KEY, assignmentTypeInfoKeyQueryList);
 
             List<Map<String, Object>> cbplanResult = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
-                    Constants.SUNBIRD_KEY_SPACE_NAME, Constants.TABLE_CB_PLAN_LOOKUP, propertiesMap, new ArrayList<String>());
+                    Constants.SUNBIRD_KEY_SPACE_NAME, Constants.TABLE_CB_PLAN_LOOKUP, propertiesMap, new ArrayList<>());
 
             if (CollectionUtils.isEmpty(cbplanResult)) {
                 response.getParams().setStatus(Constants.SUCCESSFUL);
@@ -1232,7 +1220,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             }
 
             // Keep only active
-            List<Map<String, Object>> activePlans = new ArrayList<Map<String, Object>>();
+            List<Map<String, Object>> activePlans = new ArrayList<>();
             for (Map<String, Object> m : cbplanResult) {
                 if (Boolean.TRUE.equals(m.get(Constants.CB_IS_ACTIVE))) {
                     activePlans.add(m);
@@ -1260,7 +1248,7 @@ public class CbPlanServiceImpl implements CbPlanService {
             });
 
             // ===== Build a set of all content IDs that appear in ANY APAR plan =====
-            final LinkedHashSet<String> aparContentIds = new LinkedHashSet<String>();
+            final LinkedHashSet<String> aparContentIds = new LinkedHashSet<>();
             for (Map<String, Object> plan : activePlans) {
                 boolean isAparPlan = Boolean.TRUE.equals(plan.get(Constants.IS_APAR));
                 if (isAparPlan) {
@@ -1276,12 +1264,12 @@ public class CbPlanServiceImpl implements CbPlanService {
             }
 
             // Cache for enriched content (ID -> content map)
-            Map<String, Map<String, Object>> courseDetailsCache = new HashMap<String, Map<String, Object>>();
+            Map<String, Map<String, Object>> courseDetailsCache = new HashMap<>();
 
-            List<Map<String, Object>> resultMap = new ArrayList<Map<String, Object>>();
+            List<Map<String, Object>> resultMap = new ArrayList<>();
 
             for (Map<String, Object> cbPlan : activePlans) {
-                Map<String, Object> cbPlanDetails = new HashMap<String, Object>();
+                Map<String, Object> cbPlanDetails = new HashMap<>();
                 cbPlanDetails.put(Constants.ID, cbPlan.get(Constants.CB_PLAN_ID_KEY));
                 cbPlanDetails.put(Constants.USER_TYPE, cbPlan.get(Constants.CB_ASSIGNMENT_TYPE));
                 cbPlanDetails.put(Constants.END_DATE, cbPlan.get(Constants.END_DATE));
@@ -1293,7 +1281,7 @@ public class CbPlanServiceImpl implements CbPlanService {
                 if (courses == null) courses = Collections.<String>emptyList();
 
                 // APAR -> enrich; NON-APAR -> only identifiers, and skip any IDs present in any APAR plan
-                List<Object> courseList = new ArrayList<Object>();
+                List<Object> courseList = new ArrayList<>();
 
                 for (String courseId : courses) {
                     if (!isApar && aparContentIds.contains(courseId)) {
