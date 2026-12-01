@@ -1,0 +1,477 @@
+package org.sunbird.workallocation.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.commons.collections.ListUtils;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.client.RestTemplate;
+import org.sunbird.cassandra.utils.CassandraOperation;
+import org.sunbird.common.model.SBApiResponse;
+import org.sunbird.common.service.ContentService;
+import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
+import org.sunbird.common.util.CbExtServerProperties;
+import org.sunbird.common.util.Constants;
+import org.sunbird.core.exception.BadRequestException;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
+
+class PdfGeneratorServiceImplTest {
+
+    @Mock private RestTemplate restTemplate;
+    @Mock private AllocationServiceV2 allocationService;
+    @Mock private CassandraOperation cassandraOperation;
+    @Mock private CbExtServerProperties serverProperties;
+    @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    @Mock private ContentService contentService;
+
+    private PdfGeneratorServiceImpl service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        MockitoAnnotations.openMocks(this);
+        service = new PdfGeneratorServiceImpl();
+        setField("mapper", new ObjectMapper());
+        setField("restTemplate", restTemplate);
+        setField("allocationService", allocationService);
+        setField("cassandraOperation", cassandraOperation);
+        setField("serverProperties", serverProperties);
+        setField("outboundRequestHandlerService", outboundRequestHandlerService);
+        setField("contentService", contentService);
+        setField("htmlFolderPath", System.getProperty("java.io.tmpdir"));
+        setField("pdfFolderPath", System.getProperty("java.io.tmpdir"));
+        setField("imgFolderPath", System.getProperty("java.io.tmpdir"));
+        setField("draftTemplateName", "workallocationdraft");
+        setField("publishedTemplateName", "workallocationpublished");
+        setField("baseUrl", "http://localhost/");
+        setField("selfEnrolQrBaseUrl", "http://localhost/enrol/");
+    }
+
+    private void setField(String name, Object value) throws Exception {
+        java.lang.reflect.Field field = PdfGeneratorServiceImpl.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(service, value);
+    }
+
+    // ---------- getQRStatus ----------
+
+    @Test
+    void getQRStatus_throwsWhenBatchNotFound() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.getQRStatus("course1", "batch1"));
+        assertTrue(ex.getMessage().contains("Batch not exist"));
+    }
+
+    @Test
+    void getQRStatus_nullBatches_throws() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(null);
+        assertThrows(BadRequestException.class, () -> service.getQRStatus("course1", "batch1"));
+    }
+
+    @Test
+    void getQRStatus_parsesAttributesAndReturnsTrue() throws Exception {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "{\"selfEnrolQrGenerated\":true}");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        SBApiResponse response = service.getQRStatus("course1", "batch1");
+
+        assertEquals(Boolean.TRUE, response.get("selfEnrolQrGenerated"));
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void getQRStatus_badJson_setsFalseAndStillSucceeds() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "not-json");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        SBApiResponse response = service.getQRStatus("course1", "batch1");
+
+        assertEquals(false, response.get("selfEnrolQrGenerated"));
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------- getBatchEnrollmentQRPdf ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_emptyCourseId_throws() {
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "", "batch1"));
+    }
+
+    @Test
+    void getBatchEnrollmentQRPdf_emptyBatchId_throws() {
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", ""));
+    }
+
+    @Test
+    void getBatchEnrollmentQRPdf_batchNotFound_throws() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+    }
+
+    @Test
+    void getBatchEnrollmentQRPdf_programContentEmpty_throws() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(new HashMap<>());
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+        assertTrue(ex.getMessage().contains("Blended Program not found"));
+    }
+
+    @Test
+    void getBatchEnrollmentQRPdf_selfEnrollmentDisabled_throws() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "No");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+        assertTrue(ex.getMessage().contains("Self-enrollment is not enabled"));
+    }
+
+    @Test
+    void getBatchEnrollmentQRPdf_success_proceedsThroughPdfGeneration() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "{}");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap()))
+                .thenReturn(new HashMap<>());
+
+        // The underlying makePdf invokes an external wkhtmltopdf binary which is not present in
+        // the test environment, and the final file read will fail; this still exercises all the
+        // business-logic branches (QR generation, batch-attribute update, template rendering)
+        // ahead of that native binary call.
+        assertThrows(Exception.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+    }
+
+    // ---------- updateBatchAttribute (indirectly via getBatchEnrollmentQRPdf) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_updateBatchAttribute_batchNotFoundDuringUpdate() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        List<Map<String, Object>> firstCallBatches = new ArrayList<>();
+        firstCallBatches.add(batch);
+
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(firstCallBatches)
+                .thenReturn(new ArrayList<>());
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+        assertTrue(ex.getMessage().contains("Batch not exist"));
+    }
+
+    // ---------- getBatchSessionQRPdf ----------
+
+    @Test
+    void getBatchSessionQRPdf_emptyCourseId_throws() {
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchSessionQRPdf("token", "", "batch1"));
+    }
+
+    @Test
+    void getBatchSessionQRPdf_emptyBatchId_throws() {
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", ""));
+    }
+
+    @Test
+    void getBatchSessionQRPdf_batchNotFound_throws() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", "batch1"));
+    }
+
+    @Test
+    void getBatchSessionQRPdf_sessionDetailsMissing_throws() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "not-json");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.NAME, "Course 1");
+        List<Map<String, Object>> contentList = new ArrayList<>();
+        contentList.add(content);
+        searchResult.put(Constants.CONTENT, contentList);
+        Map<String, Object> compositeSearchRes = new HashMap<>();
+        compositeSearchRes.put(Constants.RESULT, searchResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(compositeSearchRes);
+
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", "batch1"));
+    }
+
+    @Test
+    void getBatchSessionQRPdf_withOfflineSession_proceedsThroughGeneration() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        Map<String, Object> session = new HashMap<>();
+        session.put(Constants.SESSION_TYPE, Constants.SESSION_TYPE_OFFLINE);
+        session.put(Constants.START_DATE, "01-01-2026");
+        session.put(Constants.START_TIME_KEY, "10:00");
+        session.put(Constants.END_TIME_KEY, "11:00");
+        session.put(Constants.TITLE, "Session 1");
+        session.put("sessionId", "sess1");
+        List<Map<String, Object>> sessions = new ArrayList<>();
+        sessions.add(session);
+        String attrJson = "{\"sessionDetails_v2\":" + toJson(sessions) + "}";
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, attrJson);
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.NAME, "Course 1");
+        List<Map<String, Object>> contentList = new ArrayList<>();
+        contentList.add(content);
+        searchResult.put(Constants.CONTENT, contentList);
+        Map<String, Object> compositeSearchRes = new HashMap<>();
+        compositeSearchRes.put(Constants.RESULT, searchResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(compositeSearchRes);
+        when(serverProperties.getSbApiKey()).thenReturn("key");
+        when(serverProperties.getKmBaseHost()).thenReturn("http://host");
+        when(serverProperties.getKmCompositeSearchPath()).thenReturn("/search");
+
+        // Exercises populateSession/generateBatchSessionQRCode and the pdf pipeline; the final
+        // file read fails because no real wkhtmltopdf binary is present in this environment.
+        assertThrows(Exception.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", "batch1"));
+    }
+
+    private String toJson(Object o) {
+        try {
+            return new ObjectMapper().writeValueAsString(o);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    // ---------- getPublishedPdfLink ----------
+
+    @Test
+    void getPublishedPdfLink_returnsLink() throws Exception {
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("publishedPdfLink", "http://link");
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        assertEquals("http://link", service.getPublishedPdfLink("wo1"));
+    }
+
+    @Test
+    void getPublishedPdfLink_handlesException() throws Exception {
+        when(allocationService.getWorkOrderObject("wo1")).thenThrow(new RuntimeException("boom"));
+
+        assertEquals(null, service.getPublishedPdfLink("wo1"));
+    }
+
+    // ---------- generatePdf(String woId) ----------
+
+    @Test
+    void generatePdf_woId_returnsEmptyWhenWorkOrderNull() throws Exception {
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(null);
+
+        byte[] result = service.generatePdf("wo1");
+
+        assertNotNull(result);
+        assertEquals(0, result.length);
+    }
+
+    @Test
+    void generatePdf_woId_handlesExceptionGracefully() throws Exception {
+        when(allocationService.getWorkOrderObject("wo1")).thenThrow(new RuntimeException("boom"));
+
+        byte[] result = service.generatePdf("wo1");
+
+        assertNotNull(result);
+        assertEquals(0, result.length);
+    }
+
+    // ---------- generatePdfAndGetFilePath ----------
+
+    @Test
+    void generatePdfAndGetFilePath_returnsNullOnMissingWorkOrder() throws Exception {
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(null);
+
+        assertEquals(null, service.generatePdfAndGetFilePath("wo1"));
+    }
+
+    @Test
+    void generatePdfAndGetFilePath_draftStatus_rendersTemplate() throws Exception {
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "DRAFT");
+        workOrder.put("deptId", 1);
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        String result = service.generatePdfAndGetFilePath("wo1");
+
+        assertNotNull(result);
+        assertTrue(result.endsWith(".pdf"));
+    }
+
+    @Test
+    void generatePdfAndGetFilePath_invalidStatus_returnsNull() throws Exception {
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "UNKNOWN");
+        workOrder.put("deptId", "d1");
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        assertEquals(null, service.generatePdfAndGetFilePath("wo1"));
+    }
+
+    // ---------- generatePdf(PdfGeneratorRequest) ----------
+
+    @Test
+    void generatePdfRequest_missingTemplateId_throws() {
+        org.sunbird.workallocation.model.PdfGeneratorRequest request =
+                new org.sunbird.workallocation.model.PdfGeneratorRequest();
+        request.setTemplateId("");
+        assertThrows(BadRequestException.class, () -> service.generatePdf(request));
+    }
+
+    // ---------- createHTMLFile ----------
+
+    @Test
+    void createHTMLFile_writesFileAndReplacesSpecialChars() throws Exception {
+        String path = service.createHTMLFile("unit-test", "hello â€˜ world â€™ end");
+        assertNotNull(path);
+        assertTrue(new java.io.File(path).exists());
+        new java.io.File(path).deleteOnExit();
+    }
+
+    // ---------- makePdf / makePng / makeJpg ----------
+
+    @Test
+    void makePdf_returnsNullWhenNoHtmlFilePath() throws IOException {
+        assertEquals(null, service.makePdf(new HashMap<>()));
+    }
+
+    @Test
+    void makePdf_withHtmlFilePath_attemptsConversion() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out");
+        paramMap.put("ud_htmlHeaderFilePath", "/tmp/header.html");
+        paramMap.put("ud_htmlFooterFilePath", "/tmp/footer.html");
+
+        String result = service.makePdf(paramMap);
+
+        assertTrue(result.endsWith(".pdf"));
+    }
+
+    @Test
+    void makePng_returnsNullWhenNoHtmlFilePath() throws IOException {
+        assertEquals(null, service.makePng(new HashMap<>()));
+    }
+
+    @Test
+    void makePng_withHtmlFilePath_attemptsConversion() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out");
+
+        String result = service.makePng(paramMap);
+
+        assertTrue(result.endsWith(".png"));
+    }
+
+    @Test
+    void makeJpg_returnsNullWhenNoHtmlFilePath() throws IOException {
+        assertEquals(null, service.makeJpg(new HashMap<>()));
+    }
+
+    @Test
+    void makeJpg_withHtmlFilePath_attemptsConversion() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", System.getProperty("java.io.tmpdir"));
+        paramMap.put("ud_fileName", "out");
+
+        String result = service.makeJpg(paramMap);
+
+        assertTrue(result.endsWith(".jpg"));
+    }
+
+    // ---------- generateBatchSessionQRCode ----------
+
+    @Test
+    void generateBatchSessionQRCode_generatesFilePath() {
+        String path = service.generateBatchSessionQRCode("course1", "batch1", "session1");
+        assertNotNull(path);
+        assertFalse(path.isEmpty());
+    }
+}

@@ -1,0 +1,871 @@
+package org.sunbird.storage.service;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.multipart.MultipartFile;
+import org.sunbird.cassandra.utils.CassandraOperation;
+import org.sunbird.cloud.storage.BaseStorageService;
+import org.sunbird.cloud.storage.Model;
+import org.sunbird.common.model.SBApiResponse;
+import org.sunbird.common.util.AccessTokenValidator;
+import org.sunbird.common.util.CbExtServerProperties;
+import org.sunbird.common.util.Constants;
+import org.sunbird.user.service.UserUtilityService;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
+
+class StorageServiceImplTest {
+
+    @Mock private CbExtServerProperties serverProperties;
+    @Mock private AccessTokenValidator accessTokenValidator;
+    @Mock private UserUtilityService userUtilityService;
+    @Mock private CassandraOperation cassandraOperation;
+    @Mock private RestTemplate restTemplate;
+    @Mock private BaseStorageService baseStorageService;
+
+    private StorageServiceImpl service;
+
+    private static final byte[] PNG_BYTES = new byte[]{
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4
+    };
+
+    private List<String> createdLocalFiles = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() throws Exception {
+        MockitoAnnotations.openMocks(this);
+        service = new StorageServiceImpl();
+        setField("serverProperties", serverProperties);
+        setField("accessTokenValidator", accessTokenValidator);
+        setField("userUtilityService", userUtilityService);
+        setField("cassandraOperation", cassandraOperation);
+        setField("restTemplate", restTemplate);
+        setField("mapper", new com.fasterxml.jackson.databind.ObjectMapper());
+        setField("storageService", baseStorageService);
+
+        when(serverProperties.getCloudContainerName()).thenReturn("defaultContainer");
+        when(serverProperties.getProfilePhotoAllowedExtensions()).thenReturn(Arrays.asList("png", "jpeg", "jpg"));
+        when(serverProperties.getUserAchievementFileUploadAllowedExtensions()).thenReturn(Arrays.asList("png", "jpeg", "jpg"));
+        when(serverProperties.getBulkUploadContainerName()).thenReturn("bulkContainer");
+        when(serverProperties.getReportDownloadFolderName()).thenReturn("reports");
+        when(serverProperties.getReportDownloadContainerName()).thenReturn("reportContainer");
+        when(serverProperties.getReportPropertyFileAllMdo()).thenReturn(Collections.singletonList("allMdo.csv"));
+        when(serverProperties.getSpvChannelName()).thenReturn("spvChannel");
+        when(serverProperties.getOrgStoreFolderName()).thenReturn("orgStore");
+        when(serverProperties.getCloudPublicContainerName()).thenReturn("publicContainer");
+        when(serverProperties.getCiosCloudFolderName()).thenReturn("ciosFolder");
+        when(serverProperties.getCiosCloudContainerName()).thenReturn("ciosContainer");
+        when(serverProperties.getCiosFileLogsCloudFolderName()).thenReturn("ciosLogsFolder");
+        when(serverProperties.getBpAssignmentAnsFolderName()).thenReturn("assignmentAns");
+        when(serverProperties.getBpAssignmentAnsFileMaxSize()).thenReturn(1024L);
+        when(serverProperties.getBpAssignmentAnsFileExtensions()).thenReturn(Arrays.asList("pdf", "png", "jpeg"));
+        when(serverProperties.getPeerValidationCloudFolderName()).thenReturn("peerValidation");
+
+        when(baseStorageService.upload(anyString(), anyString(), anyString(), any(), any(), any(), any()))
+                .thenReturn("http://cloud/uploaded-file");
+    }
+
+    @AfterEach
+    void cleanup() {
+        for (String path : createdLocalFiles) {
+            try {
+                Files.deleteIfExists(Paths.get(path));
+            } catch (Exception ignored) {
+                // best-effort cleanup
+            }
+        }
+    }
+
+    private void setField(String name, Object value) throws Exception {
+        java.lang.reflect.Field field = StorageServiceImpl.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(service, value);
+    }
+
+    private void createLocalFile(String fileName, byte[] content) throws Exception {
+        String path = Constants.LOCAL_BASE_PATH + fileName;
+        File file = new File(path);
+        file.getParentFile().mkdirs();
+        try (FileOutputStream fos = new FileOutputStream(file)) {
+            fos.write(content);
+        }
+        createdLocalFiles.add(path);
+    }
+
+    private void mockUserDetails(String userId, Map<String, String> fields) {
+        doAnswer(invocation -> {
+            Map<String, Map<String, String>> out = invocation.getArgument(2);
+            out.put(userId, fields);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+    }
+
+    // ---------------- uploadFile(MultipartFile, cloudFolderName) ----------------
+
+    @Test
+    void uploadFile_twoArg_success() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadFile(file, "folder");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertNotNull(response.getResult().get(Constants.URL));
+    }
+
+    // ---------------- uploadFile(MultipartFile, folder, container) ----------------
+
+    @Test
+    void uploadFile_threeArg_success() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadFile(file, "folder", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void uploadFile_threeArg_exceptionOnGetBytes_returnsInternalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("boom"));
+        SBApiResponse response = service.uploadFile(mFile, "folder", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- uploadFile(File, folder, container) ----------------
+
+    @Test
+    void uploadFileFile_exception_returnsInternalError() throws Exception {
+        File file = File.createTempFile("test", ".txt");
+        createdLocalFiles.add(file.getAbsolutePath());
+        when(baseStorageService.upload(anyString(), anyString(), anyString(), any(), any(), any(), any()))
+                .thenThrow(new RuntimeException("upload failed"));
+        SBApiResponse response = service.uploadFile(file, "folder", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- uploadProfilePhoto ----------------
+
+    @Test
+    void uploadProfilePhoto_invalidFolderName_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "bad/folder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_emptyFile_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[0]);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_noExtension_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "imagepng", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_disallowedExtension_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.gif", "image/gif", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_magicByteMismatch_badRequest() {
+        byte[] notAnImage = "plain text content".getBytes();
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", notAnImage);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_success() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- deleteFile ----------------
+
+    @Test
+    void deleteFile_success() {
+        SBApiResponse response = service.deleteFile("file.txt", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void deleteFile_exception_internalError() {
+        doThrow(new RuntimeException("delete failed")).when(baseStorageService)
+                .deleteObject(anyString(), anyString(), any());
+        SBApiResponse response = service.deleteFile("file.txt", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- downloadFile(String fileName) ----------------
+
+    @Test
+    void downloadFileSingleArg_success() {
+        SBApiResponse response = service.downloadFile("file.txt");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void downloadFileSingleArg_exception_internalError() {
+        doThrow(new RuntimeException("download failed")).when(baseStorageService)
+                .download(anyString(), anyString(), anyString(), any());
+        SBApiResponse response = service.downloadFile("file.txt");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- downloadFile(fileName, containerName) ----------------
+
+    @Test
+    void downloadFileTwoArg_success() {
+        SBApiResponse response = service.downloadFile("file.txt", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void downloadFileTwoArg_exception_internalError() {
+        doThrow(new RuntimeException("download failed")).when(baseStorageService)
+                .download(anyString(), anyString(), anyString(), any());
+        SBApiResponse response = service.downloadFile("file.txt", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- downloadFile(reportType, date, orgId, fileName, userToken) ----------------
+
+    @Test
+    void downloadFileWithOrgId_blankUserId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "org1", "file.csv", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileWithOrgId_emptyUserInfo_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "org1", "file.csv", "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileWithOrgId_orgMismatch_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "orgB", "file.csv", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileWithOrgId_success() throws Exception {
+        String fileName = "file-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "hello world".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "orgA", fileName, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileWithOrgId_exception_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenThrow(new RuntimeException("boom"));
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "orgA", "file.csv", "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    private Map<String, String> mapOf(String key, String value) {
+        Map<String, String> map = new HashMap<>();
+        map.put(key, value);
+        return map;
+    }
+
+    // ---------------- getFileInfo ----------------
+
+    @Test
+    void getFileInfo_blobFoundToday() {
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getReportMap()).thenReturn(reportMap);
+        when(serverProperties.getReportTypeGetFileInfo()).thenReturn(Collections.singletonList("type1"));
+
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 100L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(baseStorageService.getObject(anyString(), anyString(), any())).thenReturn(blob);
+
+        ResponseEntity<Map<String, Map<String, Object>>> response = service.getFileInfo("org1");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody().get("report1.csv"));
+    }
+
+    @Test
+    void getFileInfo_fallsBackToYesterday_noReportAvailable() {
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getReportMap()).thenReturn(reportMap);
+        when(serverProperties.getReportTypeGetFileInfo()).thenReturn(Collections.singletonList("type1"));
+
+        when(baseStorageService.getObject(anyString(), anyString(), any()))
+                .thenThrow(new RuntimeException("not found"))
+                .thenReturn(null);
+
+        ResponseEntity<Map<String, Map<String, Object>>> response = service.getFileInfo("org1");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("No Report Available", response.getBody().get("report1.csv").get("msg"));
+    }
+
+    // ---------------- downloadFile(reportType, date, fileName, userToken) [SPV] ----------------
+
+    @Test
+    void downloadFileSpv_blankUserId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        ResponseEntity<?> response = service.downloadFile("report", "2024-01-01", "file.csv", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileSpv_emptyUserInfo_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        ResponseEntity<?> response = service.downloadFile("report", "2024-01-01", "file.csv", "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileSpv_channelMismatch_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "otherChannel"));
+        ResponseEntity<?> response = service.downloadFile("report", "2024-01-01", "file.csv", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileSpv_success() throws Exception {
+        String fileName = "spv-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "data".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put(fileName, "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+
+        ResponseEntity<?> response = service.downloadFile("report", "2024-01-01", fileName, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- getFileInfoSpv ----------------
+
+    @Test
+    void getFileInfoSpv_blankUserId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void getFileInfoSpv_channelMismatch_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "wrong"));
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void getFileInfoSpv_success() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getSpvReportMap()).thenReturn(reportMap);
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put("report1.csv", "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+
+        when(baseStorageService.getObject(anyString(), anyString(), any()))
+                .thenThrow(new RuntimeException("not found"));
+
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- uploadFileForOrg ----------------
+
+    @Test
+    void uploadFileForOrg_blankUserId_unauthorized() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadFileForOrg(file, "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getResponseCode());
+    }
+
+    @Test
+    void uploadFileForOrg_emptyUserInfo_unauthorized() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadFileForOrg(file, "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getResponseCode());
+    }
+
+    @Test
+    void uploadFileForOrg_success() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadFileForOrg(file, "token");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- ciosContentIconUpload / ciosContentContractUpload ----------------
+
+    @Test
+    void ciosContentIconUpload_success() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.ciosContentIconUpload(file, "container1", "folder1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void ciosContentIconUpload_exception_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("boom"));
+        SBApiResponse response = service.ciosContentIconUpload(mFile, "container1", "folder1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void ciosContentContractUpload_success() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "contract.pdf", "application/pdf", PNG_BYTES);
+        SBApiResponse response = service.ciosContentContractUpload(file, "container1", "folder1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- downloadCiosContractFile ----------------
+
+    @Test
+    void downloadCiosContractFile_success() throws Exception {
+        String fileName = "cios-" + System.nanoTime() + ".pdf";
+        createLocalFile(fileName, "data".getBytes());
+        ResponseEntity<?> response = service.downloadCiosContractFile(fileName);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void downloadCiosContractFile_exception_internalError() {
+        doThrow(new RuntimeException("download failed")).when(baseStorageService)
+                .download(anyString(), anyString(), anyString(), any());
+        ResponseEntity<?> response = service.downloadCiosContractFile("missing.pdf");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    // ---------------- uploadCiosLogsFile ----------------
+
+    @Test
+    void uploadCiosLogsFile_logFileNotFound_notFound() {
+        SBApiResponse response = service.uploadCiosLogsFile("/path/does/not/exist.log", "f.log", "container1", "folder1");
+        assertEquals(HttpStatus.NOT_FOUND, response.getResponseCode());
+    }
+
+    @Test
+    void uploadCiosLogsFile_success() throws Exception {
+        File logFile = File.createTempFile("logtest", ".log");
+        createdLocalFiles.add(logFile.getAbsolutePath());
+        Files.write(logFile.toPath(), "log content".getBytes());
+
+        SBApiResponse response = service.uploadCiosLogsFile(logFile.getAbsolutePath(), "f.log", "container1", "folder1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void uploadCiosLogsFile_uploadFails_internalError() throws Exception {
+        File logFile = File.createTempFile("logtest", ".log");
+        createdLocalFiles.add(logFile.getAbsolutePath());
+        Files.write(logFile.toPath(), "log content".getBytes());
+
+        when(baseStorageService.upload(anyString(), anyString(), anyString(), any(), any(), any(), any()))
+                .thenThrow(new RuntimeException("upload failed"));
+
+        SBApiResponse response = service.uploadCiosLogsFile(logFile.getAbsolutePath(), "f.log", "container1", "folder1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- downloadCiosLogsFile ----------------
+
+    @Test
+    void downloadCiosLogsFile_success() throws Exception {
+        String fileName = "ciosLog-" + System.nanoTime() + ".log";
+        createLocalFile(fileName, "data".getBytes());
+        ResponseEntity<?> response = service.downloadCiosLogsFile(fileName);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void downloadCiosLogsFile_exception_internalError() {
+        doThrow(new RuntimeException("download failed")).when(baseStorageService)
+                .download(anyString(), anyString(), anyString(), any());
+        ResponseEntity<?> response = service.downloadCiosLogsFile("missing.log");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    // ---------------- uploadImageToGCPContainer ----------------
+
+    @Test
+    void uploadImageToGCPContainer_invalidToken_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        Map<String, Object> request = new HashMap<>();
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadImageToGCPContainer_missingFolderName_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadImageToGCPContainer_success() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put("cloudFolderName", "folder1");
+        request.put("containerName", "container1");
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- uploadAssignmentAnsFile ----------------
+
+    @Test
+    void uploadAssignmentAnsFile_emptyFile_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[0]);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_blankContentId_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", PNG_BYTES);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "", "batch1", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_disallowedExtension_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.exe", "application/octet-stream", PNG_BYTES);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_success() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", PNG_BYTES);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- readAssignmentAnsFile ----------------
+
+    @Test
+    void readAssignmentAnsFile_blankUserId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", "a.pdf", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void readAssignmentAnsFile_fileNotFoundAfterDownload_notFound() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", "doesnotexist-" + System.nanoTime() + ".pdf", "token");
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    void readAssignmentAnsFile_success() throws Exception {
+        String fileName = "assignment-" + System.nanoTime() + ".pdf";
+        createLocalFile(fileName, "data".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", fileName, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- downloadFormReport ----------------
+
+    @Test
+    void downloadFormReport_blankUserId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        ResponseEntity<Resource> response = service.downloadFormReport("report", "2024-01-01", "form1", "f.csv", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFormReport_success() throws Exception {
+        String fileName = "formreport-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "data".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<Resource> response = service.downloadFormReport("report", "2024-01-01", "form1", fileName, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFormReport_exception_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenThrow(new RuntimeException("boom"));
+        ResponseEntity<Resource> response = service.downloadFormReport("report", "2024-01-01", "form1", "f.csv", "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    // ---------------- downloadFileV3 ----------------
+
+    @Test
+    void downloadFileV3_blobNotFound_notFound() {
+        when(baseStorageService.getObjectOrNull(anyString(), anyString(), any())).thenReturn(null);
+        ResponseEntity<?> response = service.downloadFileV3("bucket1", "key1", "file.csv");
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileV3_inputStreamNull_notFound() {
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 100L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(baseStorageService.getObjectOrNull(anyString(), anyString(), any())).thenReturn(blob);
+        when(baseStorageService.getObjectStream(anyString(), anyString())).thenReturn(null);
+        ResponseEntity<?> response = service.downloadFileV3("bucket1", "key1", "file.csv");
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileV3_success() {
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 100L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(baseStorageService.getObjectOrNull(anyString(), anyString(), any())).thenReturn(blob);
+        InputStream is = new ByteArrayInputStream("data".getBytes());
+        when(baseStorageService.getObjectStream(anyString(), anyString())).thenReturn(is);
+        ResponseEntity<?> response = service.downloadFileV3("bucket1", "key1", "file.csv");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileV3_exception_internalError() {
+        when(baseStorageService.getObjectOrNull(anyString(), anyString(), any())).thenThrow(new RuntimeException("boom"));
+        ResponseEntity<?> response = service.downloadFileV3("bucket1", "key1", "file.csv");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    // ---------------- peerValidationReportDownload ----------------
+
+    @Test
+    void peerValidationReportDownload_blankUserId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
+        Map<String, Object> request = new HashMap<>();
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_invalidRequest_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_orgIdFetchFails_forbidden() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_userLacksRole_forbidden() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        List<Map<String, Object>> userRecords = new ArrayList<>();
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID, "orgA");
+        userRecords.add(userRecord);
+
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER), anyMap(), anyList()))
+                .thenReturn(userRecords);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER_ROLES), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_invalidFileType_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        List<Map<String, Object>> userRecords = new ArrayList<>();
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID, "orgA");
+        userRecords.add(userRecord);
+
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        List<Map<String, Object>> scopeList = new ArrayList<>();
+        Map<String, Object> scopeEntry = new HashMap<>();
+        scopeEntry.put(Constants.ORGANISATION_ID, "orgA");
+        scopeList.add(scopeEntry);
+        roleRecord.put(Constants.SCOPE, scopeList);
+        roleRecords.add(roleRecord);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER), anyMap(), anyList()))
+                .thenReturn(userRecords);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER_ROLES), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.txt");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_success() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        List<Map<String, Object>> userRecords = new ArrayList<>();
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID, "orgA");
+        userRecords.add(userRecord);
+
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        List<Map<String, Object>> scopeList = new ArrayList<>();
+        Map<String, Object> scopeEntry = new HashMap<>();
+        scopeEntry.put(Constants.ORGANISATION_ID, "orgA");
+        scopeList.add(scopeEntry);
+        roleRecord.put(Constants.SCOPE, scopeList);
+        roleRecords.add(roleRecord);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER), anyMap(), anyList()))
+                .thenReturn(userRecords);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER_ROLES), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 100L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(baseStorageService.getObjectOrNull(anyString(), anyString(), any())).thenReturn(blob);
+        InputStream is = new ByteArrayInputStream("data".getBytes());
+        when(baseStorageService.getObjectStream(anyString(), anyString())).thenReturn(is);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- getUserRoles ----------------
+
+    @Test
+    void getUserRoles_withStringScope_matchingOrg() throws Exception {
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        roleRecord.put(Constants.SCOPE, "[{\"organisationId\":\"orgA\"}]");
+        roleRecords.add(roleRecord);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        List<String> roles = service.getUserRoles("user1", "orgA");
+        assertTrue(roles.contains(Constants.MDO_ADMIN));
+    }
+
+    @Test
+    void getUserRoles_exception_returnsEmptyList() {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenThrow(new RuntimeException("boom"));
+        List<String> roles = service.getUserRoles("user1", "orgA");
+        assertTrue(roles.isEmpty());
+    }
+
+    // ---------------- uploadUserAchievement ----------------
+
+    @Test
+    void uploadUserAchievement_invalidFolderName_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadUserAchievement(file, "bad/folder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_success() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+}
