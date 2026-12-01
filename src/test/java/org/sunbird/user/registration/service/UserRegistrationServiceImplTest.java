@@ -1,0 +1,420 @@
+package org.sunbird.user.registration.service;
+
+import org.elasticsearch.rest.RestStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.http.HttpStatus;
+import org.sunbird.cache.RedisCacheMgr;
+import org.sunbird.cassandra.utils.CassandraOperation;
+import org.sunbird.common.model.SBApiResponse;
+import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
+import org.sunbird.common.util.CbExtServerProperties;
+import org.sunbird.common.util.Constants;
+import org.sunbird.common.util.IndexerService;
+import org.sunbird.core.producer.Producer;
+import org.sunbird.org.repository.CustomSelfRegistrationRepository;
+import org.sunbird.org.service.ExtendedOrgService;
+import org.sunbird.user.registration.model.UserRegistrationInfo;
+import org.sunbird.user.service.UserUtilityService;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class UserRegistrationServiceImplTest {
+
+    @Mock private CbExtServerProperties serverProperties;
+    @Mock private IndexerService indexerService;
+    @Mock private Producer kafkaProducer;
+    @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    @Mock private UserUtilityService userUtilityService;
+    @Mock private RedisCacheMgr redisCacheMgr;
+    @Mock private ExtendedOrgService extOrgService;
+    @Mock private CassandraOperation cassandraOperation;
+    @Mock private CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+
+    private UserRegistrationServiceImpl service;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        MockitoAnnotations.initMocks(this);
+        service = new UserRegistrationServiceImpl();
+        service.serverProperties = serverProperties;
+        service.indexerService = indexerService;
+        service.kafkaProducer = kafkaProducer;
+        service.outboundRequestHandlerService = outboundRequestHandlerService;
+        service.userUtilityService = userUtilityService;
+        service.redisCacheMgr = redisCacheMgr;
+        service.extOrgService = extOrgService;
+        service.cassandraOperation = cassandraOperation;
+        java.lang.reflect.Field field = UserRegistrationServiceImpl.class.getDeclaredField("qrRegistrationCodeRepository");
+        field.setAccessible(true);
+        field.set(service, qrRegistrationCodeRepository);
+
+        when(serverProperties.getBulkUploadGroupValue()).thenReturn(Collections.singletonList("GroupA"));
+    }
+
+    private UserRegistrationInfo validRegInfo() {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setFirstName("John");
+        info.setEmail("john@example.com");
+        info.setSbOrgId("org1");
+        info.setOrgName("Org One");
+        info.setGroup("GroupA");
+        info.setSource("web");
+        info.setPhone("9876543210");
+        return info;
+    }
+
+    // ---------- registerUser ----------
+
+    @Test
+    void registerUser_missingRequiredFieldsReturnsBadRequest() {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void registerUser_phoneAlreadyExistsReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(true);
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.PHONE_NUMBER_EXIST_ERROR, response.getParams().getErrmsg());
+    }
+
+    // Note: registerUser branches that depend on indexerService.getEsResult() (ES SearchResponse)
+    // are not covered here: the ES client's SearchResponse/SearchHits classes declare their
+    // relevant accessors as final methods, which this project's active Mockito mock maker
+    // (subclass byte-buddy) cannot intercept, so they cannot be meaningfully mocked from this
+    // test without a project-wide Mockito mock-maker config change (out of scope here).
+
+    @Test
+    void registerUser_exceptionDuringProcessingReturnsBadRequest() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenThrow(new RuntimeException("db down"));
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    // ---------- getUserRegistrationDetails ----------
+
+    @Test
+    void getUserRegistrationDetails_successReturnsResult() {
+        Map<String, Object> esObject = new HashMap<>();
+        esObject.put("registrationCode", "REG-1");
+        esObject.put("email", "a@b.com");
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1"))).thenReturn(esObject);
+
+        SBApiResponse response = service.getUserRegistrationDetails("REG-1");
+
+        assertNotNull(response.getResult().get(Constants.RESULT));
+    }
+
+    @Test
+    void getUserRegistrationDetails_failureReturnsInternalServerError() {
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.readEntity(eq("userreg"), eq("_doc"), eq("REG-1"))).thenThrow(new RuntimeException("es down"));
+
+        SBApiResponse response = service.getUserRegistrationDetails("REG-1");
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------- getDeptDetails ----------
+
+    @Test
+    void getDeptDetails_cacheMissFetchesFromApiAndCaches() throws Exception {
+        when(redisCacheMgr.getCache(Constants.DEPARTMENT_LIST_CACHE_NAME)).thenReturn(null);
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOrgSearchPath()).thenReturn("/org/search");
+
+        Map<String, Object> content = new HashMap<>();
+        content.put("identifier", "org1");
+        content.put("channel", "Channel1");
+        Map<String, Object> responseMap = new HashMap<>();
+        responseMap.put("count", 1);
+        responseMap.put("content", Collections.singletonList(content));
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put("response", responseMap);
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put("result", resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/org/search"), anyMap())).thenReturn(apiResponse);
+        when(serverProperties.getUserRegistrationDeptExcludeList()).thenReturn(Collections.singletonList("someOtherId"));
+        when(serverProperties.getMasterOrgListFileName()).thenReturn("non-existent-master-org-list.txt");
+
+        SBApiResponse response = service.getDeptDetails();
+
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+        assertNotNull(response.getResult().get(Constants.CONTENT));
+        verify(redisCacheMgr).putCache(eq(Constants.DEPARTMENT_LIST_CACHE_NAME), any());
+    }
+
+    @Test
+    void getDeptDetails_exceptionReturnsInternalServerError() {
+        when(redisCacheMgr.getCache(anyString())).thenThrow(new RuntimeException("cache down"));
+
+        SBApiResponse response = service.getDeptDetails();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------- generateOTP ----------
+
+    private Map<String, Object> otpRequest(String key, String type) {
+        Map<String, Object> inner = new HashMap<>();
+        if (key != null) {
+            inner.put(Constants.KEY, key);
+        }
+        if (type != null) {
+            inner.put(Constants.TYPE, type);
+        }
+        Map<String, Object> outer = new HashMap<>();
+        outer.put("request", inner);
+        return outer;
+    }
+
+    @Test
+    void generateOTP_missingKeyReturnsBadRequest() {
+        SBApiResponse response = service.generateOTP(otpRequest(null, "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertNotNull(response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateOTP_successReturnsAcceptedStatus() {
+        when(userUtilityService.emailValidation(anyString(), eq(true))).thenReturn("");
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/otp/generate"), anyMap(), anyMap()))
+                .thenReturn(apiResponse);
+
+        SBApiResponse response = service.generateOTP(otpRequest("john@example.com", Constants.EMAIL));
+
+        assertEquals(Constants.SUCCESS.toUpperCase(), response.getParams().getStatus());
+    }
+
+    @Test
+    void generateOTP_tooManyRequestsReturnsBadRequestWithError() {
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "rate limited");
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put(Constants.RESPONSE_CODE, Constants.TOO_MANY_REQUESTS);
+        apiResponse.put(Constants.PARAMS, params);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/otp/generate"), anyMap(), anyMap()))
+                .thenReturn(apiResponse);
+
+        SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void generateOTP_resourceNotFoundStillReturnsBadRequest() {
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "not found");
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put(Constants.RESPONSE_CODE, Constants.RESOURCE_NOT_FOUND);
+        apiResponse.put(Constants.PARAMS, params);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/otp/generate"), anyMap(), anyMap()))
+                .thenReturn(apiResponse);
+
+        SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void generateOTP_exceptionDuringProcessingReturnsBadRequest() {
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenThrow(new RuntimeException("otp service down"));
+
+        SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    // ---------- initiateCreateUserFlow ----------
+
+    private Map<String, Object> userRegEsDoc(String sbOrgId, String registrationLink) {
+        Map<String, Object> doc = new HashMap<>();
+        doc.put("registrationCode", "REG-1");
+        doc.put("sbOrgId", sbOrgId);
+        doc.put("orgName", "Org One");
+        doc.put("mapId", "map1");
+        if (registrationLink != null) {
+            doc.put("registrationLink", registrationLink);
+        }
+        return doc;
+    }
+
+    @Test
+    void initiateCreateUserFlow_existingOrgSelfRegisterSuccess() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("org1", null));
+        when(userUtilityService.selfRegisterUser(any())).thenReturn(true);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService).selfRegisterUser(any());
+        verify(indexerService).updateEntity(anyString(), anyString(), eq("REG-1"), anyMap());
+    }
+
+    @Test
+    void initiateCreateUserFlow_newOrgCreationFailsReturnsEarly() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("null", null));
+        SBApiResponse orgResponse = new SBApiResponse();
+        orgResponse.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        when(extOrgService.createOrgForUserRegistration(anyMap())).thenReturn(orgResponse);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService, never()).selfRegisterUser(any());
+        verify(indexerService, never()).updateEntity(anyString(), anyString(), anyString(), anyMap());
+    }
+
+    @Test
+    void initiateCreateUserFlow_registrationLinkCreateUserFails() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("org1", "https://example.com/crp/1"));
+        when(userUtilityService.customRegisterUser(any())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService).customRegisterUser(any());
+        verify(userUtilityService, never()).selfRegisterUser(any());
+    }
+
+    @Test
+    void initiateCreateUserFlow_exceptionHandledGracefully() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1"))).thenReturn(null);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService, never()).selfRegisterUser(any());
+    }
+
+    @Test
+    void initiateCreateUserFlow_newOrgCreationSucceeds() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("null", null));
+        SBApiResponse orgResponse = new SBApiResponse();
+        orgResponse.setResponseCode(HttpStatus.OK);
+        orgResponse.getResult().put(Constants.ORGANIZATION_ID, "newOrg1");
+        when(extOrgService.createOrgForUserRegistration(anyMap())).thenReturn(orgResponse);
+        when(userUtilityService.selfRegisterUser(any())).thenReturn(true);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService).selfRegisterUser(any());
+    }
+
+    // ---------- getApprovedDomains ----------
+
+    @Test
+    void getApprovedDomains_successReturnsDomainsList() {
+        Map<String, Object> preApprovedRecord = new HashMap<>();
+        preApprovedRecord.put(Constants.CONTEXT_NAME, "preapproved.com");
+        Map<String, Object> approvedRecord = new HashMap<>();
+        approvedRecord.put(Constants.CONTEXT_NAME, "approved.com");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_MASTER_DATA), anyMap(), any()))
+                .thenReturn(Collections.singletonList(preApprovedRecord))
+                .thenReturn(Collections.singletonList(approvedRecord));
+
+        SBApiResponse response = service.getApprovedDomains();
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        Object domains = response.getResult().get(Constants.DOMAINS);
+        assertNotNull(domains);
+    }
+
+    @Test
+    void getApprovedDomains_emptyReturnsInternalServerError() {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_MASTER_DATA), anyMap(), any()))
+                .thenReturn(Collections.emptyList());
+
+        SBApiResponse response = service.getApprovedDomains();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void getApprovedDomains_exceptionReturnsInternalServerError() {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenThrow(new RuntimeException("db down"));
+
+        SBApiResponse response = service.getApprovedDomains();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------- emailValidation / extractIdFromUrl ----------
+
+    @Test
+    void emailValidation_delegatesToUserUtilityService() {
+        when(userUtilityService.emailValidation("a@b.com", true)).thenReturn("valid");
+
+        String result = service.emailValidation("a@b.com");
+
+        assertEquals("valid", result);
+    }
+
+    @Test
+    void extractIdFromUrl_matchesPattern() {
+        assertEquals("123", UserRegistrationServiceImpl.extractIdFromUrl("https://example.com/crp/123"));
+    }
+
+    @Test
+    void extractIdFromUrl_noMatchReturnsNull() {
+        assertNull(UserRegistrationServiceImpl.extractIdFromUrl("https://example.com/other/123"));
+    }
+}
