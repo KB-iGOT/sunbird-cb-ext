@@ -121,7 +121,7 @@ class WallOfFameServiceImplTest {
     }
 
     @Test
-    void learnerLeaderBoard_cacheHitReturnsCachedResult() throws Exception {
+    void learnerLeaderBoard_cacheHitReturnsCachedResult() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(properties.getRedisLeaderboardIndex()).thenReturn(1);
         String cachedJson = "[{\"userId\":\"user1\"}]";

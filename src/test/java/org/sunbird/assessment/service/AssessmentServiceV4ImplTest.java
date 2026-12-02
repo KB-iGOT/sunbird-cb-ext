@@ -29,6 +29,8 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AssessmentServiceV4ImplTest {
@@ -184,7 +186,7 @@ class AssessmentServiceV4ImplTest {
     }
 
     @Test
-    void readAssessment_firstTimeRead_success() throws Exception {
+    void readAssessment_firstTimeRead_success() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
                 .thenReturn(buildHierarchy("QUML Assessment"));
@@ -214,7 +216,7 @@ class AssessmentServiceV4ImplTest {
     // ---------- readQuestionList ----------
 
     @Test
-    void readQuestionList_userIdNull_returnsBadRequest() throws Exception {
+    void readQuestionList_userIdNull_returnsBadRequest() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn(null);
 
         SBApiResponse response = service.readQuestionList(new HashMap<>(), "token1", false);
@@ -223,7 +225,7 @@ class AssessmentServiceV4ImplTest {
     }
 
     @Test
-    void readQuestionList_missingAssessmentId_returnsBadRequest() throws Exception {
+    void readQuestionList_missingAssessmentId_returnsBadRequest() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
 
         SBApiResponse response = service.readQuestionList(new HashMap<>(), "token1", false);
@@ -315,9 +317,9 @@ class AssessmentServiceV4ImplTest {
         request.put(Constants.REQUEST, requestBody);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        existingData.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        existingData.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -362,7 +364,9 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(new HashMap<>());
 
         service.handleAssessmentSubmitRequest(asyncRequest, false, "token1");
-        // No exception means the early-return branch for empty hierarchy was exercised.
+        // Early-return branch for empty hierarchy was exercised: the flow must not proceed
+        // to read the user's submitted assessment records.
+        verify(assessUtilServ, never()).readUserSubmittedAssessmentRecords(anyString(), anyString());
     }
 
     @Test
@@ -379,6 +383,8 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(new ArrayList<>());
 
         service.handleAssessmentSubmitRequest(asyncRequest, false, "token1");
+
+        verify(assessUtilServ).readUserSubmittedAssessmentRecords("user1", "assess1");
     }
 
     // ---------- readWheebox ----------

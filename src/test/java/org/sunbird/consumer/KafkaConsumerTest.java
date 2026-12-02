@@ -140,18 +140,18 @@ class KafkaConsumerTest {
 
     @Test
     void publicAssessmentCertificateEmailNotification_blankValue_logsErrorNoProcessing() throws Exception {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "");
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", "");
 
-        kafkaConsumer.publicAssessmentCertificateEmailNotification(record);
+        kafkaConsumer.publicAssessmentCertificateEmailNotification(consumerRecord);
 
         verifyNoInteractions(cassandraOperation);
     }
 
     @Test
     void publicAssessmentCertificateEmailNotification_nullValue_logsErrorNoProcessing() throws Exception {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", null);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", null);
 
-        kafkaConsumer.publicAssessmentCertificateEmailNotification(record);
+        kafkaConsumer.publicAssessmentCertificateEmailNotification(consumerRecord);
 
         verifyNoInteractions(cassandraOperation);
     }
@@ -159,10 +159,10 @@ class KafkaConsumerTest {
     @Test
     void publicAssessmentCertificateEmailNotification_valueAccessThrows_isCaughtAndLogged() throws Exception {
         @SuppressWarnings("unchecked")
-        ConsumerRecord<String, String> record = mock(ConsumerRecord.class);
-        when(record.value()).thenThrow(new RuntimeException("boom"));
+        ConsumerRecord<String, String> consumerRecord = mock(ConsumerRecord.class);
+        when(consumerRecord.value()).thenThrow(new RuntimeException("boom"));
 
-        kafkaConsumer.publicAssessmentCertificateEmailNotification(record);
+        kafkaConsumer.publicAssessmentCertificateEmailNotification(consumerRecord);
 
         verifyNoInteractions(cassandraOperation);
     }
@@ -173,9 +173,9 @@ class KafkaConsumerTest {
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null), eq(1)))
                 .thenReturn(Collections.emptyList());
 
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(baseEnrollMap()));
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", toJson(baseEnrollMap()));
 
-        kafkaConsumer.publicAssessmentCertificateEmailNotification(record);
+        kafkaConsumer.publicAssessmentCertificateEmailNotification(consumerRecord);
 
         verify(cassandraOperation, timeout(2000)).getRecordsByPropertiesWithoutFiltering(
                 eq(Constants.KEYSPACE_SUNBIRD), eq("public_user_assessment"), anyMap(), eq(null), eq(1));

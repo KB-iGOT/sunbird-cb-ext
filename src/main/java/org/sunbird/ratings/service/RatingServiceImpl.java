@@ -603,7 +603,7 @@ public class RatingServiceImpl implements RatingService {
                     || validationBody.getRequestRating().getRating() > 5) {
                 errObjList.add(ResponseMessage.Message.INVALID_INPUT + ResponseMessage.Message.INVALID_RATING);
             }
-            if (validationBody.getRequestRating().getReview()!=null && !Pattern.matches("^[-A-Za-z0-9.!;_?@&\n\"\", ]++$", validationBody.getRequestRating().getReview())) {
+            if (validationBody.getRequestRating().getReview()!=null && !Pattern.matches("^[-A-Za-z0-9.!;_?@&\n\", ]++$", validationBody.getRequestRating().getReview())) {
                 errObjList.add(ResponseMessage.Message.INVALID_REVIEW);
             }
             if (StringUtils.isEmpty(validationBody.getRequestRating().getUserId())) {

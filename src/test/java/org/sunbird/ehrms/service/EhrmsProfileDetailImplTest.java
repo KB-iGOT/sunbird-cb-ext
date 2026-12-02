@@ -156,7 +156,7 @@ class EhrmsProfileDetailImplTest {
         SBApiResponse response = service.fetchEhrmsProfileDetail(USER_ID, AUTH_TOKEN);
 
         assertEquals("Jane Doe", response.getResult().get("name"));
-        verify(redisCacheMgr).putCache(eq(Constants.EHRMS_USER_TOKEN), eq("jwt-token-value"), eq(600));
+        verify(redisCacheMgr).putCache(Constants.EHRMS_USER_TOKEN, "jwt-token-value", 600);
     }
 
     @Test

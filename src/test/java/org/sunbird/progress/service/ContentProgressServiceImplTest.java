@@ -21,7 +21,6 @@ import org.sunbird.progress.model.ContentProgressInfo;
 import org.sunbird.user.service.UserUtilityService;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -185,7 +184,7 @@ class ContentProgressServiceImplTest {
     }
 
     @Test
-    void getUserSessionDetailsAndCourseProgress_genericExceptionReturnsInternalServerError() throws Exception {
+    void getUserSessionDetailsAndCourseProgress_genericExceptionReturnsInternalServerError() {
         SunbirdApiRequest request = new SunbirdApiRequest();
         request.setRequest(buildContentProgressInfo(Collections.singletonList("user1")));
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
@@ -342,9 +341,9 @@ class ContentProgressServiceImplTest {
     @Test
     void fetchIgotContentIdByExternalId_found() {
         List<Map<String, Object>> records = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put("igot_content_id", "course1");
-        records.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put("igot_content_id", "course1");
+        records.add(recordItem);
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.KEYSPACE_EXTERNAL_INTEGRATION_COURSES), anyMap(), anyList()))
                 .thenReturn(records);
 

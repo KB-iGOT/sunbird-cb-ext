@@ -73,6 +73,8 @@ public class StorageServiceImpl implements StorageService {
 	private ObjectMapper mapper;
 
 	private static final String ATTACHMENT_FILENAME_PREFIX = "attachment; filename=\"";
+	private static final String FAILED_TO_CREATE_FILE_LOG = "Failed to create file: {}";
+	private static final String FAILED_TO_DELETE_FILE_LOG = "Failed to delete file: {}";
 	private static final String FAILED_TO_READ_DOWNLOADED_FILE = "Failed to read the downloaded file: ";
 	private static final String FAILED_TO_UPLOAD_FILE_EXCEPTION = "Failed to upload file. Exception: ";
 	private static final String EXCEPTION_SUFFIX = ", Exception: ";
@@ -105,7 +107,7 @@ public class StorageServiceImpl implements StorageService {
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
 			boolean created = file.createNewFile();
 			if (!created) {
-				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
 			}
 			// Use try-with-resources to ensure FileOutputStream is closed
 			try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -122,7 +124,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null && file.exists()) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 		}
@@ -150,7 +152,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 		}
@@ -187,7 +189,7 @@ public class StorageServiceImpl implements StorageService {
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
 			boolean created = file.createNewFile();
 			if (!created) {
-				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
 			}
 
 			try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -205,7 +207,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null && file.exists()) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 		}
@@ -369,7 +371,7 @@ public class StorageServiceImpl implements StorageService {
 				if(file.exists()) {
 					boolean deleted = file.delete();
 					if (!deleted) {
-						logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 					}
 				}
 			} catch(Exception e1) {
@@ -486,7 +488,7 @@ public class StorageServiceImpl implements StorageService {
 				if (file.exists()) {
 					boolean deleted = file.delete();
 					if (!deleted) {
-						logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 					}
 				}
 			} catch (Exception e1) {
@@ -602,7 +604,7 @@ public class StorageServiceImpl implements StorageService {
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
 			boolean created = file.createNewFile();
 			if (!created) {
-				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
 			}
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -618,7 +620,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 		}
@@ -633,7 +635,7 @@ public class StorageServiceImpl implements StorageService {
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
 			boolean created = file.createNewFile();
 			if (!created) {
-				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
 			}
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -649,7 +651,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 		}
@@ -679,7 +681,7 @@ public class StorageServiceImpl implements StorageService {
 				if (file.exists()) {
 					boolean deleted = file.delete();
 					if (!deleted) {
-						logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 					}
 				}
 			} catch (Exception e1) {
@@ -730,7 +732,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null && file.exists()) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 			if (tempFile != null && tempFile.exists()) {
@@ -1085,7 +1087,7 @@ public class StorageServiceImpl implements StorageService {
                 if (file.exists()) {
                     boolean deleted = file.delete();
                     if (!deleted) {
-                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                        logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
                     }
                 }
             } catch (Exception ignore) {
@@ -1397,7 +1399,7 @@ public class StorageServiceImpl implements StorageService {
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
 			boolean created = file.createNewFile();
 			if (!created) {
-				logger.warn("Failed to create file: {}", file.getAbsolutePath());
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
 			}
 
 			try (FileOutputStream fos = new FileOutputStream(file)) {
@@ -1415,7 +1417,7 @@ public class StorageServiceImpl implements StorageService {
 			if (file != null && file.exists()) {
 				boolean deleted = file.delete();
 				if (!deleted) {
-					logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 		}

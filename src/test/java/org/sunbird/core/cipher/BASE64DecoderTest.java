@@ -10,7 +10,6 @@ import java.io.PushbackInputStream;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BASE64DecoderTest {
 
@@ -95,7 +94,7 @@ class BASE64DecoderTest {
         BASE64Decoder decoder = new BASE64Decoder();
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         decoder.decodeAtom(pushback("SGV"), out, 3);
-        assertTrue(out.size() == 2);
+        assertEquals(2, out.size());
     }
 
     @Test

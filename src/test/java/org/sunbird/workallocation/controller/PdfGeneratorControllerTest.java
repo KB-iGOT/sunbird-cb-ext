@@ -10,6 +10,7 @@ import org.sunbird.workallocation.service.PdfGeneratorService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -45,13 +46,6 @@ class PdfGeneratorControllerTest {
     void getWAPdf_nullBytes_throwsInternalError() throws Exception {
         when(pdfGeneratorService.generatePdf(anyString())).thenReturn(null);
 
-        try {
-            controller.getWAPdf("wo1");
-            throw new AssertionError("Expected InternalError");
-        } catch (InternalError expected) {
-            // expected
-        } catch (Exception e) {
-            throw new AssertionError("Unexpected exception", e);
-        }
+        assertThrows(InternalError.class, () -> controller.getWAPdf("wo1"));
     }
 }

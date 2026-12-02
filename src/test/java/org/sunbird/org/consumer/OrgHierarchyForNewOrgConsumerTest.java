@@ -71,8 +71,8 @@ class OrgHierarchyForNewOrgConsumerTest {
 
     @Test
     void processMessage_blankValue_returnsImmediately() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "   ");
-        consumer.processOrgHierarchyCreationForNewOrg(record);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", "   ");
+        consumer.processOrgHierarchyCreationForNewOrg(consumerRecord);
         verifyNoInteractions(outboundRequestHandler);
     }
 
@@ -87,8 +87,8 @@ class OrgHierarchyForNewOrgConsumerTest {
         when(serverProperties.getFrameworkReadEndpoint()).thenReturn("/framework/read");
         when(outboundRequestHandler.fetchResult(anyString())).thenReturn(null);
 
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(payload));
-        consumer.processOrgHierarchyCreationForNewOrg(record);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", toJson(payload));
+        consumer.processOrgHierarchyCreationForNewOrg(consumerRecord);
 
         verify(outboundRequestHandler, timeout(5000)).fetchResult(anyString());
     }

@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.sunbird.common.exceptions.ProjectCommonException;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.PropertiesCache;
-import org.sunbird.org.service.OrgDesignationBulkUploadConsumer;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -26,8 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -153,7 +152,7 @@ class CassandraConnectionManagerImplTest {
 
     @Test
     void registerShutDownHookV2RegistersWithoutError() {
-        manager.registerShutDownHookV2();
+        assertDoesNotThrow(() -> manager.registerShutDownHookV2());
     }
 
     // ---------- ResourceCleanUp ----------
@@ -189,6 +188,7 @@ class CassandraConnectionManagerImplTest {
         getSessionMap().put("sunbird", session);
 
         // Should not throw despite the session failing to close.
-        new CassandraConnectionManagerImpl.ResourceCleanUp().run();
+        assertDoesNotThrow(() -> new CassandraConnectionManagerImpl.ResourceCleanUp().run());
+        verify(session).close();
     }
 }

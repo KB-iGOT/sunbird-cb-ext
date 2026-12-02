@@ -235,7 +235,7 @@ class OperationalReportServiceImplTest {
     }
 
     @Test
-    void grantReportAccess_assignRoleFails_returnsInternalServerError() throws Exception {
+    void grantReportAccess_assignRoleFails_returnsInternalServerError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("leader1");
         mockTwoUsers("leader1", "orgA", "admin1", "orgA");
         Map<String, Object> adminData = new HashMap<>();
@@ -260,7 +260,7 @@ class OperationalReportServiceImplTest {
     }
 
     @Test
-    void grantReportAccess_assignRoleSucceeds_dbUpdateFails_returnsInternalServerError() throws Exception {
+    void grantReportAccess_assignRoleSucceeds_dbUpdateFails_returnsInternalServerError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("leader1");
         mockTwoUsers("leader1", "orgA", "admin1", "orgA");
         Map<String, Object> adminData = new HashMap<>();
@@ -291,7 +291,7 @@ class OperationalReportServiceImplTest {
     }
 
     @Test
-    void grantReportAccess_alreadyHasAccessorRole_dbUpdateSucceeds_returnsSuccess() throws Exception {
+    void grantReportAccess_alreadyHasAccessorRole_dbUpdateSucceeds_returnsSuccess() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("leader1");
         mockTwoUsers("leader1", "orgA", "admin1", "orgA");
         Map<String, Object> adminData = new HashMap<>();
@@ -522,7 +522,7 @@ class OperationalReportServiceImplTest {
     }
 
     @Test
-    void downloadIndividualReport_noChildIds_success() throws Exception {
+    void downloadIndividualReport_noChildIds_success() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         mockSingleUser("user1", "orgA", null);
         when(orgHierarchyRepository.findAllBySbOrgId(anyList())).thenReturn(new ArrayList<>());
@@ -536,7 +536,7 @@ class OperationalReportServiceImplTest {
     }
 
     @Test
-    void downloadIndividualReport_withChildIds_success() throws Exception {
+    void downloadIndividualReport_withChildIds_success() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         mockSingleUser("user1", "orgA", null);
 

@@ -11,17 +11,20 @@ import org.sunbird.common.util.NotificationUtil;
 import org.sunbird.core.config.PropertiesConfig;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CourseReminderNotificationServiceTest {
@@ -52,10 +55,11 @@ class CourseReminderNotificationServiceTest {
 		when(serverProperties.isIncompleteCoursesAlertEnabled()).thenReturn(false);
 		service.initiateCourseReminderEmail();
 		// nothing should blow up, and cassandra should never be queried
+		verify(cassandraOperation, never()).searchByWhereClause(anyString(), anyString(), anyList(), any());
 	}
 
 	@Test
-	void testInitiateCourseReminderEmail_happyPath() throws InterruptedException {
+	void testInitiateCourseReminderEmail_happyPath() {
 		when(serverProperties.isIncompleteCoursesAlertEnabled()).thenReturn(true);
 		when(serverProperties.getIncompleteCoursesLastAccessTime()).thenReturn(1000L);
 		when(serverProperties.getCourseLinkUrl()).thenReturn("http://course/");
@@ -93,8 +97,9 @@ class CourseReminderNotificationServiceTest {
 
 		service.initiateCourseReminderEmail();
 
-		// allow the async notification task to execute before JVM teardown
-		Thread.sleep(300);
+		// allow the async notification task to execute before verifying, instead of a fixed sleep
+		verify(notificationUtil, timeout(2000)).sendNotification(anyList(), anyMap(), anyString(), anyString(),
+				eq(Constants.INCOMPLETE_COURSES), eq(Constants.INCOMPLETE_COURSES_MAIL_SUBJECT));
 	}
 
 	@Test
@@ -104,7 +109,7 @@ class CourseReminderNotificationServiceTest {
 		when(cassandraOperation.searchByWhereClause(anyString(), anyString(), anyList(), any()))
 				.thenReturn(new ArrayList<>());
 
-		service.initiateCourseReminderEmail();
+		assertDoesNotThrow(() -> service.initiateCourseReminderEmail());
 	}
 
 	@Test
@@ -115,6 +120,6 @@ class CourseReminderNotificationServiceTest {
 				.thenThrow(new RuntimeException("cassandra failure"));
 
 		// should be caught internally and not propagate
-		service.initiateCourseReminderEmail();
+		assertDoesNotThrow(() -> service.initiateCourseReminderEmail());
 	}
 }

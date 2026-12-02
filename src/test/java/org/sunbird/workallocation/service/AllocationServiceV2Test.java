@@ -17,7 +17,6 @@ import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.IndexerService;
 import org.sunbird.core.exception.ApplicationLogicError;
 import org.sunbird.core.producer.Producer;
-import org.sunbird.workallocation.model.UserWorkAllocationMappingModel;
 import org.sunbird.workallocation.model.WorkAllocationDTOV2;
 import org.sunbird.workallocation.model.WorkOrderDTO;
 import org.sunbird.workallocation.util.Validator;
@@ -31,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -139,8 +137,9 @@ class AllocationServiceV2Test {
         when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
                 .thenThrow(new RuntimeException("db down"));
 
+        WorkAllocationDTOV2 workAllocation = sampleWorkAllocation();
         assertThrows(ApplicationLogicError.class,
-                () -> service.addWorkAllocation("authToken", "user1", sampleWorkAllocation()));
+                () -> service.addWorkAllocation("authToken", "user1", workAllocation));
     }
 
     // ---------- updateWorkAllocation ----------
@@ -160,8 +159,9 @@ class AllocationServiceV2Test {
         when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
                 .thenThrow(new RuntimeException("db down"));
 
+        WorkAllocationDTOV2 workAllocation = sampleWorkAllocation();
         assertThrows(ApplicationLogicError.class,
-                () -> service.updateWorkAllocation("authToken", "user1", sampleWorkAllocation()));
+                () -> service.updateWorkAllocation("authToken", "user1", workAllocation));
     }
 
     // ---------- copyWorkOrder ----------

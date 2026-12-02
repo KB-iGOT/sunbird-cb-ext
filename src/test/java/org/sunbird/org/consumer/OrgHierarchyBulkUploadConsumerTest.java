@@ -5,8 +5,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.springframework.http.HttpStatus;
-import org.sunbird.common.model.SBApiResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -107,8 +105,8 @@ class OrgHierarchyBulkUploadConsumerTest {
 
     @Test
     void processMessage_blankValue_doesNothing() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "");
-        consumer.processOrgHierarchyBulkUploadMessage(record);
+        ConsumerRecord<String, String> recordItem = new ConsumerRecord<>("topic", 0, 0, "key", "");
+        consumer.processOrgHierarchyBulkUploadMessage(recordItem);
         verifyNoInteractions(storageService, cassandraOperation);
     }
 
@@ -122,8 +120,8 @@ class OrgHierarchyBulkUploadConsumerTest {
         payload.put(Constants.FRAMEWORK_ID, "org1_master");
 
         String json = toJson(payload);
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", json);
-        consumer.processOrgHierarchyBulkUploadMessage(record);
+        ConsumerRecord<String, String> recordItem = new ConsumerRecord<>("topic", 0, 0, "key", json);
+        consumer.processOrgHierarchyBulkUploadMessage(recordItem);
 
         verify(storageService, timeout(5000)).downloadFile(anyString(), anyString());
         verify(cassandraOperation, timeout(5000)).updateRecord(anyString(), anyString(), anyMap(), anyMap());

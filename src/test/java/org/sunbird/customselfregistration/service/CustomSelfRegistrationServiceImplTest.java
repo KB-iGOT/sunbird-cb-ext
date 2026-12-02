@@ -24,7 +24,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -36,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,9 +99,15 @@ class CustomSelfRegistrationServiceImplTest {
         try {
             if (!Files.exists(path)) return;
             Files.walk(path).sorted(Comparator_reverse()).forEach(p -> {
-                try { Files.deleteIfExists(p); } catch (Exception ignored) { }
+                try {
+                    Files.deleteIfExists(p);
+                } catch (Exception ignored) {
+                    // Intentionally empty - best-effort cleanup, failures are not test-relevant
+                }
             });
-        } catch (Exception ignored) { }
+        } catch (Exception ignored) {
+            // Intentionally empty - best-effort cleanup, failures are not test-relevant
+        }
     }
 
     private java.util.Comparator<Path> Comparator_reverse() {

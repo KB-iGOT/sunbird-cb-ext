@@ -10,7 +10,6 @@ import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 
 import java.lang.reflect.Field;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -21,10 +20,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -456,7 +453,7 @@ class ContentServiceImplTest {
     }
 
     @Test
-    void readContentFromCacheParsesRedisJsonAndCachesIt() throws Exception {
+    void readContentFromCacheParsesRedisJsonAndCachesIt() {
         when(redisCacheMgr.getContentFromCache(anyString()))
                 .thenReturn("{\"name\":\"redis-name\",\"status\":\"Live\",\"extra\":\"ignored-by-filter\"}");
 

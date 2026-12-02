@@ -42,14 +42,14 @@ class AllocationControllerTest {
     }
 
     @Test
-    void getWAPdf_nullBytes_throwsInternalError() throws Exception {
+    void getWAPdf_nullBytes_throwsInternalError() {
         when(allocationService.getWaPdf(anyString(), anyString())).thenReturn(null);
 
         assertEquals(true, assertThrowsInternalError(() -> controller.getWAPdf("user1", "wa1")));
     }
 
     @Test
-    void getWAPdf_serviceThrows_leadsToInternalError() throws Exception {
+    void getWAPdf_serviceThrows_leadsToInternalError() {
         when(allocationService.getWaPdf(anyString(), anyString())).thenThrow(new RuntimeException("boom"));
 
         assertEquals(true, assertThrowsInternalError(() -> controller.getWAPdf("user1", "wa1")));

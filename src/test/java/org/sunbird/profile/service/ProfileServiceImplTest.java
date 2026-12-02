@@ -51,7 +51,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -80,7 +79,7 @@ class ProfileServiceImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new ProfileServiceImpl();
         setField("serverConfig", serverConfig);
         setField("outboundRequestHandlerService", outboundRequestHandlerService);
@@ -147,11 +146,6 @@ class ProfileServiceImplTest {
         Map<String, Object> outer = new HashMap<>();
         outer.put(Constants.REQUEST, inner);
         return outer;
-    }
-
-    private Map<String, Object> baseProfileDetails() {
-        Map<String, Object> pd = new HashMap<>();
-        return pd;
     }
 
     private Map<String, Object> patchOkResponse() {
@@ -1351,7 +1345,7 @@ class ProfileServiceImplTest {
 
         SBApiResponse response = service.getUserReport();
         assertEquals(HttpStatus.OK, response.getResponseCode());
-        org.mockito.Mockito.verify(reportService).completeReportWorkbook(eq(wb), eq(response));
+        org.mockito.Mockito.verify(reportService).completeReportWorkbook(wb, response);
         org.mockito.Mockito.verify(wb).close();
     }
 
@@ -1455,14 +1449,14 @@ class ProfileServiceImplTest {
         Map<String, Object> request = wrapRequest(inner);
 
         when(accessTokenValidator.fetchUserIdFromAccessToken("authToken")).thenReturn("admin1");
-        when(userUtilityService.getUsersDataFromLookup(eq("test@test.com"), eq("authToken"))).thenReturn(null);
+        when(userUtilityService.getUsersDataFromLookup("test@test.com", "authToken")).thenReturn(null);
 
         SBApiResponse response = service.profileExternalSystemUpdate(request, "authToken");
         assertEquals(HttpStatus.NOT_FOUND, response.getResponseCode());
     }
 
     @Test
-    void profileExternalSystemUpdate_success() throws Exception {
+    void profileExternalSystemUpdate_success() {
         Map<String, Object> inner = new HashMap<>();
         inner.put(Constants.EMAIL, "test@test.com");
         inner.put(Constants.EXTERNAL_SYSTEM, "sys1");
@@ -1472,7 +1466,7 @@ class ProfileServiceImplTest {
         when(accessTokenValidator.fetchUserIdFromAccessToken("authToken")).thenReturn("admin1");
         Map<String, Object> lookupInfo = new HashMap<>();
         lookupInfo.put(Constants.ID, "user1");
-        when(userUtilityService.getUsersDataFromLookup(eq("test@test.com"), eq("authToken"))).thenReturn(lookupInfo);
+        when(userUtilityService.getUsersDataFromLookup("test@test.com", "authToken")).thenReturn(lookupInfo);
 
         Map<String, Map<String, String>> userInfoMap = new HashMap<>();
         Map<String, String> userInfo = new HashMap<>();

@@ -63,7 +63,7 @@ class UserMigrationServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new UserMigrationServiceImpl();
         service.outboundRequestHandlerService = outboundRequestHandlerService;
         service.serverConfig = serverConfig;
@@ -417,7 +417,7 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void downloadBulkTransferSampleFile_noMatchingRoleThrowsAccessDenied() throws Exception {
+    void downloadBulkTransferSampleFile_noMatchingRoleThrowsAccessDenied() {
         Map<String, Object> orgRecord = new HashMap<>();
         orgRecord.put("orgType", "spv");
         when(serverConfig.getOrgTypeFieldName()).thenReturn("orgType");

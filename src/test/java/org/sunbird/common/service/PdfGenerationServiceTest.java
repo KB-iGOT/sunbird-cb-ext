@@ -14,7 +14,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -133,14 +135,14 @@ class PdfGenerationServiceTest {
         WorkAllocation wa = new WorkAllocation();
         wa.setActiveWAObject(null);
         byte[] result = service.getWaExpiredError(wa, "old-wa-id");
-        assertTrue(result == null);
+        assertNull(result);
     }
 
     @Test
     void getWaExpiredErrorReturnsNullWhenActiveWAObjectIsPresent() {
         WorkAllocation wa = workAllocation();
         byte[] result = service.getWaExpiredError(wa, "old-wa-id");
-        assertTrue(result == null);
+        assertNull(result);
     }
 
     // ---------- getWaErrorPdf ----------
@@ -149,6 +151,6 @@ class PdfGenerationServiceTest {
     void getWaErrorPdfReturnsNonNullEmptyByteArray() {
         byte[] result = service.getWaErrorPdf("Something went wrong");
         assertNotNull(result);
-        assertTrue(result.length == 0);
+        assertEquals(0, result.length);
     }
 }

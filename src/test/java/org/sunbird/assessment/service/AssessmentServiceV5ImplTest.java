@@ -54,7 +54,7 @@ class AssessmentServiceV5ImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new AssessmentServiceV5Impl();
         realMapper = new ObjectMapper();
         setField("serverProperties", serverProperties);
@@ -335,11 +335,11 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, null));
 
         List<Map<String, Object>> existingDataList = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
-        existingDataList.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
+        existingDataList.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existingDataList);
 
         SBApiResponse response = service.readAssessment("assess1", "token", false, "ctx1");
@@ -354,10 +354,10 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 1, null));
 
         List<Map<String, Object>> existingDataList = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        existingDataList.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
+        existingDataList.add(recordItem);
 
         List<Map<String, Object>> submittedRecords = new ArrayList<>();
         Map<String, Object> submittedRecord = new HashMap<>();
@@ -383,10 +383,10 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, null, null));
 
         List<Map<String, Object>> existingDataList = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        existingDataList.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
+        existingDataList.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existingDataList);
         when(assessUtilServ.validateContextLocking(anyMap(), anyString(), any(), anyString())).thenReturn("");
         when(assessmentRepository.addUserAssesmentDataToDB(anyString(), anyString(), any(), any(), anyMap(), anyString()))
@@ -404,10 +404,10 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, null, null));
 
         List<Map<String, Object>> existingDataList = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        existingDataList.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
+        existingDataList.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existingDataList);
         when(assessUtilServ.validateContextLocking(anyMap(), anyString(), any(), anyString())).thenReturn("locked");
 
@@ -538,9 +538,9 @@ class AssessmentServiceV5ImplTest {
     void readAssessmentResultV5_statusInProgress() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        existing.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
 
         SBApiResponse response = service.readAssessmentResultV5(buildReadResultRequest(), "token");
@@ -552,12 +552,12 @@ class AssessmentServiceV5ImplTest {
     void readAssessmentResultV5_success() throws Exception {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
         Map<String, Object> savedResponse = new HashMap<>();
         savedResponse.put(Constants.OVERALL_RESULT, 90.0);
-        record.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, realMapper.writeValueAsString(savedResponse));
-        existing.add(record);
+        recordItem.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, realMapper.writeValueAsString(savedResponse));
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
 
         SBApiResponse response = service.readAssessmentResultV5(buildReadResultRequest(), "token");
@@ -621,12 +621,12 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, null));
 
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000));
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
-        existing.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000));
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
         when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), any(), any(), any(), any(), anyMap()))
                 .thenReturn(true);
@@ -644,12 +644,12 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, null));
 
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000));
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
-        existing.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000));
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
         when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), any(), any(), any(), any(), anyMap()))
                 .thenReturn(false);
@@ -666,11 +666,11 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, null));
 
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 700000));
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        existing.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 700000));
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
 
         SBApiResponse response = service.saveAssessmentAsync(buildSubmitRequest("assess1"), "token", false);
@@ -729,11 +729,11 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, null));
 
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.ASSESSMENT_SAVE_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
-        existing.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordItem.put(Constants.ASSESSMENT_SAVE_READ_RESPONSE_KEY, realMapper.writeValueAsString(new HashMap<>()));
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
 
         SBApiResponse response = service.readAssessmentSavePoint("assess1", "token", false);
@@ -748,10 +748,10 @@ class AssessmentServiceV5ImplTest {
                 .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, null));
 
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        existing.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 600000));
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        existing.add(recordItem);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existing);
 
         SBApiResponse response = service.readAssessmentSavePoint("assess1", "token", false);
@@ -784,7 +784,7 @@ class AssessmentServiceV5ImplTest {
         return submitSection;
     }
 
-    private Map<String, Object> buildFullSubmitRequest() throws Exception {
+    private Map<String, Object> buildFullSubmitRequest() {
         Map<String, Object> submitRequest = new HashMap<>();
         submitRequest.put(Constants.IDENTIFIER, "assess1");
         submitRequest.put(Constants.COURSE_ID, "course1");
@@ -797,8 +797,8 @@ class AssessmentServiceV5ImplTest {
 
     private List<Map<String, Object>> buildExistingAssessmentRecordForSubmit() throws Exception {
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000));
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000));
 
         Map<String, Object> readResponse = new HashMap<>();
         readResponse.put(Constants.START_TIME, System.currentTimeMillis() - 1000);
@@ -807,8 +807,8 @@ class AssessmentServiceV5ImplTest {
         section.put(Constants.CHILD_NODES, Arrays.asList("q1", "q2"));
         sections.add(section);
         readResponse.put(Constants.CHILDREN, sections);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(readResponse));
-        existing.add(record);
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(readResponse));
+        existing.add(recordItem);
         return existing;
     }
 

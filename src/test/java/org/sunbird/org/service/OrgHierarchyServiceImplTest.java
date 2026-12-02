@@ -58,7 +58,7 @@ class OrgHierarchyServiceImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new OrgHierarchyServiceImpl();
         setField("outboundRequestHandler", outboundRequestHandler);
         setField("serverProperties", serverProperties);

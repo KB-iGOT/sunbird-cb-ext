@@ -23,7 +23,7 @@ class UserMigrationControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         controller = new UserMigrationController();
         java.lang.reflect.Field field = UserMigrationController.class.getDeclaredField("userMigrationService");
         field.setAccessible(true);

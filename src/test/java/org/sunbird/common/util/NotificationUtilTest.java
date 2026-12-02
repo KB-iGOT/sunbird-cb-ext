@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -41,9 +42,9 @@ class NotificationUtilTest {
         Map<String, Object> params = new HashMap<>();
         params.put("key", "value");
 
-        util.sendNotification(sendTo, params, "sender@example.com", "http://127.0.0.1:1/notify",
-                "email-template", "subject");
         // No exception should escape - failure is logged internally.
+        assertDoesNotThrow(() -> util.sendNotification(sendTo, params, "sender@example.com",
+                "http://127.0.0.1:1/notify", "email-template", "subject"));
     }
 
     // ---------- sendNotification(List<Map<String,Object>>) - async, uses injected restTemplate ----------

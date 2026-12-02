@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UserReportServiceImplTest {
 
@@ -63,7 +62,7 @@ class UserReportServiceImplTest {
         Workbook wb = service.createReportWorkbook(fields);
 
         assertNotNull(wb);
-        assertTrue(wb.getSheetAt(0).getRow(0) != null);
+        assertNotNull(wb.getSheetAt(0).getRow(0));
     }
 
     @Test

@@ -11,7 +11,6 @@ import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.model.SearchUserApiResp;
 import org.sunbird.common.model.SunbirdApiResp;
-import org.sunbird.common.model.SunbirdApiRespParam;
 import org.sunbird.common.model.SunbirdApiResultResponse;
 import org.sunbird.common.model.SunbirdApiRespResult;
 import org.sunbird.common.service.ContentService;
@@ -52,7 +51,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -167,8 +165,9 @@ class UserUtilityServiceImplTest {
         when(restTemplate.postForObject(anyString(), any(), eq(org.sunbird.common.model.SearchUserApiResp.class)))
                 .thenThrow(new RuntimeException("down"));
 
+        List<String> userIds = Arrays.asList("u1");
         assertThrows(ApplicationLogicError.class,
-                () -> service.getUsersDataFromUserIds("org1", Arrays.asList("u1"), null));
+                () -> service.getUsersDataFromUserIds("org1", userIds, null));
     }
 
     // ---------- getUsersDataFromUserIds(userIds, fields, authToken) ----------
@@ -212,8 +211,10 @@ class UserUtilityServiceImplTest {
         when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), isNull()))
                 .thenThrow(new RuntimeException("down"));
 
+        List<String> userIds = Arrays.asList("u1");
+        List<String> fields = Arrays.asList("firstName");
         assertThrows(ApplicationLogicError.class,
-                () -> service.getUsersDataFromUserIds(Arrays.asList("u1"), Arrays.asList("firstName"), "token"));
+                () -> service.getUsersDataFromUserIds(userIds, fields, "token"));
     }
 
     // ---------- updateLogin ----------
@@ -764,10 +765,10 @@ class UserUtilityServiceImplTest {
     @Test
     void getUsersDataFromLookup_successReturnsFirstResult() {
         when(cbExtServerProperties.getLmsUserLookupPath()).thenReturn("/lookup");
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.USER_ID, "u1");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.USER_ID, "u1");
         Map<String, Object> result = new HashMap<>();
-        result.put(Constants.RESPONSE, Collections.singletonList(record));
+        result.put(Constants.RESPONSE, Collections.singletonList(recordItem));
         when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/lookup"), any(), anyMap()))
                 .thenReturn(okResponse(result));
 
@@ -805,10 +806,10 @@ class UserUtilityServiceImplTest {
     @Test
     void getUserDetailsKeyValueVariant_successReturnsFirstContent() {
         when(cbExtServerProperties.getSbApiKey()).thenReturn("apikey");
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.USER_ID, "u1");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.USER_ID, "u1");
         Map<String, Object> responseObj = new HashMap<>();
-        responseObj.put("content", Collections.singletonList(record));
+        responseObj.put("content", Collections.singletonList(recordItem));
         Map<String, Object> result = new HashMap<>();
         result.put(Constants.RESPONSE, responseObj);
         Map<String, Object> response = new HashMap<>();

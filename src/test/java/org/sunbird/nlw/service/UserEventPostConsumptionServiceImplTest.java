@@ -88,10 +88,10 @@ class UserEventPostConsumptionServiceImplTest {
     }
 
     private Map<String, Object> eventBatchRecord(String endTime, int durationMinutes) {
-        Map<String, Object> record = new HashMap<>();
-        record.put("end_date", new Date());
-        record.put("batch_attributes", "{\"endTime\":\"" + endTime + "\",\"duration\":" + durationMinutes + "}");
-        return record;
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put("end_date", new Date());
+        recordItem.put("batch_attributes", "{\"endTime\":\"" + endTime + "\",\"duration\":" + durationMinutes + "}");
+        return recordItem;
     }
 
     // ---------- processEventUsersForCertificateAndKarmaPoints / processRecord ----------

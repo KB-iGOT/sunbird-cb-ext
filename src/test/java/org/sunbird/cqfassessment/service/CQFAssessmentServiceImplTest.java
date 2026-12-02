@@ -30,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -59,7 +58,7 @@ class CQFAssessmentServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new CQFAssessmentServiceImpl(accessTokenValidator, cassandraOperation, assessUtilServ,
                 serverProperties, new ObjectMapper(), assessmentRepository, outboundRequestHandlerService,
                 indexerService);
@@ -245,7 +244,7 @@ class CQFAssessmentServiceImplTest {
     }
 
     @Test
-    void listCQFAssessments_indexNotPresentReturnsEmptyResult() throws IOException {
+    void listCQFAssessments_indexNotPresentReturnsEmptyResult() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(indexerService.isIndexPresent(anyString())).thenReturn(false);
 
@@ -1055,7 +1054,7 @@ class CQFAssessmentServiceImplTest {
     }
 
     @Test
-    void createCQFQuestionSet_successCreatesNewEntityWhenNotExisting() throws IOException {
+    void createCQFQuestionSet_successCreatesNewEntityWhenNotExisting() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         Map<String, Object> createdQSet = new HashMap<>();
         createdQSet.put(Constants.IDENTIFIER, "qs1");
@@ -1259,11 +1258,11 @@ class CQFAssessmentServiceImplTest {
     @Test
     void readCQFAssessmentResult_inProgressRecordIsFlagged() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.USER_ID, "user1");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordItem.put(Constants.USER_ID, "user1");
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         SBApiResponse response = service.readCQFAssessmentResult(readResultRequest("assess-1", "content-1", "v1"), "token");
 
@@ -1275,11 +1274,11 @@ class CQFAssessmentServiceImplTest {
     @Test
     void readCQFAssessmentResult_submittedBlankResponseIsSkipped() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        record.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, "");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
+        recordItem.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, "");
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         SBApiResponse response = service.readCQFAssessmentResult(readResultRequest("assess-1", "content-1", "v1"), "token");
 
@@ -1293,12 +1292,12 @@ class CQFAssessmentServiceImplTest {
         Map<String, Object> submitResponseMap = new HashMap<>();
         submitResponseMap.put(Constants.OVERALL_ASSESSMENT_SCORE, 85.0);
         String submitResponseJson = new ObjectMapper().writeValueAsString(submitResponseMap);
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        record.put(Constants.USER_ID, "user1");
-        record.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, submitResponseJson);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.SUBMITTED);
+        recordItem.put(Constants.USER_ID, "user1");
+        recordItem.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, submitResponseJson);
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         SBApiResponse response = service.readCQFAssessmentResult(readResultRequest("assess-1", "content-1", "v1"), "token");
 
@@ -1366,7 +1365,7 @@ class CQFAssessmentServiceImplTest {
     }
 
     @Test
-    void readQuestionList_emptyHierarchyReturnsBadRequest() throws IOException {
+    void readQuestionList_emptyHierarchyReturnsBadRequest() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), eq(false), anyString())).thenReturn(new HashMap<>());
 
@@ -1416,10 +1415,10 @@ class CQFAssessmentServiceImplTest {
         Map<String, Object> hierarchy = new HashMap<>();
         hierarchy.put(Constants.PRIMARY_CATEGORY, "Not Practice");
         when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), eq(false), anyString())).thenReturn(hierarchy);
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, "{}");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, "{}");
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         SBApiResponse response = service.readQuestionList(questionListRequestBody("assess-1", Collections.singletonList("q1")), "token", false);
 
@@ -1440,10 +1439,10 @@ class CQFAssessmentServiceImplTest {
         userAssessmentDetail.put(Constants.CHILDREN, Collections.singletonList(section));
         String json = new ObjectMapper().writeValueAsString(userAssessmentDetail);
 
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, json);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, json);
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         SBApiResponse response = service.readQuestionList(questionListRequestBody("assess-1", Collections.singletonList("q1")), "token", false);
 
@@ -1464,10 +1463,10 @@ class CQFAssessmentServiceImplTest {
         userAssessmentDetail.put(Constants.CHILDREN, Collections.singletonList(section));
         String json = new ObjectMapper().writeValueAsString(userAssessmentDetail);
 
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, json);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, json);
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         Map<String, Object> questionsMap = new HashMap<>();
         Map<String, Object> questionDetail = new HashMap<>();
@@ -1484,7 +1483,7 @@ class CQFAssessmentServiceImplTest {
     }
 
     @Test
-    void readQuestionList_exceptionIsCaughtAndReturnsBadRequest() throws IOException {
+    void readQuestionList_exceptionIsCaughtAndReturnsBadRequest() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), eq(false), anyString()))
                 .thenThrow(new RuntimeException("cache failure"));
@@ -1498,7 +1497,7 @@ class CQFAssessmentServiceImplTest {
     // ================== processCQFPostPublish ==================
 
     @Test
-    void processCQFPostPublish_updatesExistingEntityWithParsedChoices() throws Exception {
+    void processCQFPostPublish_updatesExistingEntityWithParsedChoices() {
         Map<String, Object> existingEs = new HashMap<>();
         existingEs.put("already", "present");
         when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(existingEs);

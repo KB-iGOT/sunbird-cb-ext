@@ -16,8 +16,6 @@ import org.sunbird.common.model.SunbirdApiHierarchyResultContent;
 import org.sunbird.common.model.SunbirdApiRespParam;
 import org.sunbird.common.model.SunbirdApiRespResult;
 import org.sunbird.common.model.SunbirdApiResp;
-import org.sunbird.common.model.SunbirdApiUserCourseListResp;
-import org.sunbird.common.model.SunbirdApiUserCourseResult;
 import org.sunbird.common.model.SunbirdUserProfessionalDetail;
 import org.sunbird.common.model.SunbirdUserProfileDetail;
 import org.sunbird.common.service.ContentService;
@@ -34,10 +32,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -57,7 +52,7 @@ class CohortsServiceImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new CohortsServiceImpl();
         setField("userUtilService", userUtilService);
         setField("contentService", contentService);
@@ -86,7 +81,7 @@ class CohortsServiceImplTest {
     }
 
     @Test
-    void getTopPerformers_success() throws Exception {
+    void getTopPerformers_success() {
         when(contentService.getHeirarchyResponse(anyString())).thenReturn(null);
 
         List<Map<String, Object>> topLearnerRecords = new ArrayList<>();
@@ -111,7 +106,7 @@ class CohortsServiceImplTest {
     }
 
     @Test
-    void getTopPerformers_countLimitRespected() throws Exception {
+    void getTopPerformers_countLimitRespected() {
         when(contentService.getHeirarchyResponse(anyString())).thenReturn(null);
 
         List<Map<String, Object>> topLearnerRecords = new ArrayList<>();
@@ -135,7 +130,7 @@ class CohortsServiceImplTest {
     }
 
     @Test
-    void getTopPerformers_noTopLearnersReturnsEmptyList() throws Exception {
+    void getTopPerformers_noTopLearnersReturnsEmptyList() {
         when(contentService.getHeirarchyResponse(anyString())).thenReturn(null);
         when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
                 .thenReturn(new ArrayList<>());
@@ -146,7 +141,7 @@ class CohortsServiceImplTest {
     }
 
     @Test
-    void getTopPerformers_hierarchyWithChildrenExpandsAssessmentIdList() throws Exception {
+    void getTopPerformers_hierarchyWithChildrenExpandsAssessmentIdList() {
         SunbirdApiResp hierarchyResponse = new SunbirdApiResp();
         SunbirdApiRespParam params = new SunbirdApiRespParam();
         params.setStatus("successful");
@@ -168,7 +163,7 @@ class CohortsServiceImplTest {
     }
 
     @Test
-    void getTopPerformers_hierarchyExceptionIsHandled() throws Exception {
+    void getTopPerformers_hierarchyExceptionIsHandled() {
         when(contentService.getHeirarchyResponse(anyString())).thenThrow(new RuntimeException("boom"));
         when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
                 .thenReturn(new ArrayList<>());

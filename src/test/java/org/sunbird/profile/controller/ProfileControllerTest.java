@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.util.Constants;
 import org.sunbird.profile.service.ProfileService;
 
 import java.util.HashMap;

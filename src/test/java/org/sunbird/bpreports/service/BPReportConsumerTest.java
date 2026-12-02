@@ -24,24 +24,19 @@ import org.sunbird.common.util.IndexerService;
 import org.sunbird.storage.service.StorageService;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -513,8 +508,8 @@ class BPReportConsumerTest {
 
     @Test
     void processBPReportGenerationMessage_blankValueLogsErrorSynchronously() throws Exception {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "");
-        invokeProcessMessage(record);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", "");
+        invokeProcessMessage(consumerRecord);
         verifyNoInteractions(cassandraOperation);
     }
 
@@ -529,17 +524,17 @@ class BPReportConsumerTest {
         request.put(Constants.ORG_ID, "org1");
         request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
 
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", mapper.writeValueAsString(request));
-        invokeProcessMessage(record);
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", mapper.writeValueAsString(request));
+        invokeProcessMessage(consumerRecord);
 
         verify(cassandraOperation, timeout(3000)).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
                 eq(Constants.BP_ENROLMENT_REPORT_TABLE), argThatStatusIs(Constants.FAILED_UPPERCASE), anyMap());
     }
 
-    private void invokeProcessMessage(ConsumerRecord<String, String> record) throws Exception {
+    private void invokeProcessMessage(ConsumerRecord<String, String> consumerRecord) throws Exception {
         java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("processBPReportGenerationMessage", ConsumerRecord.class);
         method.setAccessible(true);
-        method.invoke(consumer, record);
+        method.invoke(consumer, consumerRecord);
     }
 
     // ---------- helper matchers ----------

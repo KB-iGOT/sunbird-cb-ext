@@ -10,8 +10,7 @@ import javax.crypto.SecretKey;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class SecretKeySpecTest {
 
@@ -73,25 +72,25 @@ class SecretKeySpecTest {
 
     @Test
     void equalsReturnsTrueForSameInstance() {
-        assertTrue(spec.equals(spec));
+        assertEquals(spec, spec);
     }
 
     @Test
     void equalsReturnsFalseForNonSecretKeyInstance() {
-        assertFalse(spec.equals("not a secret key"));
+        assertNotEquals(spec, "not a secret key");
     }
 
     @Test
     void equalsReturnsFalseForNullObject() {
-        assertFalse(spec.equals(null));
+        assertNotEquals(spec, null);
     }
 
     @Test
     void equalsReturnsTrueForMatchingAlgorithmAndKey() {
         SecretKeySpec other = new SecretKeySpec();
         other.postConstruct();
-        assertTrue(spec.equals(other));
-        assertTrue(other.equals(spec));
+        assertEquals(spec, other);
+        assertEquals(other, spec);
     }
 
     @Test
@@ -99,7 +98,7 @@ class SecretKeySpecTest {
         SecretKeySpec other = new SecretKeySpec();
         other.postConstruct();
         setAlgorithm(other, "DES");
-        assertFalse(spec.equals(other));
+        assertNotEquals(spec, other);
     }
 
     @Test
@@ -112,14 +111,14 @@ class SecretKeySpecTest {
         org.mockito.Mockito.when(desede.getAlgorithm()).thenReturn("DESede");
         org.mockito.Mockito.when(desede.getEncoded()).thenReturn(Constants.CIPHER_KEY.clone());
 
-        assertTrue(tripleDes.equals(desede));
+        assertEquals(tripleDes, desede);
     }
 
     @Test
-    void equalsReturnsFalseWhenKeyBytesDiffer() throws Exception {
+    void equalsReturnsFalseWhenKeyBytesDiffer() {
         SecretKey other = org.mockito.Mockito.mock(SecretKey.class);
         org.mockito.Mockito.when(other.getAlgorithm()).thenReturn(Constants.CIPHER_ALGORITHM);
         org.mockito.Mockito.when(other.getEncoded()).thenReturn(new byte[] {1, 2, 3});
-        assertFalse(spec.equals(other));
+        assertNotEquals(spec, other);
     }
 }

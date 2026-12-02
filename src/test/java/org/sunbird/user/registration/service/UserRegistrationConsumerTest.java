@@ -61,7 +61,7 @@ class UserRegistrationConsumerTest {
         when(serverProperties.getWfServiceTransitionPath()).thenReturn("/transition");
     }
 
-    private ConsumerRecord<String, String> record(String json) {
+    private ConsumerRecord<String, String> buildRecord(String json) {
         return new ConsumerRecord<>("topic", 0, 0L, "key", json);
     }
 
@@ -87,7 +87,7 @@ class UserRegistrationConsumerTest {
         when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
         when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
 
-        consumer.processMessage(record("{\"registrationCode\":\"REG-1\",\"orgName\":\"OrgOne\"}"));
+        consumer.processMessage(buildRecord("{\"registrationCode\":\"REG-1\",\"orgName\":\"OrgOne\"}"));
 
         verify(userRegNotificationService).sendNotification(any(UserRegistration.class));
         verify(indexerService).updateEntity(eq("userreg"), eq("_doc"), eq("REG-1"), anyMap());
@@ -101,7 +101,7 @@ class UserRegistrationConsumerTest {
         when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
         when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
 
-        consumer.processMessage(record("{\"registrationCode\":\"REG-2\",\"orgName\":\"OrgOne\"}"));
+        consumer.processMessage(buildRecord("{\"registrationCode\":\"REG-2\",\"orgName\":\"OrgOne\"}"));
 
         verify(userRegNotificationService).sendNotification(any(UserRegistration.class));
     }
@@ -114,7 +114,7 @@ class UserRegistrationConsumerTest {
         when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
         when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.CONFLICT);
 
-        consumer.processMessage(record("{\"registrationCode\":\"REG-3\",\"orgName\":\"OrgOne\"}"));
+        consumer.processMessage(buildRecord("{\"registrationCode\":\"REG-3\",\"orgName\":\"OrgOne\"}"));
 
         verify(userRegNotificationService).sendNotification(any(UserRegistration.class));
     }
@@ -127,7 +127,7 @@ class UserRegistrationConsumerTest {
         when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
         when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(null);
 
-        consumer.processMessage(record("{\"registrationCode\":\"REG-4\",\"orgName\":\"OrgOne\"}"));
+        consumer.processMessage(buildRecord("{\"registrationCode\":\"REG-4\",\"orgName\":\"OrgOne\"}"));
 
         verify(userRegNotificationService).sendNotification(any(UserRegistration.class));
     }
@@ -136,14 +136,14 @@ class UserRegistrationConsumerTest {
 
     @Test
     void processCreateUserMessage_success() {
-        consumer.processCreateUserMessage(record("{\"applicationId\":\"REG-1\"}"));
+        consumer.processCreateUserMessage(buildRecord("{\"applicationId\":\"REG-1\"}"));
 
         verify(userRegService).initiateCreateUserFlow("REG-1");
     }
 
     @Test
     void processCreateUserMessage_exceptionIsSwallowed() {
-        consumer.processCreateUserMessage(record(null));
+        consumer.processCreateUserMessage(buildRecord(null));
 
         verify(userRegService, never()).initiateCreateUserFlow(anyString());
     }
@@ -152,7 +152,7 @@ class UserRegistrationConsumerTest {
 
     @Test
     void processAutoCreateUserEvent_noRegistrationLinkSkipsRepository() {
-        consumer.processAutoCreateUserEvent(record("{\"registrationCode\":\"REG-1\"}"));
+        consumer.processAutoCreateUserEvent(buildRecord("{\"registrationCode\":\"REG-1\"}"));
 
         verify(userRegService).initiateCreateUserFlow("REG-1");
         verify(qrRegistrationCodeRepository, never()).findAllByOrgIdAndUniqueId(anyString(), anyString());
@@ -162,9 +162,9 @@ class UserRegistrationConsumerTest {
     void processAutoCreateUserEvent_withRegistrationLinkAndExistingEntityUpdatesCount() {
         CustomeSelfRegistrationEntity entity = CustomeSelfRegistrationEntity.builder()
                 .orgId("org1").id("id1").numberOfUsersOnboarded(4L).build();
-        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId(eq("org1"), eq("123"))).thenReturn(entity);
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(entity);
 
-        consumer.processAutoCreateUserEvent(record(
+        consumer.processAutoCreateUserEvent(buildRecord(
                 "{\"registrationCode\":\"REG-1\",\"sbOrgId\":\"org1\",\"registrationLink\":\"https://example.com/crp/123\"}"));
 
         verify(qrRegistrationCodeRepository).updateRegistrationQrCodeOnboardUserCount("org1", "id1", 5L);
@@ -174,7 +174,7 @@ class UserRegistrationConsumerTest {
     void processAutoCreateUserEvent_withRegistrationLinkAndNoEntitySkipsUpdate() {
         when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId(anyString(), anyString())).thenReturn(null);
 
-        consumer.processAutoCreateUserEvent(record(
+        consumer.processAutoCreateUserEvent(buildRecord(
                 "{\"registrationCode\":\"REG-1\",\"sbOrgId\":\"org1\",\"registrationLink\":\"https://example.com/crp/123\"}"));
 
         verify(qrRegistrationCodeRepository, never()).updateRegistrationQrCodeOnboardUserCount(anyString(), anyString(), org.mockito.ArgumentMatchers.anyLong());
@@ -182,7 +182,7 @@ class UserRegistrationConsumerTest {
 
     @Test
     void processAutoCreateUserEvent_exceptionIsSwallowed() {
-        consumer.processAutoCreateUserEvent(record(null));
+        consumer.processAutoCreateUserEvent(buildRecord(null));
 
         verify(userRegService, never()).initiateCreateUserFlow(anyString());
     }

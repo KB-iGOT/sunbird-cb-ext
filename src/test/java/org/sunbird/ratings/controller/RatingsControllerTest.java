@@ -16,10 +16,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -138,7 +135,7 @@ class RatingsControllerTest {
     @Test
     void getRatingForVolunteer_delegatesToServiceWithEmptyUserId() {
         SBApiResponse response = okResponse();
-        when(ratingService.getRatings(eq("act1"), eq("course"), eq(""), eq("token"))).thenReturn(response);
+        when(ratingService.getRatings("act1", "course", "", "token")).thenReturn(response);
 
         ResponseEntity<?> result = controller.getRatingForVolunteer("act1", "course", "token");
 
@@ -149,7 +146,7 @@ class RatingsControllerTest {
     @Test
     void getRatingForPublic_delegatesToServiceWithEmptyUserId() {
         SBApiResponse response = okResponse();
-        when(ratingService.getRatings(eq("act1"), eq("course"), eq(""), eq("token"))).thenReturn(response);
+        when(ratingService.getRatings("act1", "course", "", "token")).thenReturn(response);
 
         ResponseEntity<?> result = controller.getRatingForPublic("act1", "course", "token");
 

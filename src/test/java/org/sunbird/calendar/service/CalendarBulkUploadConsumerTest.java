@@ -32,9 +32,9 @@ class CalendarBulkUploadConsumerTest {
 
     @Test
     void processMessage_validValue_triggersServiceAsync() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic1", 0, 0L, "key1", "{\"rootOrgId\":\"org1\"}");
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic1", 0, 0L, "key1", "{\"rootOrgId\":\"org1\"}");
 
-        consumer.processCalendarEventBulkUploadMessage(record);
+        consumer.processCalendarEventBulkUploadMessage(consumerRecord);
 
         verify(calendarBulkUploadService, timeout(Duration.ofSeconds(2).toMillis()))
                 .initiateCalendarEventBulkUploadProcess("{\"rootOrgId\":\"org1\"}");
@@ -42,9 +42,9 @@ class CalendarBulkUploadConsumerTest {
 
     @Test
     void processMessage_blankValue_doesNotInvokeService() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic1", 0, 0L, "key1", "");
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic1", 0, 0L, "key1", "");
 
-        consumer.processCalendarEventBulkUploadMessage(record);
+        consumer.processCalendarEventBulkUploadMessage(consumerRecord);
 
         verify(calendarBulkUploadService, never()).initiateCalendarEventBulkUploadProcess(anyString());
     }
@@ -52,21 +52,21 @@ class CalendarBulkUploadConsumerTest {
     @Test
     void processMessage_recordThrowsException_isHandledGracefully() {
         @SuppressWarnings("unchecked")
-        ConsumerRecord<String, String> record = org.mockito.Mockito.mock(ConsumerRecord.class);
+        ConsumerRecord<String, String> consumerRecord = org.mockito.Mockito.mock(ConsumerRecord.class);
         // First invocation (the pre-try logging statement) returns normally; the second
         // invocation (inside the try block, for the isNoneBlank check) throws, exercising
         // the consumer's catch block. A counter-based answer is used because Mockito's
         // thenReturn().thenThrow() chaining counts the when(...) setup call itself as the
         // first invocation.
         java.util.concurrent.atomic.AtomicInteger callCount = new java.util.concurrent.atomic.AtomicInteger(0);
-        when(record.value()).thenAnswer(invocation -> {
+        when(consumerRecord.value()).thenAnswer(invocation -> {
             if (callCount.getAndIncrement() == 0) {
                 return "validValue";
             }
             throw new RuntimeException("corrupt record");
         });
 
-        consumer.processCalendarEventBulkUploadMessage(record);
+        consumer.processCalendarEventBulkUploadMessage(consumerRecord);
 
         verify(calendarBulkUploadService, never()).initiateCalendarEventBulkUploadProcess(anyString());
     }

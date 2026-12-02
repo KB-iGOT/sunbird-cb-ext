@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-import java.util.Collections;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.anyString;
@@ -39,9 +38,9 @@ class OrgDesignationBulkUploadConsumerTest {
 
     @SuppressWarnings("unchecked")
     private ConsumerRecord<String, String> mockRecord(String value) {
-        ConsumerRecord<String, String> record = mock(ConsumerRecord.class);
-        when(record.value()).thenReturn(value);
-        return record;
+        ConsumerRecord<String, String> recordItem = mock(ConsumerRecord.class);
+        when(recordItem.value()).thenReturn(value);
+        return recordItem;
     }
 
     @Test
@@ -52,9 +51,9 @@ class OrgDesignationBulkUploadConsumerTest {
 
     @Test
     void processMessage_validValue_triggersAsyncProcessing() {
-        ConsumerRecord<String, String> record = mockRecord("{\"key\":\"value\"}");
+        ConsumerRecord<String, String> recordItem = mockRecord("{\"key\":\"value\"}");
 
-        consumer.processOrgDesignationBulkUploadMessage(record);
+        consumer.processOrgDesignationBulkUploadMessage(recordItem);
 
         verify(orgDesignationMappingService, timeout(2000).times(1))
                 .initiateOrgDesignationBulkUploadProcess(anyString());
@@ -62,18 +61,18 @@ class OrgDesignationBulkUploadConsumerTest {
 
     @Test
     void processMessage_blankValue_doesNotInvokeService() {
-        ConsumerRecord<String, String> record = mockRecord("   ");
+        ConsumerRecord<String, String> recordItem = mockRecord("   ");
 
-        consumer.processOrgDesignationBulkUploadMessage(record);
+        consumer.processOrgDesignationBulkUploadMessage(recordItem);
 
         verifyNoInteractions(orgDesignationMappingService);
     }
 
     @Test
     void processMessage_nullValue_doesNotInvokeService() {
-        ConsumerRecord<String, String> record = mockRecord(null);
+        ConsumerRecord<String, String> recordItem = mockRecord(null);
 
-        consumer.processOrgDesignationBulkUploadMessage(record);
+        consumer.processOrgDesignationBulkUploadMessage(recordItem);
 
         verifyNoInteractions(orgDesignationMappingService);
     }

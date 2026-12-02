@@ -427,7 +427,7 @@ class StorageServiceImplTest {
     // ---------------- uploadFileForOrg ----------------
 
     @Test
-    void uploadFileForOrg_blankUserId_unauthorized() throws Exception {
+    void uploadFileForOrg_blankUserId_unauthorized() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
         MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
         SBApiResponse response = service.uploadFileForOrg(file, "token");
@@ -435,7 +435,7 @@ class StorageServiceImplTest {
     }
 
     @Test
-    void uploadFileForOrg_emptyUserInfo_unauthorized() throws Exception {
+    void uploadFileForOrg_emptyUserInfo_unauthorized() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
                 .thenReturn(new ArrayList<>());
@@ -445,7 +445,7 @@ class StorageServiceImplTest {
     }
 
     @Test
-    void uploadFileForOrg_success() throws Exception {
+    void uploadFileForOrg_success() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
         MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
@@ -456,7 +456,7 @@ class StorageServiceImplTest {
     // ---------------- ciosContentIconUpload / ciosContentContractUpload ----------------
 
     @Test
-    void ciosContentIconUpload_success() throws Exception {
+    void ciosContentIconUpload_success() {
         MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
         SBApiResponse response = service.ciosContentIconUpload(file, "container1", "folder1");
         assertEquals(HttpStatus.OK, response.getResponseCode());
@@ -472,7 +472,7 @@ class StorageServiceImplTest {
     }
 
     @Test
-    void ciosContentContractUpload_success() throws Exception {
+    void ciosContentContractUpload_success() {
         MockMultipartFile file = new MockMultipartFile("file", "contract.pdf", "application/pdf", PNG_BYTES);
         SBApiResponse response = service.ciosContentContractUpload(file, "container1", "folder1");
         assertEquals(HttpStatus.OK, response.getResponseCode());
@@ -860,7 +860,7 @@ class StorageServiceImplTest {
     // ---------------- getUserRoles ----------------
 
     @Test
-    void getUserRoles_withStringScope_matchingOrg() throws Exception {
+    void getUserRoles_withStringScope_matchingOrg() {
         List<Map<String, Object>> roleRecords = new ArrayList<>();
         Map<String, Object> roleRecord = new HashMap<>();
         roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);

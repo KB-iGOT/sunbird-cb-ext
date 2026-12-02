@@ -1,7 +1,6 @@
 package org.sunbird.calendar.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -34,14 +33,11 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -232,7 +228,8 @@ class CalendarBulkUploadServiceImplTest {
                 .thenThrow(new RuntimeException("cassandra down"));
 
         service.updateCalendarBulkUploadStatus("org1", "id1", Constants.FAILED_UPPERCASE, 1, 0, 1);
-        // no exception should propagate
+        // no exception should propagate, but the update should still have been attempted
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), anyMap(), anyMap());
     }
 
     // ---------- initiateCalendarEventBulkUploadProcess ----------
@@ -276,7 +273,7 @@ class CalendarBulkUploadServiceImplTest {
 
         service.initiateCalendarEventBulkUploadProcess(json);
 
-        verify(storageService, times(1)).downloadFile(eq(fileName), eq("calendar-container"));
+        verify(storageService, times(1)).downloadFile(fileName, "calendar-container");
         verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), anyMap(), anyMap());
     }
 

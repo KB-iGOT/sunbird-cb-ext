@@ -24,7 +24,6 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -124,11 +123,11 @@ class MasterDataServiceImplTest {
 
     @Test
     void getMasterDataByType_nationality_enrichesWithCountryCode() {
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.CONTEXT_NAME, "India");
-        record.put(Constants.CONTEXT_DATA, "IN");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.CONTEXT_NAME, "India");
+        recordItem.put(Constants.CONTEXT_DATA, "IN");
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         Map<String, Object> response = service.getMasterDataByType(Constants.NATIONALITY);
 
@@ -139,10 +138,10 @@ class MasterDataServiceImplTest {
 
     @Test
     void getMasterDataByType_otherType_doesNotIncludeCountryCode() {
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.CONTEXT_NAME, "Designation One");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.CONTEXT_NAME, "Designation One");
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         Map<String, Object> response = service.getMasterDataByType("designations");
 

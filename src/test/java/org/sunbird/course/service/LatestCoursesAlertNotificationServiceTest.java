@@ -31,8 +31,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -79,6 +80,7 @@ class LatestCoursesAlertNotificationServiceTest {
 	void testInitiateLatestCourseAlertEmail_whenDisabled() {
 		when(serverProperties.isLatestCoursesAlertEnabled()).thenReturn(false);
 		service.initiateLatestCourseAlertEmail();
+		verify(cassandraOperation, never()).getRecordsByProperties(anyString(), anyString(), anyMap(), any());
 	}
 
 	@Test
@@ -132,10 +134,12 @@ class LatestCoursesAlertNotificationServiceTest {
 		Mockito.doThrow(new RuntimeException("boom")).when(spyService).getLatestAddedCourses();
 
 		spyService.initiateLatestCourseAlertEmail();
+
+		verify(spyService, never()).sendNewCourseEmail(any());
 	}
 
 	@Test
-	void testSendNewCourseEmail_happyPath_sendToAllUserFalse() throws InterruptedException {
+	void testSendNewCourseEmail_happyPath_sendToAllUserFalse() {
 		when(serverProperties.getCourseLinkUrl()).thenReturn("http://course/");
 		when(serverProperties.isLatestCoursesAlertSendToAllUser()).thenReturn(false);
 		when(serverProperties.getLatestCoursesAlertUserEmailList()).thenReturn(Arrays.asList("a@test.com"));
@@ -151,7 +155,8 @@ class LatestCoursesAlertNotificationServiceTest {
 		boolean result = service.sendNewCourseEmail(data);
 
 		assertTrue(result);
-		Thread.sleep(200);
+		verify(notificationUtil, timeout(2000)).sendNotification(eq(Arrays.asList("a@test.com")), anyMap(),
+				anyString(), anyString(), eq(Constants.NEW_COURSES), eq("New Courses"));
 	}
 
 	@Test
@@ -161,7 +166,7 @@ class LatestCoursesAlertNotificationServiceTest {
 	}
 
 	@Test
-	void testSendNewCourseEmail_sendToAllUser_true() throws InterruptedException {
+	void testSendNewCourseEmail_sendToAllUser_true() {
 		when(serverProperties.getCourseLinkUrl()).thenReturn("http://course/");
 		when(serverProperties.isLatestCoursesAlertSendToAllUser()).thenReturn(true);
 		when(serverProperties.getLatestCoursesAlertUserEmailList()).thenReturn(new ArrayList<>());
@@ -244,7 +249,7 @@ class LatestCoursesAlertNotificationServiceTest {
 	}
 
 	@Test
-	void testFetchEmailIdsFromUserES_happyPath() throws InterruptedException {
+	void testFetchEmailIdsFromUserES_happyPath() {
 		when(serverProperties.getLatestCoursesAlertSearchUserFields()).thenReturn(Arrays.asList("profiledetails"));
 		when(serverProperties.getSbUrl()).thenReturn("http://sb");
 		when(serverProperties.getUserSearchEndPoint()).thenReturn("/search");
@@ -278,7 +283,8 @@ class LatestCoursesAlertNotificationServiceTest {
 						.thenReturn(responseMap))) {
 			Boolean result = service.fetchEmailIdsFromUserES(new ArrayList<>(), new HashMap<>());
 			assertTrue(result);
-			Thread.sleep(200);
+			verify(notificationUtil, timeout(2000)).sendNotification(any(), anyMap(), anyString(), anyString(),
+					eq(Constants.NEW_COURSES), eq("New Courses"));
 		}
 	}
 

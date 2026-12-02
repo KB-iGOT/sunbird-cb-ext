@@ -30,7 +30,7 @@ public class ProjectUtil {
 
 	public static CbExtLogger logger = new CbExtLogger(ProjectUtil.class.getName());
 
-	public static String defaultBulkUploadVerificationRegex ="^(?!.*\\n)[a-zA-Z\\s,]+$";
+	public static final String defaultBulkUploadVerificationRegex ="^(?!.*\\n)[a-zA-Z\\s,]+$";
 
 	/**
 	 * This method will check incoming value is null or empty it will do empty check

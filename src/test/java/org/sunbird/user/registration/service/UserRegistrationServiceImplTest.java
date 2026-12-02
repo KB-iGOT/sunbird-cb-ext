@@ -50,7 +50,7 @@ class UserRegistrationServiceImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new UserRegistrationServiceImpl();
         service.serverProperties = serverProperties;
         service.indexerService = indexerService;
@@ -111,7 +111,7 @@ class UserRegistrationServiceImplTest {
     // test without a project-wide Mockito mock-maker config change (out of scope here).
 
     @Test
-    void registerUser_exceptionDuringProcessingReturnsBadRequest() throws Exception {
+    void registerUser_exceptionDuringProcessingReturnsBadRequest() {
         UserRegistrationInfo info = validRegInfo();
         when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
         when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenThrow(new RuntimeException("db down"));
@@ -140,7 +140,7 @@ class UserRegistrationServiceImplTest {
     void getUserRegistrationDetails_failureReturnsInternalServerError() {
         when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
         when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
-        when(indexerService.readEntity(eq("userreg"), eq("_doc"), eq("REG-1"))).thenThrow(new RuntimeException("es down"));
+        when(indexerService.readEntity("userreg", "_doc", "REG-1")).thenThrow(new RuntimeException("es down"));
 
         SBApiResponse response = service.getUserRegistrationDetails("REG-1");
 
@@ -150,7 +150,7 @@ class UserRegistrationServiceImplTest {
     // ---------- getDeptDetails ----------
 
     @Test
-    void getDeptDetails_cacheMissFetchesFromApiAndCaches() throws Exception {
+    void getDeptDetails_cacheMissFetchesFromApiAndCaches() {
         when(redisCacheMgr.getCache(Constants.DEPARTMENT_LIST_CACHE_NAME)).thenReturn(null);
         when(serverProperties.getSbUrl()).thenReturn("http://sb");
         when(serverProperties.getSbOrgSearchPath()).thenReturn("/org/search");
@@ -347,8 +347,6 @@ class UserRegistrationServiceImplTest {
         orgResponse.getResult().put("bad", new UnserializableBean());
         when(extOrgService.createOrgForUserRegistration(anyMap())).thenReturn(orgResponse);
 
-        // Covers the inner catch (Exception e) around the diagnostic writeValueAsString(orgResponse)
-        // call: the failure to serialize for logging purposes must not propagate or fail the flow.
         service.initiateCreateUserFlow("REG-1");
 
         verify(userUtilityService, never()).selfRegisterUser(any());

@@ -32,8 +32,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -650,10 +648,10 @@ class ExtendedOrgServiceImplTest {
 
     @Test
     void getOrgDetailsFromDBById_returnsFirstRecord() {
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.ID, "ORG1");
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.ID, "ORG1");
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null), eq(1)))
-                .thenReturn(Collections.singletonList(record));
+                .thenReturn(Collections.singletonList(recordItem));
 
         Map<String, Object> result = service.getOrgDetailsFromDB("ORG1");
 
@@ -694,7 +692,8 @@ class ExtendedOrgServiceImplTest {
     @Test
     void getOrgDetailsFromDB_listOverload_doesNothing() {
         // This is a no-op method retained for backward compatibility with report tooling.
-        service.getOrgDetailsFromDB(Collections.singletonList("ORG1"), new HashMap<>());
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> service.getOrgDetailsFromDB(Collections.singletonList("ORG1"), new HashMap<>()));
     }
 
     // ---------- createParentOrg ----------

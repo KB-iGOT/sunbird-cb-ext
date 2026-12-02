@@ -561,7 +561,7 @@ public class OrgHierarchyBulkUploadConsumer {
         strUrl.append(serverProperties.getKmFrameworkTermUpdatePath() + "/" + code).append("?framework=")
                 .append(frameworkId).append("&category=")
                 .append(category);
-        logger.info("Updating framework Term with URL: {}", strUrl.toString());
+        logger.info("Updating framework Term with URL: {}", strUrl);
         logger.info("Request body for updating framework Term: {}", objectMapper.writeValueAsString(createReq));
         Map<String, Object> termResponse = outboundRequestHandler.fetchResultUsingPatch(
                 strUrl.toString(), createReq, null);

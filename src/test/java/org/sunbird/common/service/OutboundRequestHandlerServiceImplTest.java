@@ -228,7 +228,7 @@ class OutboundRequestHandlerServiceImplTest {
     void fetchResultUsingPostThreeArgCatchesJsonProcessingExceptionFromRequestSerialization() {
         // log.isDebugEnabled() is true (set in @BeforeEach), so the debug block
         // serializing the request runs before postForObject is even called, and an
-        // unserializable request triggers the catch(JsonProcessingException e) branch.
+        // unserializable request triggers the JsonProcessingException-handling branch.
         Map<String, Object> result = service.fetchResultUsingPost("http://host/api", new Unserializable(), null);
         assertNull(result);
     }

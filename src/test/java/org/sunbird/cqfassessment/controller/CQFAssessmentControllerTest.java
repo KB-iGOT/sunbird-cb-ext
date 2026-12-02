@@ -10,12 +10,9 @@ import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.cqfassessment.service.CQFAssessmentService;
 
 import java.util.HashMap;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -31,7 +28,7 @@ class CQFAssessmentControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         controller = new CQFAssessmentController();
         java.lang.reflect.Field field = CQFAssessmentController.class.getDeclaredField("cqfAssessmentService");
         field.setAccessible(true);

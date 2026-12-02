@@ -195,7 +195,7 @@ class UserMigrationBulkConsumerTest {
         return frameworkData;
     }
 
-    private void stubRoles(String... roles) throws Exception {
+    private void stubRoles(String... roles) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("user_roles", Arrays.asList(roles));
         when(accessTokenValidator.extractTokenPayload(anyString())).thenReturn(payload);
@@ -672,7 +672,7 @@ class UserMigrationBulkConsumerTest {
     }
 
     @Test
-    void updateDBStatusAtShutDown_validJsonUpdatesStatus() throws Exception {
+    void updateDBStatusAtShutDown_validJsonUpdatesStatus() {
         consumer.updateDBStatusAtShutDown("{\"identifier\":\"REG-31\",\"rootOrgId\":\"org1\"}");
 
         ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);

@@ -32,16 +32,16 @@ class OrgDesignationCompetencyBulkUploadConsumerTest {
 
     @SuppressWarnings("unchecked")
     private ConsumerRecord<String, String> mockRecord(String value) {
-        ConsumerRecord<String, String> record = mock(ConsumerRecord.class);
-        when(record.value()).thenReturn(value);
-        return record;
+        ConsumerRecord<String, String> consumerRecord = mock(ConsumerRecord.class);
+        when(consumerRecord.value()).thenReturn(value);
+        return consumerRecord;
     }
 
     @Test
     void processMessage_validValue_triggersAsyncProcessing() {
-        ConsumerRecord<String, String> record = mockRecord("{\"key\":\"value\"}");
+        ConsumerRecord<String, String> consumerRecord = mockRecord("{\"key\":\"value\"}");
 
-        consumer.processOrgDesignationCompetencyBulkUploadMessage(record);
+        consumer.processOrgDesignationCompetencyBulkUploadMessage(consumerRecord);
 
         verify(orgDesignationCompetencyMappingService, timeout(2000).times(1))
                 .initiateCompetencyDesignationBulkUploadProcess(anyString());
@@ -49,18 +49,18 @@ class OrgDesignationCompetencyBulkUploadConsumerTest {
 
     @Test
     void processMessage_blankValue_doesNotInvokeService() {
-        ConsumerRecord<String, String> record = mockRecord("   ");
+        ConsumerRecord<String, String> consumerRecord = mockRecord("   ");
 
-        consumer.processOrgDesignationCompetencyBulkUploadMessage(record);
+        consumer.processOrgDesignationCompetencyBulkUploadMessage(consumerRecord);
 
         verifyNoInteractions(orgDesignationCompetencyMappingService);
     }
 
     @Test
     void processMessage_nullValue_doesNotInvokeService() {
-        ConsumerRecord<String, String> record = mockRecord(null);
+        ConsumerRecord<String, String> consumerRecord = mockRecord(null);
 
-        consumer.processOrgDesignationCompetencyBulkUploadMessage(record);
+        consumer.processOrgDesignationCompetencyBulkUploadMessage(consumerRecord);
 
         verifyNoInteractions(orgDesignationCompetencyMappingService);
     }

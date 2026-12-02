@@ -61,7 +61,7 @@ class CharacterEncoderTest {
     }
 
     @Test
-    void encode_exactlyOneLineLength_doesNotAppendTrailingSuffix() throws Exception {
+    void encode_exactlyOneLineLength_doesNotAppendTrailingSuffix() {
         // bytesPerLine() for BASE64Encoder is 57; exactly one full line should break without emitting suffix.
         byte[] input = new byte[57];
         for (int i = 0; i < input.length; i++) {

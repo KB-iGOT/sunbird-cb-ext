@@ -18,8 +18,6 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -61,16 +59,16 @@ class RecommendationServiceImplTest {
 
     @Test
     void getRecommendations_withRecords_returnsOkWithResult() {
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.USER_ID_LOWER, "user1");
-        record.put(Constants.COURSE_RECOMMENDATION, Arrays.asList("c1", "c2"));
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.USER_ID_LOWER, "user1");
+        recordItem.put(Constants.COURSE_RECOMMENDATION, Arrays.asList("c1", "c2"));
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
-                .thenReturn(Arrays.asList(record));
+                .thenReturn(Arrays.asList(recordItem));
 
         SBApiResponse response = service.getRecommendations("user1");
 
         assertEquals(HttpStatus.OK, response.getResponseCode());
-        assertEquals(record, response.getResult());
+        assertEquals(recordItem, response.getResult());
     }
 
     @Test

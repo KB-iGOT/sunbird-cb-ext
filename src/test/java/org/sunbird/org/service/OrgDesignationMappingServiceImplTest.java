@@ -145,7 +145,7 @@ class OrgDesignationMappingServiceImplTest {
     // ---------- getSampleFileForOrgDesignationMapping ----------
 
     @Test
-    void getSampleFile_success() throws Exception {
+    void getSampleFile_success() {
         when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA))
                 .thenReturn("[{\"designation\":\"Manager\"}]");
 
@@ -156,7 +156,7 @@ class OrgDesignationMappingServiceImplTest {
     }
 
     @Test
-    void getSampleFile_emptyMasterDataReturnsInternalServerError() throws Exception {
+    void getSampleFile_emptyMasterDataReturnsInternalServerError() {
         when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
 
         ResponseEntity<?> response = service.getSampleFileForOrgDesignationMapping("org1", "token", "fwk1");

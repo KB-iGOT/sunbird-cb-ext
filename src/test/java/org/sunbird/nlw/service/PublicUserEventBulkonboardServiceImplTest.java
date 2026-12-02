@@ -116,9 +116,9 @@ class PublicUserEventBulkonboardServiceImplTest {
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any())).thenReturn(eventBatchFound());
 
         List<Map<String, Object>> inProgress = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.STATUS_IN_PROGRESS_UPPERCASE);
-        inProgress.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.STATUS, Constants.STATUS_IN_PROGRESS_UPPERCASE);
+        inProgress.add(recordItem);
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList())).thenReturn(inProgress);
 
         MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", "a,b".getBytes());
@@ -216,7 +216,7 @@ class PublicUserEventBulkonboardServiceImplTest {
 
         MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", "a,b".getBytes());
 
-        // Covers the outer catch (Exception e) block of bulkOnboard, reached only when an
+        // Covers the outer exception-handling block of bulkOnboard, reached only when an
         // unchecked exception escapes after validation/upload/insert have all succeeded.
         SBApiResponse response = service.bulkOnboard(file, "event1", "batch1", "false", "false");
 

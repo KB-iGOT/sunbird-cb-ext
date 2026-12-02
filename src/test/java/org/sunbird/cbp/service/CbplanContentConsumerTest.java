@@ -14,7 +14,6 @@ import org.sunbird.user.service.UserUtilityService;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -94,8 +93,8 @@ class CbplanContentConsumerTest {
 
     @Test
     void cbplanContentRequestConsumer_invalidJson_handlesExceptionGracefully() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "not-valid-json");
-        assertDoesNotThrow(() -> consumer.cbplanContentRequestConsumer(record));
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", "not-valid-json");
+        assertDoesNotThrow(() -> consumer.cbplanContentRequestConsumer(consumerRecord));
     }
 
     @Test
@@ -110,8 +109,8 @@ class CbplanContentConsumerTest {
         ObjectMapper mapper = new ObjectMapper();
         String json = assertDoesNotThrow(() -> mapper.writeValueAsString(request));
 
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", json);
-        assertDoesNotThrow(() -> consumer.cbplanContentRequestConsumer(record));
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", json);
+        assertDoesNotThrow(() -> consumer.cbplanContentRequestConsumer(consumerRecord));
     }
 
     // ---------- getCBPAdminDetails ----------

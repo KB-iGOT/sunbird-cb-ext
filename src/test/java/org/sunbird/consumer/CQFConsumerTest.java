@@ -47,27 +47,27 @@ class CQFConsumerTest {
 
     @Test
     void processMessage_blankValue_doesNotDelegateToService() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "");
+        ConsumerRecord<String, String> recordItem = new ConsumerRecord<>("topic", 0, 0, "key", "");
 
-        cqfConsumer.processMessage(record);
+        cqfConsumer.processMessage(recordItem);
 
         verifyNoInteractions(cqfAssessmentService);
     }
 
     @Test
     void processMessage_nullValue_doesNotDelegateToService() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", null);
+        ConsumerRecord<String, String> recordItem = new ConsumerRecord<>("topic", 0, 0, "key", null);
 
-        cqfConsumer.processMessage(record);
+        cqfConsumer.processMessage(recordItem);
 
         verifyNoInteractions(cqfAssessmentService);
     }
 
     @Test
     void processMessage_validValue_eventuallyDelegatesToServiceWithQuotesStripped() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "\"assess-123\"");
+        ConsumerRecord<String, String> recordItem = new ConsumerRecord<>("topic", 0, 0, "key", "\"assess-123\"");
 
-        cqfConsumer.processMessage(record);
+        cqfConsumer.processMessage(recordItem);
 
         verify(cqfAssessmentService, timeout(2000)).processCQFPostPublish("assess-123");
     }
@@ -75,10 +75,10 @@ class CQFConsumerTest {
     @Test
     void processMessage_valueAccessThrows_isCaughtAndLogged() {
         @SuppressWarnings("unchecked")
-        ConsumerRecord<String, String> record = mock(ConsumerRecord.class);
-        when(record.value()).thenThrow(new RuntimeException("boom"));
+        ConsumerRecord<String, String> recordItem = mock(ConsumerRecord.class);
+        when(recordItem.value()).thenThrow(new RuntimeException("boom"));
 
-        cqfConsumer.processMessage(record);
+        cqfConsumer.processMessage(recordItem);
 
         verifyNoInteractions(cqfAssessmentService);
     }

@@ -13,6 +13,7 @@ import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.common.util.Constants;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
@@ -129,7 +130,13 @@ class PeerValidationFileServiceImplTest {
 
     @Test
     void init_whenStorageServiceAlreadySet_doesNotReinitialize() throws Exception {
-        setField("storageService", org.mockito.Mockito.mock(org.sunbird.cloud.storage.BaseStorageService.class));
+        org.sunbird.cloud.storage.BaseStorageService existing =
+                org.mockito.Mockito.mock(org.sunbird.cloud.storage.BaseStorageService.class);
+        setField("storageService", existing);
         service.init();
+
+        java.lang.reflect.Field field = PeerValidationFileServiceImpl.class.getDeclaredField("storageService");
+        field.setAccessible(true);
+        assertSame(existing, field.get(service));
     }
 }

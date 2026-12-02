@@ -1301,7 +1301,7 @@ public class ProfileServiceImpl implements ProfileService {
 				MapUtils.EMPTY_MAP);
 		if (Constants.OK.equalsIgnoreCase((String) migrateResponse.get(Constants.RESPONSE_CODE))) {
 			log.info("Successfully self migrated user. UserId: {}, Channel: {}",
-					(String) requestBody.get(Constants.USER_ID), (String) requestBody.get(Constants.CHANNEL));
+					requestBody.get(Constants.USER_ID), requestBody.get(Constants.CHANNEL));
 			errMsg = updateUserProfile(requestBody, userToken);
 		} else {
 			try {

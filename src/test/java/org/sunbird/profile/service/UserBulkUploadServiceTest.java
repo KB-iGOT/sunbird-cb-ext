@@ -68,7 +68,7 @@ class UserBulkUploadServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new UserBulkUploadService();
         setField("serverProperties", serverProperties);
         setField("userUtilityService", userUtilityService);
@@ -716,25 +716,25 @@ class UserBulkUploadServiceTest {
 
     @Test
     void isFieldEmpty_returnsTrueForBlankValue() throws Exception {
-        CSVRecord record = parseFirstRecord(" , , ");
-        Object result = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, record, 0);
+        CSVRecord csvRecord = parseFirstRecord(" , , ");
+        Object result = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, csvRecord, 0);
         assertEquals(true, result);
     }
 
     @Test
     void isFieldEmpty_returnsFalseForNonBlankValue() throws Exception {
-        CSVRecord record = parseFirstRecord("x,y,z");
-        Object result = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, record, 0);
+        CSVRecord csvRecord = parseFirstRecord("x,y,z");
+        Object result = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, csvRecord, 0);
         assertEquals(false, result);
     }
 
     @Test
     void isFieldEmpty_returnsTrueForOutOfBoundsIndex() throws Exception {
-        CSVRecord record = parseFirstRecord("x,y,z");
-        Object result = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, record, 10);
+        CSVRecord csvRecord = parseFirstRecord("x,y,z");
+        Object result = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, csvRecord, 10);
         assertEquals(true, result);
 
-        Object negativeResult = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, record, -1);
+        Object negativeResult = invokePrivate("isFieldEmpty", new Class<?>[]{CSVRecord.class, int.class}, csvRecord, -1);
         assertEquals(true, negativeResult);
     }
 
@@ -854,9 +854,9 @@ class UserBulkUploadServiceTest {
     void validateFieldValue_noRedisKey_fallsBackToCassandraAndFindsValue() throws Exception {
         when(redisCacheMgr.keyExists(Constants.LANGUAGES)).thenReturn(false);
         List<Map<String, Object>> records = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put("contextname", "English");
-        records.add(record);
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put("contextname", "English");
+        records.add(recordItem);
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any(List.class)))
                 .thenReturn(records);
 

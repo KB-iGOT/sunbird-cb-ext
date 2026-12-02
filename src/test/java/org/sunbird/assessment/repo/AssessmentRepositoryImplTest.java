@@ -36,7 +36,7 @@ class AssessmentRepositoryImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         repository = new AssessmentRepositoryImpl();
         setField("userAssessmentSummaryRepo", userAssessmentSummaryRepo);
         setField("userAssessmentMasterRepo", userAssessmentMasterRepo);
@@ -65,7 +65,7 @@ class AssessmentRepositoryImplTest {
         return persist;
     }
 
-    // ---------- getAssessmentAnswerKey / getQuizAnswerKey (TODO stubs) ----------
+    // ---------- getAssessmentAnswerKey / getQuizAnswerKey (stub methods) ----------
 
     @Test
     void getAssessmentAnswerKey_returnsNull() throws Exception {

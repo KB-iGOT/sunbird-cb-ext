@@ -17,7 +17,6 @@ import org.sunbird.core.producer.Producer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,7 +99,7 @@ class AssessmentServiceV2ImplTest {
     // ---------- readAssessment ----------
 
     @Test
-    void readAssessment_userIdNull_returnsInternalServerError() throws Exception {
+    void readAssessment_userIdNull_returnsInternalServerError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn(null);
 
         SBApiResponse response = service.readAssessment("assess1", "token1");
@@ -110,7 +109,7 @@ class AssessmentServiceV2ImplTest {
     }
 
     @Test
-    void readAssessment_hierarchyReadFails_returnsInternalServerError() throws Exception {
+    void readAssessment_hierarchyReadFails_returnsInternalServerError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(redisCacheMgr.getCache(anyString())).thenReturn(null);
         when(assessUtilServ.getReadHierarchyApiResponse(anyString(), anyString()))

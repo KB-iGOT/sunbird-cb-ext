@@ -27,7 +27,7 @@ class AssessmentAsyncSubmitConsumerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         consumer = new AssessmentAsyncSubmitConsumer();
         setField("assessmentServiceV4", assessmentServiceV4);
         setField("mapper", new ObjectMapper());
@@ -39,7 +39,7 @@ class AssessmentAsyncSubmitConsumerTest {
         field.set(consumer, value);
     }
 
-    private ConsumerRecord<String, String> record(String value) {
+    private ConsumerRecord<String, String> buildRecord(String value) {
         return new ConsumerRecord<>("topic", 0, 0L, System.currentTimeMillis(), TimestampType.CREATE_TIME,
                 0L, 0, 0, "key", value);
     }
@@ -50,14 +50,14 @@ class AssessmentAsyncSubmitConsumerTest {
         payload.put("assessmentId", "id1");
         String json = new ObjectMapper().writeValueAsString(payload);
 
-        consumer.processMessage(record(json));
+        consumer.processMessage(buildRecord(json));
 
         verify(assessmentServiceV4).handleAssessmentSubmitRequest(anyMap(), eq(false), isNull());
     }
 
     @Test
     void processMessage_invalidJson_doesNotThrowAndSkipsDelegate() {
-        consumer.processMessage(record("{not-valid-json"));
+        consumer.processMessage(buildRecord("{not-valid-json"));
 
         verify(assessmentServiceV4, never()).handleAssessmentSubmitRequest(anyMap(), anyBoolean(), isNull());
     }
@@ -70,7 +70,7 @@ class AssessmentAsyncSubmitConsumerTest {
         doThrow(new RuntimeException("downstream failure"))
                 .when(assessmentServiceV4).handleAssessmentSubmitRequest(anyMap(), eq(false), isNull());
 
-        consumer.processMessage(record(json));
+        consumer.processMessage(buildRecord(json));
 
         verify(assessmentServiceV4).handleAssessmentSubmitRequest(anyMap(), eq(false), isNull());
     }

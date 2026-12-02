@@ -653,7 +653,8 @@ class OrgDesignationCompetencyMappingServiceImplTest {
                 .thenThrow(new RuntimeException("cassandra down"));
 
         service.updateOrgCompetencyDesignationMappingBulkUploadStatus("rootOrg1", "ident1", Constants.FAILED_UPPERCASE, 1, 0, 1);
-        // no exception should propagate
+        // no exception should propagate, but the update should still have been attempted
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), anyMap(), anyMap());
     }
 
     // ================= setUpDropdowns =================
@@ -696,7 +697,7 @@ class OrgDesignationCompetencyMappingServiceImplTest {
     // ================= initiateCompetencyDesignationBulkUploadProcess / processBulkUpload =================
 
     @Test
-    void initiateCompetencyDesignationBulkUploadProcess_invalidKafkaMessage() throws Exception {
+    void initiateCompetencyDesignationBulkUploadProcess_invalidKafkaMessage() {
         service.initiateCompetencyDesignationBulkUploadProcess("{}");
         verify(cassandraOperation, org.mockito.Mockito.never()).updateRecord(anyString(), anyString(), anyMap(), anyMap());
     }

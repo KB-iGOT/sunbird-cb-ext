@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -51,7 +50,7 @@ class AssessmentUtilServiceV2ImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         service = new AssessmentUtilServiceV2Impl();
         realMapper = new ObjectMapper();
         setField("serverProperties", serverProperties);
@@ -94,7 +93,7 @@ class AssessmentUtilServiceV2ImplTest {
         return option;
     }
 
-    private Map<String, Object> buildAnswerKeyMcqQuestion(String id, String correctIndex, String correctValue, String level) {
+    private Map<String, Object> buildAnswerKeyMcqQuestion(String id, String correctIndex, String level) {
         Map<String, Object> q = new HashMap<>();
         q.put(Constants.IDENTIFIER, id);
         q.put(Constants.QUESTION_TYPE, Constants.MCQ_SCA);
@@ -139,7 +138,7 @@ class AssessmentUtilServiceV2ImplTest {
     @Test
     void validateQumlAssessment_correctAnswer() {
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserMcqQuestion("q1", "idx1"));
@@ -155,7 +154,7 @@ class AssessmentUtilServiceV2ImplTest {
     @Test
     void validateQumlAssessment_incorrectAnswer() {
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserMcqQuestion("q1", "other"));
@@ -169,7 +168,7 @@ class AssessmentUtilServiceV2ImplTest {
     @Test
     void validateQumlAssessment_blankAnswer() {
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserQuestionNoType("q1"));
@@ -182,8 +181,8 @@ class AssessmentUtilServiceV2ImplTest {
     @Test
     void validateQumlAssessment_skippedQuestionIncrementsBlank() {
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
-        questionMap.put("q2", buildAnswerKeyMcqQuestion("q2", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
+        questionMap.put("q2", buildAnswerKeyMcqQuestion("q2", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1", "q2");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserMcqQuestion("q1", "idx1"));
@@ -353,7 +352,7 @@ class AssessmentUtilServiceV2ImplTest {
                 Constants.QUESTION_WEIGHTAGE, 40, 10, sectionScheme, "0%");
 
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserMcqQuestion("q1", "idx1"));
@@ -374,7 +373,7 @@ class AssessmentUtilServiceV2ImplTest {
                 Constants.QUESTION_WEIGHTAGE, 40, 10, sectionScheme, "25%");
 
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserMcqQuestion("q1", "other"));
@@ -447,7 +446,7 @@ class AssessmentUtilServiceV2ImplTest {
                 Constants.QUESTION_WEIGHTAGE, 40, 10, sectionScheme, "0%");
 
         Map<String, Object> questionMap = new HashMap<>();
-        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "val1", "EASY"));
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
         List<String> originalQuestionList = Arrays.asList("q1");
         List<Map<String, Object>> userQuestionList = new ArrayList<>();
         userQuestionList.add(buildUserMcqQuestion("q1", "idx1"));

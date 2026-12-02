@@ -1,7 +1,6 @@
 package org.sunbird.workallocation.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.commons.collections.ListUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -18,7 +17,6 @@ import org.sunbird.core.exception.BadRequestException;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +31,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -93,7 +90,7 @@ class PdfGeneratorServiceImplTest {
     }
 
     @Test
-    void getQRStatus_parsesAttributesAndReturnsTrue() throws Exception {
+    void getQRStatus_parsesAttributesAndReturnsTrue() {
         Map<String, Object> batch = new HashMap<>();
         batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "{\"selfEnrolQrGenerated\":true}");
         List<Map<String, Object>> batches = new ArrayList<>();
@@ -327,7 +324,7 @@ class PdfGeneratorServiceImplTest {
     // ---------- getPublishedPdfLink ----------
 
     @Test
-    void getPublishedPdfLink_returnsLink() throws Exception {
+    void getPublishedPdfLink_returnsLink() {
         Map<String, Object> workOrder = new HashMap<>();
         workOrder.put("publishedPdfLink", "http://link");
         when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
@@ -336,7 +333,7 @@ class PdfGeneratorServiceImplTest {
     }
 
     @Test
-    void getPublishedPdfLink_handlesException() throws Exception {
+    void getPublishedPdfLink_handlesException() {
         when(allocationService.getWorkOrderObject("wo1")).thenThrow(new RuntimeException("boom"));
 
         assertEquals(null, service.getPublishedPdfLink("wo1"));
@@ -345,7 +342,7 @@ class PdfGeneratorServiceImplTest {
     // ---------- generatePdf(String woId) ----------
 
     @Test
-    void generatePdf_woId_returnsEmptyWhenWorkOrderNull() throws Exception {
+    void generatePdf_woId_returnsEmptyWhenWorkOrderNull() {
         when(allocationService.getWorkOrderObject("wo1")).thenReturn(null);
 
         byte[] result = service.generatePdf("wo1");
@@ -355,7 +352,7 @@ class PdfGeneratorServiceImplTest {
     }
 
     @Test
-    void generatePdf_woId_handlesExceptionGracefully() throws Exception {
+    void generatePdf_woId_handlesExceptionGracefully() {
         when(allocationService.getWorkOrderObject("wo1")).thenThrow(new RuntimeException("boom"));
 
         byte[] result = service.generatePdf("wo1");
@@ -367,14 +364,14 @@ class PdfGeneratorServiceImplTest {
     // ---------- generatePdfAndGetFilePath ----------
 
     @Test
-    void generatePdfAndGetFilePath_returnsNullOnMissingWorkOrder() throws Exception {
+    void generatePdfAndGetFilePath_returnsNullOnMissingWorkOrder() {
         when(allocationService.getWorkOrderObject("wo1")).thenReturn(null);
 
         assertEquals(null, service.generatePdfAndGetFilePath("wo1"));
     }
 
     @Test
-    void generatePdfAndGetFilePath_draftStatus_rendersTemplate() throws Exception {
+    void generatePdfAndGetFilePath_draftStatus_rendersTemplate() {
         Map<String, Object> workOrder = new HashMap<>();
         workOrder.put("status", "DRAFT");
         workOrder.put("deptId", 1);
@@ -387,7 +384,7 @@ class PdfGeneratorServiceImplTest {
     }
 
     @Test
-    void generatePdfAndGetFilePath_invalidStatus_returnsNull() throws Exception {
+    void generatePdfAndGetFilePath_invalidStatus_returnsNull() {
         Map<String, Object> workOrder = new HashMap<>();
         workOrder.put("status", "UNKNOWN");
         workOrder.put("deptId", "d1");

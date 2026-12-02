@@ -37,7 +37,7 @@ class AssessmentControllerTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        MockitoAnnotations.initMocks(this);
+        MockitoAnnotations.openMocks(this);
         controller = new AssessmentController();
         setField("assessmentService", assessmentService);
         setField("assessmentServiceV2", assessmentServiceV2);
