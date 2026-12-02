@@ -30,7 +30,7 @@ public class ProjectUtil {
 
 	public static CbExtLogger logger = new CbExtLogger(ProjectUtil.class.getName());
 
-	public static final String defaultBulkUploadVerificationRegex ="^(?!.*\\n)[a-zA-Z\\s,]+$";
+	public static final String DEFAULT_BULK_UPLOAD_VERIFICATION_REGEX ="^(?!.*\\n)[a-zA-Z\\s,]+$";
 
 	/**
 	 * This method will check incoming value is null or empty it will do empty check
@@ -143,7 +143,7 @@ public class ProjectUtil {
 	public static Boolean validateTag(List<String> tags) {
 		String regEx = PropertiesCache.getInstance().getProperty(Constants.BULK_UPLOAD_VERIFICATION_REGEX);
 		if (StringUtils.isBlank(regEx)) {
-			regEx = defaultBulkUploadVerificationRegex;
+			regEx = DEFAULT_BULK_UPLOAD_VERIFICATION_REGEX;
 		}
 		for (String tag : tags) {
 			if (!tag.matches(regEx)) {

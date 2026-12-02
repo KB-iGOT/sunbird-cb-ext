@@ -77,12 +77,12 @@ class SecretKeySpecTest {
 
     @Test
     void equalsReturnsFalseForNonSecretKeyInstance() {
-        assertNotEquals(spec, "not a secret key");
+        assertNotEquals("not a secret key", spec);
     }
 
     @Test
     void equalsReturnsFalseForNullObject() {
-        assertNotEquals(spec, null);
+        assertNotEquals(null, spec);
     }
 
     @Test

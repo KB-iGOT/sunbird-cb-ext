@@ -78,6 +78,7 @@ public class StorageServiceImpl implements StorageService {
 	private static final String FAILED_TO_READ_DOWNLOADED_FILE = "Failed to read the downloaded file: ";
 	private static final String FAILED_TO_UPLOAD_FILE_EXCEPTION = "Failed to upload file. Exception: ";
 	private static final String EXCEPTION_SUFFIX = ", Exception: ";
+	private static final String FAILED_READ_LOG_FORMAT = "{}{}{}";
 	private static final String FAILED_TO_GET_USERINFO_FROM_CASSANDRA = "Failed to get UserInfo from cassandra for userId: ";
 	private static final String USER_NOT_AUTHORIZED_FOR_ORG = "User is not authorized to download the file for other org: ";
 	private static final String LAST_MODIFIED_KEY = "lastModified";
@@ -363,7 +364,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
@@ -480,7 +481,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
@@ -673,7 +674,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
@@ -763,7 +764,7 @@ public class StorageServiceImpl implements StorageService {
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("{}{}{}", FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
