@@ -1338,13 +1338,10 @@ public class ProfileServiceImpl implements ProfileService {
 			&& !((List<Map<String, Object>>)existingProfile.get(Constants.PROFESSIONAL_DETAILS)).isEmpty()) {
 			professionalDetails = (List<Map<String, Object>>) existingProfile.get(Constants.PROFESSIONAL_DETAILS);
 		} else {
-			professionalDetails = new ArrayList<Map<String, Object>>() {
-				{
-					Map<String, Object> profDetail = new HashMap<>();
-					profDetail.put(Constants.OSID, UUID.randomUUID().toString());
-					add(profDetail);
-				}
-			};
+			professionalDetails = new ArrayList<>();
+			Map<String, Object> profDetail = new HashMap<>();
+			profDetail.put(Constants.OSID, UUID.randomUUID().toString());
+			professionalDetails.add(profDetail);
 			existingProfile.put(Constants.PROFESSIONAL_DETAILS, professionalDetails);
 		}
 		if (StringUtils.isNotEmpty((String) request.get(Constants.GROUP))

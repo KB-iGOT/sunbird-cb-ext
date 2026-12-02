@@ -90,15 +90,15 @@ public class RatingServiceImpl implements RatingService {
         if(StringUtils.isBlank(userIdFromToken)){
             return  response;
         }
-        userId = userIdFromToken;
+        String effectiveUserId = userIdFromToken;
         try {
             validationBody = new ValidationBody();
             validationBody.setActivityId(activityId);
             validationBody.setActivityType(activityType);
-            validationBody.setUserId(userId);
+            validationBody.setUserId(effectiveUserId);
             validateRatingsInfo(validationBody, "getRating");
 
-            String cacheKey = userId + "_" + activityId + Constants.RATING_SUFFIX_KEY;
+            String cacheKey = effectiveUserId + "_" + activityId + Constants.RATING_SUFFIX_KEY;
             String redisCache = redisCacheMgr.getCache(cacheKey);
             if (StringUtils.isNotBlank(redisCache)) {
                 RatingModelInfo ratingModelInfo = mapper.readValue(redisCache, RatingModelInfo.class);
@@ -111,7 +111,7 @@ public class RatingServiceImpl implements RatingService {
             Map<String, Object> request = new HashMap<>();
             request.put(Constants.ACTIVITY_ID, activityId);
             request.put(Constants.ACTIVITY_TYPE, activityType);
-            request.put(Constants.RATINGS_USER_ID, userId);
+            request.put(Constants.RATINGS_USER_ID, effectiveUserId);
             List<Map<String, Object>> existingDataList = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                     Constants.KEYSPACE_SUNBIRD,
                     Constants.TABLE_RATINGS, request, null);

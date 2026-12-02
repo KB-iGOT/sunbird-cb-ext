@@ -73,7 +73,10 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
                     formId + "_" + userId + "_" + System.currentTimeMillis() + "." + extension;
 
             file = new File(smartFileName);
-            file.createNewFile();
+            boolean created = file.createNewFile();
+            if (!created) {
+                logger.warn("Failed to create file: {}", file.getAbsolutePath());
+            }
 
             try (FileOutputStream fos = new FileOutputStream(file)) {
                 fos.write(mFile.getBytes());
@@ -101,7 +104,10 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
         } finally {
 
             if (file != null && file.exists()) {
-                file.delete();
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
             }
         }
     }

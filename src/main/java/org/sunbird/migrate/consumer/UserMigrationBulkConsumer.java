@@ -196,7 +196,10 @@ public class UserMigrationBulkConsumer {
                 fis.close();
             }
             if (file != null && file.exists()) {
-                file.delete();
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
             }
         }
 
@@ -832,7 +835,10 @@ public class UserMigrationBulkConsumer {
                 fis.close();
             }
             if (file != null && file.exists()) {
-                file.delete();
+                boolean deleted = file.delete();
+                if (!deleted) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
             }
         }
 
