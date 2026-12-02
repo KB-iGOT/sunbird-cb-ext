@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -970,5 +971,86 @@ class UserBulkUploadServiceTest {
         boolean result = service.validateDesignationFieldValue("UnknownRole");
 
         assertTrue(result);
+    }
+
+    // ===================== uploadTheUpdatedFile =====================
+
+    @Test
+    void uploadTheUpdatedFile_success_returnsSuccessful() throws Exception {
+        XSSFWorkbook wb = new XSSFWorkbook();
+        wb.createSheet("Sheet1");
+        File file = File.createTempFile("bulkupload", ".xlsx");
+        createdFiles.add(file);
+
+        Object result = invokePrivate("uploadTheUpdatedFile", new Class<?>[]{File.class, XSSFWorkbook.class}, file, wb);
+
+        assertEquals(Constants.SUCCESSFUL_UPPERCASE, result);
+        wb.close();
+    }
+
+    @Test
+    void uploadTheUpdatedFile_uploadFails_returnsFailed() throws Exception {
+        SBApiResponse failResp = new SBApiResponse();
+        failResp.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        failResp.getParams().setErrmsg("upload error");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(failResp);
+
+        XSSFWorkbook wb = new XSSFWorkbook();
+        wb.createSheet("Sheet1");
+        File file = File.createTempFile("bulkupload", ".xlsx");
+        createdFiles.add(file);
+
+        Object result = invokePrivate("uploadTheUpdatedFile", new Class<?>[]{File.class, XSSFWorkbook.class}, file, wb);
+
+        assertEquals(Constants.FAILED_UPPERCASE, result);
+        wb.close();
+    }
+
+    // ===================== uploadTheUpdatedCSVFile =====================
+
+    @Test
+    void uploadTheUpdatedCSVFile_success_returnsSuccessful() throws Exception {
+        File file = File.createTempFile("bulkupload", ".csv");
+        createdFiles.add(file);
+
+        Object result = invokePrivate("uploadTheUpdatedCSVFile", new Class<?>[]{File.class}, file);
+
+        assertEquals(Constants.SUCCESSFUL_UPPERCASE, result);
+    }
+
+    @Test
+    void uploadTheUpdatedCSVFile_uploadFails_returnsFailed() throws Exception {
+        SBApiResponse failResp = new SBApiResponse();
+        failResp.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        failResp.getParams().setErrmsg("upload error");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(failResp);
+
+        File file = File.createTempFile("bulkupload", ".csv");
+        createdFiles.add(file);
+
+        Object result = invokePrivate("uploadTheUpdatedCSVFile", new Class<?>[]{File.class}, file);
+
+        assertEquals(Constants.FAILED_UPPERCASE, result);
+    }
+
+    // ===================== setErrorDetails =====================
+
+    @Test
+    void setErrorDetails_setsStatusAndErrorMessage() throws Exception {
+        XSSFWorkbook wb = new XSSFWorkbook();
+        Sheet sheet = wb.createSheet("Sheet1");
+        Row row = sheet.createRow(0);
+        Cell statusCell = row.createCell(0);
+        Cell errorCell = row.createCell(1);
+        StringBuffer str = new StringBuffer();
+        List<String> errList = new ArrayList<>();
+        errList.add("Invalid Email");
+
+        invokePrivate("setErrorDetails", new Class<?>[]{StringBuffer.class, List.class, Cell.class, Cell.class},
+                str, errList, statusCell, errorCell);
+
+        assertEquals(Constants.FAILED_UPPERCASE, statusCell.getStringCellValue());
+        assertTrue(errorCell.getStringCellValue().contains("Invalid Email"));
+        wb.close();
     }
 }

@@ -117,4 +117,19 @@ class PeerValidationFileServiceImplTest {
         SBApiResponse response = service.uploadPeerValidationFile(file, "form1", "token");
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
+
+    @Test
+    void uploadPeerValidationFile_videoTooLarge_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        byte[] bigContent = new byte[60000];
+        MockMultipartFile file = new MockMultipartFile("file", "a.mp4", "video/mp4", bigContent);
+        SBApiResponse response = service.uploadPeerValidationFile(file, "form1", "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void init_whenStorageServiceAlreadySet_doesNotReinitialize() throws Exception {
+        setField("storageService", org.mockito.Mockito.mock(org.sunbird.cloud.storage.BaseStorageService.class));
+        service.init();
+    }
 }

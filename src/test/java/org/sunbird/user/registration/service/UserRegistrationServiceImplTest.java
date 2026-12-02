@@ -331,6 +331,29 @@ class UserRegistrationServiceImplTest {
         verify(userUtilityService, never()).selfRegisterUser(any());
     }
 
+    /** A bean whose getter throws, forcing Jackson's writeValueAsString(...) to fail. */
+    public static class UnserializableBean {
+        public String getValue() {
+            throw new RuntimeException("cannot serialize");
+        }
+    }
+
+    @Test
+    void initiateCreateUserFlow_newOrgCreationFails_writeValueAsStringThrows_isIgnored() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("null", null));
+        SBApiResponse orgResponse = new SBApiResponse();
+        orgResponse.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        orgResponse.getResult().put("bad", new UnserializableBean());
+        when(extOrgService.createOrgForUserRegistration(anyMap())).thenReturn(orgResponse);
+
+        // Covers the inner catch (Exception e) around the diagnostic writeValueAsString(orgResponse)
+        // call: the failure to serialize for logging purposes must not propagate or fail the flow.
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService, never()).selfRegisterUser(any());
+    }
+
     @Test
     void initiateCreateUserFlow_exceptionHandledGracefully() {
         when(indexerService.readEntity(anyString(), anyString(), eq("REG-1"))).thenReturn(null);
@@ -416,5 +439,89 @@ class UserRegistrationServiceImplTest {
     @Test
     void extractIdFromUrl_noMatchReturnsNull() {
         assertNull(UserRegistrationServiceImpl.extractIdFromUrl("https://example.com/other/123"));
+    }
+
+    // ---------- validateRegistrationDates (private, invoked via reflection) ----------
+
+    private Object invokeValidateRegistrationDates(UserRegistrationInfo info) throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("validateRegistrationDates", UserRegistrationInfo.class);
+        method.setAccessible(true);
+        return method.invoke(service, info);
+    }
+
+    @Test
+    void validateRegistrationDates_missingUniqueCode_returnsEmptyString() throws Exception {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setSbOrgId("org1");
+        info.setRegistrationLink("https://example.com/other/123");
+
+        Object result = invokeValidateRegistrationDates(info);
+
+        assertEquals("", result);
+    }
+
+    @Test
+    void validateRegistrationDates_noRegistrationDataFound_returnsMessage() throws Exception {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setSbOrgId("org1");
+        info.setRegistrationLink("https://example.com/crp/123");
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(null);
+
+        Object result = invokeValidateRegistrationDates(info);
+
+        assertEquals("No registration data found", result);
+    }
+
+    @Test
+    void validateRegistrationDates_activePeriod_returnsEmptyString() throws Exception {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setSbOrgId("org1");
+        info.setRegistrationLink("https://example.com/crp/123");
+
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE));
+        java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        String startDate = now.minusDays(1).format(formatter);
+        String endDate = now.plusDays(1).format(formatter);
+
+        org.sunbird.org.model.CustomeSelfRegistrationEntity entity = org.sunbird.org.model.CustomeSelfRegistrationEntity
+                .builder()
+                .orgId("org1")
+                .id("123")
+                .status(Constants.ACTIVE)
+                .startDate(startDate)
+                .endDate(endDate)
+                .build();
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(entity);
+
+        Object result = invokeValidateRegistrationDates(info);
+
+        assertEquals("", result);
+    }
+
+    @Test
+    void validateRegistrationDates_expiredPeriod_returnsExpiredMessage() throws Exception {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setSbOrgId("org1");
+        info.setRegistrationLink("https://example.com/crp/123");
+
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE));
+        java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        String startDate = now.minusDays(5).format(formatter);
+        String endDate = now.minusDays(1).format(formatter);
+
+        org.sunbird.org.model.CustomeSelfRegistrationEntity entity = org.sunbird.org.model.CustomeSelfRegistrationEntity
+                .builder()
+                .orgId("org1")
+                .id("123")
+                .status(Constants.ACTIVE)
+                .startDate(startDate)
+                .endDate(endDate)
+                .build();
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(entity);
+
+        Object result = invokeValidateRegistrationDates(info);
+
+        assertEquals("Registration Time Period is expired", result);
     }
 }

@@ -377,6 +377,46 @@ class AssessmentServiceV5ImplTest {
     }
 
     @Test
+    void readAssessment_existingExpiredSubmittedRefreshesAssessmentSuccessfully() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("normal", "Course Assessment", 600, null, null));
+
+        List<Map<String, Object>> existingDataList = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        record.put(Constants.STATUS, Constants.SUBMITTED);
+        existingDataList.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existingDataList);
+        when(assessUtilServ.validateContextLocking(anyMap(), anyString(), any(), anyString())).thenReturn("");
+        when(assessmentRepository.addUserAssesmentDataToDB(anyString(), anyString(), any(), any(), anyMap(), anyString()))
+                .thenReturn(true);
+
+        SBApiResponse response = service.readAssessment("assess1", "token", false, "ctx1");
+
+        assertNotNull(response.getResult().get(Constants.QUESTION_SET));
+    }
+
+    @Test
+    void readAssessment_existingExpiredSubmittedContextLockedSkipsRefresh() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("normal", "Course Assessment", 600, null, null));
+
+        List<Map<String, Object>> existingDataList = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 600000));
+        record.put(Constants.STATUS, Constants.SUBMITTED);
+        existingDataList.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString())).thenReturn(existingDataList);
+        when(assessUtilServ.validateContextLocking(anyMap(), anyString(), any(), anyString())).thenReturn("locked");
+
+        SBApiResponse response = service.readAssessment("assess1", "token", false, "ctx1");
+
+        assertFalse(response.getResult().containsKey(Constants.QUESTION_SET));
+    }
+
+    @Test
     void readAssessment_exceptionReturnsError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenThrow(new RuntimeException("boom"));
 
@@ -860,6 +900,95 @@ class AssessmentServiceV5ImplTest {
         SBApiResponse response = service.submitAssessmentAsync(buildFullSubmitRequest(), "token", false);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void submitAssessmentAsync_blankLanguageInRequestResolvesFromRecord() throws Exception {
+        mockCommonSubmitDependencies();
+        Map<String, Object> submitRequest = buildFullSubmitRequest();
+        submitRequest.remove(Constants.LANGUAGE);
+        when(assessUtilServ.validateQumlAssessmentV2(anyMap(), anyList(), anyList(), anyMap()))
+                .thenReturn(buildResultMap(80.0, 0, 2, 0));
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any())).thenReturn(Constants.SUCCESS);
+        when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any()))
+                .thenReturn(true);
+
+        SBApiResponse response = service.submitAssessmentAsync(submitRequest, "token", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals("en", submitRequest.get(Constants.LANGUAGE));
+    }
+
+    @Test
+    void submitAssessmentAsync_preEnrollmentContextSetsSingleRetakeAttempt() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("normal", "Course Assessment", 600, 3, "preEnrollmentCtx"));
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(buildExistingAssessmentRecordForSubmit());
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+        when(assessUtilServ.readContentRecord(anyString(), anyList())).thenReturn("course1-resolved");
+        Map<String, Object> courseCategoryMap = new HashMap<>();
+        courseCategoryMap.put(Constants.COURSE_CATEGORY, "Course");
+        when(contentService.readContent(anyString())).thenReturn(courseCategoryMap);
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString())).thenReturn(new HashMap<>());
+        when(assessUtilServ.validateQumlAssessmentV2(anyMap(), anyList(), anyList(), anyMap()))
+                .thenReturn(buildResultMap(80.0, 0, 2, 0));
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any())).thenReturn(Constants.SUCCESS);
+        when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any()))
+                .thenReturn(true);
+
+        SBApiResponse response = service.submitAssessmentAsync(buildFullSubmitRequest(), "token", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void submitAssessmentAsync_practiceCategoryAssessmentLevelLogsOnProgressUpdateFailure() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("normal", Constants.PRACTICE_QUESTION_SET, 600, 3, null));
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(buildExistingAssessmentRecordForSubmit());
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+        when(assessUtilServ.readContentRecord(anyString(), anyList())).thenReturn("course1-resolved");
+        Map<String, Object> courseCategoryMap = new HashMap<>();
+        courseCategoryMap.put(Constants.COURSE_CATEGORY, "Course");
+        when(contentService.readContent(anyString())).thenReturn(courseCategoryMap);
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString())).thenReturn(new HashMap<>());
+        when(assessUtilServ.validateQumlAssessmentV2(anyMap(), anyList(), anyList(), anyMap()))
+                .thenReturn(buildResultMap(80.0, 0, 2, 0));
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any())).thenReturn("FAILED");
+
+        SBApiResponse response = service.submitAssessmentAsync(buildFullSubmitRequest(), "token", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(contentService).updateContentProgress(anyString(), anyMap(), anyString(), any());
+        verify(assessmentRepository, org.mockito.Mockito.never())
+                .updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void submitAssessmentAsync_practiceCategorySectionLevelLogsOnProgressUpdateFailure() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy(Constants.QUESTION_WEIGHTAGE, Constants.PRACTICE_QUESTION_SET, 600, 3, null));
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(buildExistingAssessmentRecordForSubmit());
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+        when(assessUtilServ.readContentRecord(anyString(), anyList())).thenReturn("course1-resolved");
+        Map<String, Object> courseCategoryMap = new HashMap<>();
+        courseCategoryMap.put(Constants.COURSE_CATEGORY, "Course");
+        when(contentService.readContent(anyString())).thenReturn(courseCategoryMap);
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString())).thenReturn(new HashMap<>());
+        when(assessUtilServ.validateQumlAssessmentV2(anyMap(), anyList(), anyList(), anyMap()))
+                .thenReturn(buildResultMap(80.0, 0, 2, 0));
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any())).thenReturn("FAILED");
+
+        SBApiResponse response = service.submitAssessmentAsync(buildFullSubmitRequest(), "token", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(contentService).updateContentProgress(anyString(), anyMap(), anyString(), any());
     }
 
     @Test

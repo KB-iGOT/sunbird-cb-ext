@@ -586,4 +586,31 @@ class DigiLockerIntegrationServiceImplTest {
         assertNotNull(result);
         assertTrue(new String(result, StandardCharsets.UTF_8).contains("key"));
     }
+
+    // ---------- getCertificate (private, invoked via reflection) ----------
+
+    @Test
+    void getCertificate_pdfGenerationReturnsNullBody_logsAndReturnsNull() throws Exception {
+        when(serverProperties.getCertificateGeneratorServiceHost()).thenReturn("http://cert-host");
+        when(serverProperties.getCertificateGeneratorDownloadUrl()).thenReturn("/download/");
+
+        Map<String, Object> certificateInfo = new HashMap<>();
+        certificateInfo.put("printUri", "<svg></svg>");
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.RESPONSE_CODE, Constants.OK);
+        result.put(Constants.RESULT, certificateInfo);
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(result);
+
+        // generatePdfFromSvg() returns null when the downstream service responds 200 OK with an
+        // empty body, exercising the "pdf bytes are null" logging branch inside getCertificate().
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(HttpEntity.class), eq(byte[].class)))
+                .thenReturn(ResponseEntity.ok(null));
+
+        java.lang.reflect.Method method = DigiLockerIntegrationServiceImpl.class
+                .getDeclaredMethod("getCertificate", String.class);
+        method.setAccessible(true);
+        Object certificate = method.invoke(service, "cert1");
+
+        assertNull(certificate);
+    }
 }

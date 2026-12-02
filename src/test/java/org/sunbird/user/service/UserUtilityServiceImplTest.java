@@ -22,6 +22,9 @@ import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.IndexerService;
 import org.sunbird.core.cipher.DecryptServiceImpl;
 import org.sunbird.core.exception.ApplicationLogicError;
+import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.search.SearchHit;
+import org.elasticsearch.search.SearchHits;
 import org.sunbird.telemetry.model.LastLoginInfo;
 import org.sunbird.user.registration.model.UserRegistration;
 import org.sunbird.user.util.TelemetryUtils;
@@ -730,6 +733,30 @@ class UserUtilityServiceImplTest {
         when(cbExtServerProperties.getSbEsProfileIndexType()).thenReturn("type");
 
         assertThrows(IOException.class, () -> service.getUserDetailsFromES(Arrays.asList("u1"), Arrays.asList("firstName")));
+    }
+
+    @Test
+    void getUserDetailsFromES_singlePageReturnsUserInfoMap() throws Exception {
+        when(cbExtServerProperties.getSbEsUserProfileIndex()).thenReturn("idx");
+        when(cbExtServerProperties.getSbEsProfileIndexType()).thenReturn("type");
+
+        SearchHit hit = mock(SearchHit.class);
+        Map<String, Object> hitSource = new HashMap<>();
+        hitSource.put(Constants.USER_ID, "u1");
+        when(hit.getSourceAsMap()).thenReturn(hitSource);
+
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.iterator()).thenReturn(Collections.singletonList(hit).iterator());
+        when(searchHits.getTotalHits()).thenReturn(1L);
+
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Map<String, Map<String, Object>> result = service.getUserDetailsFromES(Arrays.asList("u1"), Arrays.asList("firstName"));
+
+        assertEquals(1, result.size());
+        assertEquals("u1", result.get("u1").get(Constants.USER_ID));
     }
 
     // ---------- getUsersDataFromLookup ----------

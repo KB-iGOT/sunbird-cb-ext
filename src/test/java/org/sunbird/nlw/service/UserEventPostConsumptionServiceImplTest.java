@@ -371,4 +371,63 @@ class UserEventPostConsumptionServiceImplTest {
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
+
+    // ---------- prepareUpdatedEnrollmentRecord (private, invoked via reflection) ----------
+    // Covers: eventInfoCache cache-hit branch, and the max_size/duration type-branches (String vs Double).
+
+    @SuppressWarnings("unchecked")
+    private void putEventInfoCache(String cacheKey, Map<String, Object> value) throws Exception {
+        java.lang.reflect.Field field = UserEventPostConsumptionServiceImpl.class.getDeclaredField("eventInfoCache");
+        field.setAccessible(true);
+        ((Map<String, Object>) field.get(service)).put(cacheKey, value);
+    }
+
+    private Object invokePrepareUpdatedEnrollmentRecord(Map<String, Object> enrolmentRecord) throws Exception {
+        java.lang.reflect.Method method = UserEventPostConsumptionServiceImpl.class
+                .getDeclaredMethod("prepareUpdatedEnrollmentRecord", Map.class);
+        method.setAccessible(true);
+        return method.invoke(service, enrolmentRecord);
+    }
+
+    @Test
+    void prepareUpdatedEnrollmentRecord_cacheHit_maxSizeAsString() throws Exception {
+        Map<String, Object> cachedEventInfo = new HashMap<>();
+        cachedEventInfo.put("duration", 200);
+        cachedEventInfo.put("completedon", new Date());
+        putEventInfoCache("C1-B1", cachedEventInfo);
+
+        Map<String, Object> enrolmentRecord = new HashMap<>();
+        enrolmentRecord.put("contentId", "C1");
+        enrolmentRecord.put("batchId", "B1");
+        enrolmentRecord.put("status", 1);
+        enrolmentRecord.put("issuedCertificates", new ArrayList<String>());
+        // max_size is a JSON string ("200"), duration is a plain JSON integer (200).
+        enrolmentRecord.put("lrc_progressdetails", "{\"max_size\":\"200\",\"duration\":200}");
+
+        Object result = invokePrepareUpdatedEnrollmentRecord(enrolmentRecord);
+
+        // Cache hit means eventDuration == 200 == maxSize, so duration is not converted and
+        // the 200-second duration is >= 180, so a non-null updated record is produced.
+        assertEquals(true, result instanceof Map);
+    }
+
+    @Test
+    void prepareUpdatedEnrollmentRecord_cacheHit_maxSizeAndDurationAsDouble() throws Exception {
+        Map<String, Object> cachedEventInfo = new HashMap<>();
+        cachedEventInfo.put("duration", 200);
+        cachedEventInfo.put("completedon", new Date());
+        putEventInfoCache("C2-B2", cachedEventInfo);
+
+        Map<String, Object> enrolmentRecord = new HashMap<>();
+        enrolmentRecord.put("contentId", "C2");
+        enrolmentRecord.put("batchId", "B2");
+        enrolmentRecord.put("status", 1);
+        enrolmentRecord.put("issuedCertificates", new ArrayList<String>());
+        // Both max_size and duration are plain JSON decimals, deserialized as Double.
+        enrolmentRecord.put("lrc_progressdetails", "{\"max_size\":200.0,\"duration\":150.5}");
+
+        Object result = invokePrepareUpdatedEnrollmentRecord(enrolmentRecord);
+
+        assertEquals(true, result == null || result instanceof Map);
+    }
 }

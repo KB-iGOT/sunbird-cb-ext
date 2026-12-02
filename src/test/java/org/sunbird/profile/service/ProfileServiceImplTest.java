@@ -3,6 +3,7 @@ package org.sunbird.profile.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.SearchHit;
@@ -1012,6 +1013,110 @@ class ProfileServiceImplTest {
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
 
+    @Test
+    void userSignup_userReadReturnsEmpty_returnsBadRequest() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.FIRSTNAME, "John");
+        inner.put(Constants.EMAIL, "john@test.com");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> signupOk = new HashMap<>();
+        signupOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.USER_ID, "user1");
+        signupOk.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/signup"), any(), anyMap()))
+                .thenReturn(signupOk);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString()))
+                .thenReturn(new HashMap<>());
+
+        SBApiResponse response = service.userSignup(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userSignup_success_withPhoneAndGroupAndPosition() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.FIRSTNAME, "John");
+        inner.put(Constants.EMAIL, "john@test.com");
+        inner.put(Constants.PHONE, "9876543210");
+        Map<String, Object> request = wrapRequest(inner);
+        request.put(Constants.POSITION, "Manager");
+        request.put(Constants.GROUP, "group1");
+
+        Map<String, Object> signupOk = new HashMap<>();
+        signupOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.USER_ID, "user1");
+        signupOk.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/signup"), any(), anyMap()))
+                .thenReturn(signupOk);
+
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.USER_NAME, "john");
+        userData.put(Constants.ROOT_ORG_ID, "org1");
+        userData.put(Constants.CHANNEL, "deptA");
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userData);
+        when(userUtilityService.validateGroup("group1")).thenReturn(true);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> assignOk = new HashMap<>();
+        assignOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignPublicRole"), any(), anyMap()))
+                .thenReturn(assignOk);
+
+        SBApiResponse response = service.userSignup(request);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals("user1", response.getResult().get(Constants.USER_ID));
+    }
+
+    @Test
+    void userSignup_success_parichayUpdateFails_returnsBadRequest() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.FIRSTNAME, "John");
+        inner.put(Constants.EMAIL, "john@test.com");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> signupOk = new HashMap<>();
+        signupOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.USER_ID, "user1");
+        signupOk.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/signup"), any(), anyMap()))
+                .thenReturn(signupOk);
+
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.USER_NAME, "john");
+        userData.put(Constants.ROOT_ORG_ID, "org1");
+        userData.put(Constants.CHANNEL, "deptA");
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchFailResponse("CLIENT_ERROR", "update failed"));
+
+        SBApiResponse response = service.userSignup(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userSignup_signupThrowsException_returnsBadRequest() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.FIRSTNAME, "John");
+        inner.put(Constants.EMAIL, "john@test.com");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/signup"), any(), anyMap()))
+                .thenThrow(new RuntimeException("downstream error"));
+
+        SBApiResponse response = service.userSignup(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
     // ================= bulkUpload / bulkUploadV2 =================
 
     @Test
@@ -1145,6 +1250,120 @@ class ProfileServiceImplTest {
 
         SBApiResponse response = service.getUserEnrollmentReport();
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void getUserEnrollmentReport_success_withAllStatusesAndMissingInfo() {
+        List<Map<String, Object>> enrolmentRecords = new ArrayList<>();
+
+        Map<String, Integer> contentStatus = new HashMap<>();
+        contentStatus.put("do_1", 2);
+
+        Map<String, Object> enrolled = new HashMap<>();
+        enrolled.put(Constants.USER_ID, "user1");
+        enrolled.put(Constants.COURSE_ID, "course1");
+        enrolled.put(Constants.BATCH_ID, "batch1");
+        enrolled.put(Constants.STATUS, 0);
+        enrolmentRecords.add(enrolled);
+
+        Map<String, Object> inProgress = new HashMap<>();
+        inProgress.put(Constants.USER_ID, "user1");
+        inProgress.put(Constants.COURSE_ID, "course1");
+        inProgress.put(Constants.BATCH_ID, "batch2");
+        inProgress.put(Constants.STATUS, 1);
+        inProgress.put(Constants.CONTENT_STATUS, contentStatus);
+        enrolmentRecords.add(inProgress);
+
+        Map<String, Object> completed = new HashMap<>();
+        completed.put(Constants.USER_ID, "user1");
+        completed.put(Constants.COURSE_ID, "course1");
+        completed.put(Constants.BATCH_ID, "batch3");
+        completed.put(Constants.STATUS, 2);
+        completed.put(Constants.CONTENT_STATUS, contentStatus);
+        enrolmentRecords.add(completed);
+
+        Map<String, Object> unknownStatus = new HashMap<>();
+        unknownStatus.put(Constants.USER_ID, "user1");
+        unknownStatus.put(Constants.COURSE_ID, "course1");
+        unknownStatus.put(Constants.BATCH_ID, "batch4");
+        unknownStatus.put(Constants.STATUS, 9);
+        enrolmentRecords.add(unknownStatus);
+
+        Map<String, Object> missingUser = new HashMap<>();
+        missingUser.put(Constants.USER_ID, "userMissing");
+        missingUser.put(Constants.COURSE_ID, "course1");
+        missingUser.put(Constants.BATCH_ID, "batch5");
+        missingUser.put(Constants.STATUS, 0);
+        enrolmentRecords.add(missingUser);
+
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD_COURSES),
+                eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList())).thenReturn(enrolmentRecords);
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> userInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.USER_ID, "user1");
+            info.put(Constants.ROOT_ORG_ID, "org1");
+            info.put(Constants.CHANNEL, "deptA");
+            userInfoMap.put("user1", info);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> courseInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.LEAF_NODES_COUNT, "2");
+            info.put(Constants.COURSE_ORG_ID, "org1");
+            courseInfoMap.put("course1", info);
+            return null;
+        }).when(contentService).getLiveContentDetails(anyList(), anyList(), anyMap());
+
+        SBApiResponse response = service.getUserEnrollmentReport();
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        org.mockito.Mockito.verify(reportService).generateUserEnrolmentReport(anyMap(), anyList(), eq(response));
+    }
+
+    // ================= getUserReport =================
+
+    @Test
+    void getUserReport_success_singlePage() throws Exception {
+        when(serverConfig.getEsUserReportIncludeFields()).thenReturn(new String[]{"firstname"});
+
+        SearchHits searchHits = mock(SearchHits.class);
+        SearchHit hit = mock(SearchHit.class);
+        Map<String, Object> source = new HashMap<>();
+        source.put(Constants.USER_ID, "user1");
+        source.put(Constants.FIRSTNAME, "John");
+        source.put(Constants.ROOT_ORG_ID, "org1");
+        source.put(Constants.CHANNEL, "deptA");
+        source.put(Constants.ROLES, new ArrayList<Map<String, Object>>());
+        when(hit.getSourceAsMap()).thenReturn(source);
+        when(searchHits.iterator()).thenReturn(Collections.singletonList(hit).iterator());
+        when(searchHits.getTotalHits()).thenReturn(1L);
+
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Workbook wb = mock(Workbook.class);
+        when(reportService.createReportWorkbook(anyList())).thenReturn(wb);
+        when(reportService.appendData(any(), anyList(), anyMap())).thenReturn(wb);
+
+        SBApiResponse response = service.getUserReport();
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        org.mockito.Mockito.verify(reportService).completeReportWorkbook(eq(wb), eq(response));
+        org.mockito.Mockito.verify(wb).close();
+    }
+
+    @Test
+    void getUserReport_exception_returnsInternalServerError() throws Exception {
+        when(serverConfig.getEsUserReportIncludeFields()).thenReturn(new String[]{"firstname"});
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any()))
+                .thenThrow(new RuntimeException("es down"));
+
+        SBApiResponse response = service.getUserReport();
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
 
     // ================= downloadFile =================

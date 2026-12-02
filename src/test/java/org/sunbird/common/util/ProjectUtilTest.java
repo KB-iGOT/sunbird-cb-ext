@@ -162,6 +162,18 @@ class ProjectUtilTest {
         assertFalse(ProjectUtil.validateTag(Arrays.asList("abc", "def123")));
     }
 
+    @Test
+    void validateTagFallsBackToDefaultRegexWhenConfiguredRegexIsBlank() {
+        String original = PropertiesCache.getInstance().getProperty(Constants.BULK_UPLOAD_VERIFICATION_REGEX);
+        try {
+            PropertiesCache.getInstance().saveConfigProperty(Constants.BULK_UPLOAD_VERIFICATION_REGEX, "");
+            assertTrue(ProjectUtil.validateTag(Arrays.asList("abc", "def ghi")));
+            assertFalse(ProjectUtil.validateTag(Arrays.asList("abc", "def123")));
+        } finally {
+            PropertiesCache.getInstance().saveConfigProperty(Constants.BULK_UPLOAD_VERIFICATION_REGEX, original);
+        }
+    }
+
     // ---------- validateExternalSystemId ----------
 
     @Test

@@ -164,6 +164,58 @@ class OrgDesignationMappingServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
     }
 
+    @Test
+    void getSampleFile_cacheMissFetchesFromElasticsearchScrollAndCaches() throws Exception {
+        // Cache miss forces the Elasticsearch scroll-search code path.
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn(null);
+        when(serverProperties.getSearchDesignationResultSize()).thenReturn(100);
+
+        org.elasticsearch.search.SearchHit hit = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHit.class);
+        Map<String, Object> source = new HashMap<>();
+        source.put(Constants.STATUS, "Active");
+        source.put(Constants.DESIGNATION, "Manager");
+        when(hit.getSourceAsMap()).thenReturn(source);
+
+        org.elasticsearch.search.SearchHits firstHits = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHits.class);
+        when(firstHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{hit});
+        when(firstHits.getTotalHits()).thenReturn(1L);
+
+        org.elasticsearch.search.SearchHits emptyHits = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{});
+
+        org.elasticsearch.action.search.SearchResponse firstResponse = org.mockito.Mockito.mock(org.elasticsearch.action.search.SearchResponse.class);
+        when(firstResponse.getScrollId()).thenReturn("scroll-1");
+        when(firstResponse.getHits()).thenReturn(firstHits);
+
+        org.elasticsearch.action.search.SearchResponse scrollResponse = org.mockito.Mockito.mock(org.elasticsearch.action.search.SearchResponse.class);
+        when(scrollResponse.getScrollId()).thenReturn("scroll-2");
+        when(scrollResponse.getHits()).thenReturn(emptyHits);
+
+        when(esClient.search(org.mockito.ArgumentMatchers.any(org.elasticsearch.action.search.SearchRequest.class),
+                org.mockito.ArgumentMatchers.eq(org.elasticsearch.client.RequestOptions.DEFAULT))).thenReturn(firstResponse);
+        when(esClient.scroll(org.mockito.ArgumentMatchers.any(org.elasticsearch.action.search.SearchScrollRequest.class),
+                org.mockito.ArgumentMatchers.eq(org.elasticsearch.client.RequestOptions.DEFAULT))).thenReturn(scrollResponse);
+
+        ResponseEntity<?> response = service.getSampleFileForOrgDesignationMapping("org1", "token", "fwk1");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(redisCache).putCache(org.mockito.ArgumentMatchers.eq(Constants.DESIGNATION_MASTER_DATA), anyList(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void getSampleFile_cacheMissElasticsearchThrowsStillHandledGracefully() throws Exception {
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("");
+        when(esClient.search(org.mockito.ArgumentMatchers.any(org.elasticsearch.action.search.SearchRequest.class),
+                org.mockito.ArgumentMatchers.eq(org.elasticsearch.client.RequestOptions.DEFAULT)))
+                .thenThrow(new java.io.IOException("es down"));
+
+        ResponseEntity<?> response = service.getSampleFileForOrgDesignationMapping("org1", "token", "fwk1");
+
+        // No records could be fetched, so populateDesignationMaster() throws and the
+        // outer catch returns INTERNAL_SERVER_ERROR.
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
     // ---------- bulkUploadDesignationMapping ----------
 
     @Test

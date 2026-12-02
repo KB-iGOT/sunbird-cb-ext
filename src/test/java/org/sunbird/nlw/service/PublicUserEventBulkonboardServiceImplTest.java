@@ -199,6 +199,32 @@ class PublicUserEventBulkonboardServiceImplTest {
     }
 
     @Test
+    void bulkOnboard_kafkaPushFailureReturnsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any())).thenReturn(eventBatchFound());
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList())).thenReturn(Collections.emptyList());
+
+        SBApiResponse uploadSuccess = new SBApiResponse();
+        uploadSuccess.setResponseCode(HttpStatus.OK);
+        uploadSuccess.getResult().put(Constants.NAME, "data.csv");
+        uploadSuccess.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(uploadSuccess);
+
+        SBApiResponse insertSuccess = new SBApiResponse();
+        insertSuccess.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap())).thenReturn(insertSuccess);
+        org.mockito.Mockito.doThrow(new RuntimeException("kafka down")).when(kafkaProducer).push(anyString(), anyMap());
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", "a,b".getBytes());
+
+        // Covers the outer catch (Exception e) block of bulkOnboard, reached only when an
+        // unchecked exception escapes after validation/upload/insert have all succeeded.
+        SBApiResponse response = service.bulkOnboard(file, "event1", "batch1", "false", "false");
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
     void bulkOnboard_exceptionDuringProcessingReturnsInternalServerError() {
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any())).thenThrow(new RuntimeException("db down"));
 
@@ -272,6 +298,24 @@ class PublicUserEventBulkonboardServiceImplTest {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
         verify(storageService).downloadFile(fileName, "event-container");
+    }
+
+    @Test
+    void downloadFile_deleteFailsLogsWarning() throws Exception {
+        String fileName = "dl-lockheld-" + System.nanoTime() + ".csv";
+        localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+        localFile.getParentFile().mkdirs();
+        try (FileOutputStream fos = new FileOutputStream(localFile)) {
+            fos.write("col1,col2\nval1,val2\n".getBytes());
+        }
+
+        // Holding an open input stream on the file prevents File.delete() from succeeding on
+        // Windows, deterministically exercising the "failed to delete" (!deleted) branch in the
+        // downloadFile() finally block, instead of relying on an OS-specific race.
+        try (java.io.FileInputStream lock = new java.io.FileInputStream(localFile)) {
+            ResponseEntity<Resource> response = service.downloadFile(fileName);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+        }
     }
 
     @Test

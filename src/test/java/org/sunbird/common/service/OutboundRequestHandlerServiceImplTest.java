@@ -109,6 +109,16 @@ class OutboundRequestHandlerServiceImplTest {
     }
 
     @Test
+    void fetchResultReturnsOriginalErrorResponseWhenBodyUnparsable() {
+        when(restTemplate.getForObject(anyString(), eq(Map.class)))
+                .thenThrow(clientErrorWithBody("not-json"));
+        // The inner readValue parse fails and is swallowed, falling back to the
+        // (still-null) response captured before the HttpClientErrorException.
+        Object result = service.fetchResult("http://host/api");
+        assertNull(result);
+    }
+
+    @Test
     void fetchResultReturnsNullOnGenericException() {
         when(restTemplate.getForObject(anyString(), eq(Map.class)))
                 .thenThrow(new RuntimeException("boom"));
@@ -207,6 +217,22 @@ class OutboundRequestHandlerServiceImplTest {
         assertEquals("status", result.get("error"));
     }
 
+    /** A request bean whose getter throws, forcing Jackson to raise a JsonProcessingException. */
+    public static class Unserializable {
+        public String getValue() {
+            throw new RuntimeException("boom");
+        }
+    }
+
+    @Test
+    void fetchResultUsingPostThreeArgCatchesJsonProcessingExceptionFromRequestSerialization() {
+        // log.isDebugEnabled() is true (set in @BeforeEach), so the debug block
+        // serializing the request runs before postForObject is even called, and an
+        // unserializable request triggers the catch(JsonProcessingException e) branch.
+        Map<String, Object> result = service.fetchResultUsingPost("http://host/api", new Unserializable(), null);
+        assertNull(result);
+    }
+
     // ---------- fetchResultUsingPatch ----------
 
     @Test
@@ -291,6 +317,14 @@ class OutboundRequestHandlerServiceImplTest {
     }
 
     @Test
+    void fetchResultUsingDeleteReturnsEmptyMapWhenErrorBodyUnparsable() {
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.DELETE), any(HttpEntity.class), eq(Map.class)))
+                .thenThrow(clientErrorWithBody("not-json"));
+        Map<String, Object> result = service.fetchResultUsingDelete("http://host/api", null, null);
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
     void fetchResultUsingDeleteReturnsEmptyMapOnGenericException() {
         when(restTemplate.exchange(anyString(), eq(HttpMethod.DELETE), any(HttpEntity.class), eq(Map.class)))
                 .thenThrow(new RuntimeException("boom"));
@@ -325,5 +359,13 @@ class OutboundRequestHandlerServiceImplTest {
                 .thenThrow(clientErrorWithBody("{\"error\":\"get\"}"));
         Map<String, Object> result = service.fetchResultUsingGet("http://host/api", null);
         assertEquals("get", result.get("error"));
+    }
+
+    @Test
+    void fetchResultUsingGetReturnsNullWhenErrorBodyUnparsable() {
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(Map.class)))
+                .thenThrow(clientErrorWithBody("not-json"));
+        Map<String, Object> result = service.fetchResultUsingGet("http://host/api", null);
+        assertNull(result);
     }
 }

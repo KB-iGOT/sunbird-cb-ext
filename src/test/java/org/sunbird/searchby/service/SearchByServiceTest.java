@@ -521,6 +521,54 @@ class SearchByServiceTest {
         return compositeSearchRes;
     }
 
+    @Test
+    void getCompetencyDetailsV2_findFacetByNameLoopsAndMisses_coversBothBranches() {
+        // Theme facet has two values: the first does not match the theme term name,
+        // forcing the inner for-each loop in findFacetByName to continue (iterate again)
+        // before it finds "themeone" as the second value.
+        Map<String, Object> areaFacetValue = new HashMap<>();
+        areaFacetValue.put(Constants.NAME, "AreaOne");
+        areaFacetValue.put(Constants.COUNT, 5);
+        Map<String, Object> areaFacet = new HashMap<>();
+        areaFacet.put(Constants.NAME, Constants.COMPETENCIES_V6_AREA_NAME);
+        areaFacet.put(Constants.VALUES, Collections.singletonList(areaFacetValue));
+
+        Map<String, Object> themeFacetValueMismatch = new HashMap<>();
+        themeFacetValueMismatch.put(Constants.NAME, "Unrelated");
+        themeFacetValueMismatch.put(Constants.COUNT, 1);
+        Map<String, Object> themeFacetValueMatch = new HashMap<>();
+        themeFacetValueMatch.put(Constants.NAME, "ThemeOne");
+        themeFacetValueMatch.put(Constants.COUNT, 3);
+        Map<String, Object> themeFacet = new HashMap<>();
+        themeFacet.put(Constants.NAME, Constants.COMPETENCIES_V6_THEME_NAME);
+        themeFacet.put(Constants.VALUES, Arrays.asList(themeFacetValueMismatch, themeFacetValueMatch));
+
+        // Sub-theme facet deliberately has no matching value for "SubThemeOne", so
+        // findFacetByName falls through its outer loop and returns null.
+        Map<String, Object> subThemeFacetValueMismatch = new HashMap<>();
+        subThemeFacetValueMismatch.put(Constants.NAME, "Mismatch");
+        subThemeFacetValueMismatch.put(Constants.COUNT, 1);
+        Map<String, Object> subThemeFacet = new HashMap<>();
+        subThemeFacet.put(Constants.NAME, Constants.COMPETENCIES_V6_SUB_THEME_NAME);
+        subThemeFacet.put(Constants.VALUES, Collections.singletonList(subThemeFacetValueMismatch));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.FACETS, Arrays.asList(areaFacet, themeFacet, subThemeFacet));
+        Map<String, Object> compositeSearchRes = new HashMap<>();
+        compositeSearchRes.put(Constants.RESULT, result);
+
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), any()))
+                .thenReturn(compositeSearchRes);
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(v2FrameworkResponse());
+
+        SBApiResponse response = service.getCompetencyDetailsV2();
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        List<?> content = (List<?>) response.getResult().get(Constants.CONTENT);
+        assertNotNull(content);
+        assertEquals(1, content.size());
+    }
+
     private Map<String, Object> v2FrameworkResponse() {
         Map<String, String> addlProps = new HashMap<>();
         addlProps.put(Constants.DISPLAY_NAME, "Display Name");

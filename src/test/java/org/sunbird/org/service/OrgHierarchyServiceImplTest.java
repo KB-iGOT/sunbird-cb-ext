@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -300,6 +301,49 @@ class OrgHierarchyServiceImplTest {
                 service.downloadFile("nonexistent-report-" + System.nanoTime() + ".xlsx", "rootOrg1", "token");
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFile_emptyUserInfoMapReturnsUnauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(serverProperties.getSpvChannelName()).thenReturn("spvChannel");
+        // userUtilityService.getUserDetailsFromDB is a no-op mock here, leaving userInfoMap empty.
+
+        ResponseEntity<org.springframework.core.io.Resource> response =
+                service.downloadFile("report.xlsx", "rootOrg1", "token");
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFile_successReadsAndDeletesLocalFile() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(serverProperties.getSpvChannelName()).thenReturn("spvChannel");
+        doAnswer(invocation -> {
+            Map<String, Map<String, String>> userInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.ROOT_ORG_ID, "rootOrg1");
+            info.put(Constants.CHANNEL, "spvChannel");
+            userInfoMap.put("user1", info);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        String fileName = "download-success-" + System.nanoTime() + ".xlsx";
+        java.nio.file.Path localPath = java.nio.file.Paths.get(Constants.LOCAL_BASE_PATH + fileName);
+        java.nio.file.Files.createDirectories(localPath.getParent());
+        java.nio.file.Files.write(localPath, "sample-content".getBytes());
+
+        try {
+            ResponseEntity<org.springframework.core.io.Resource> response =
+                    service.downloadFile(fileName, "rootOrg1", "token");
+
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertNotNull(response.getBody());
+            // Production code deletes the local file in its finally block.
+            assertFalse(java.nio.file.Files.exists(localPath));
+        } finally {
+            java.nio.file.Files.deleteIfExists(localPath);
+        }
     }
 
     // ---------- getBulkUploadDetailsForOrgHierarchyMapping ----------

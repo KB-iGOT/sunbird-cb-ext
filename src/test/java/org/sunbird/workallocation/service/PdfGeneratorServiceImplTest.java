@@ -32,7 +32,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class PdfGeneratorServiceImplTest {
@@ -473,5 +475,79 @@ class PdfGeneratorServiceImplTest {
         String path = service.generateBatchSessionQRCode("course1", "batch1", "session1");
         assertNotNull(path);
         assertFalse(path.isEmpty());
+    }
+
+    // ---------- generatePdf(PdfGeneratorRequest) full flow (covers DEPT_ID read + IOUtils.readFully lines) ----------
+
+    @Test
+    void generatePdfRequest_fullFlow_readsFooterAndFinalPdfBytes() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-pdf", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "dummy-pdf-bytes".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        org.sunbird.workallocation.model.PdfGeneratorRequest request =
+                new org.sunbird.workallocation.model.PdfGeneratorRequest();
+        request.setTemplateId("workallocationdraft");
+        Map<String, Object> tagValuePair = new HashMap<>();
+        tagValuePair.put("deptId", "1");
+        tagValuePair.put("deptName", "Dept1");
+        tagValuePair.put("deptImgUrl", "http://img");
+        request.setTagValuePair(tagValuePair);
+
+        byte[] result = spyService.generatePdf(request);
+
+        assertNotNull(result);
+        assertEquals("dummy-pdf-bytes", new String(result));
+    }
+
+    // ---------- generatePdf(HashMap pdfDetails, HashMap params) (covers final IOUtils.readFully line) ----------
+
+    @Test
+    void generatePdfDetailsParams_fullFlow_readsFinalPdfBytes() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-pdf2", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "another-dummy-pdf".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        HashMap<String, HashMap<String, String>> pdfDetails = new HashMap<>();
+        HashMap<String, String> headerDetails = new HashMap<>();
+        headerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "literal");
+        headerDetails.put(Constants.BUDGET_DOC_FILE_NAME, "header.html");
+        pdfDetails.put(Constants.HEADER, headerDetails);
+        HashMap<String, String> footerDetails = new HashMap<>();
+        footerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "literal");
+        footerDetails.put(Constants.BUDGET_DOC_FILE_NAME, "footer.html");
+        pdfDetails.put(Constants.FOOTER, footerDetails);
+
+        HashMap<String, HashMap> params = new HashMap<>();
+
+        byte[] result = spyService.generatePdf(pdfDetails, params);
+
+        assertNotNull(result);
+        assertEquals("another-dummy-pdf", new String(result));
+    }
+
+    // ---------- generatePdf(String woId) success path (covers final IOUtils.readFully line) ----------
+
+    @Test
+    void generatePdfWoId_successPath_readsFinalPdfBytes() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-pdf3", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "wo-dummy-pdf".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "DRAFT");
+        workOrder.put("deptId", 1);
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        byte[] result = spyService.generatePdf("wo1");
+
+        assertNotNull(result);
+        assertEquals("wo-dummy-pdf", new String(result));
     }
 }

@@ -315,6 +315,97 @@ class OrgDesignationCompetencyMappingServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
     }
 
+    @Test
+    void bulkUploadOrganisationCompetencyMapping_emptyOrgFrameworkDataStillSucceeds() {
+        // Master framework lookup returns proper data, but the org-specific framework
+        // lookup returns an empty map so populateDataFromFrameworkTerm() falls through
+        // its MapUtils checks and returns null, exercising getOrgAddedDesignation(null).
+        doAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+            if (url.endsWith("masterFwk")) {
+                return wrapFrameworkResponse(masterCompetencyCategories());
+            }
+            return new HashMap<>();
+        }).when(outboundRequestHandler).fetchUsingGetWithHeaders(anyString(), anyMap());
+
+        ResponseEntity<org.springframework.core.io.ByteArrayResource> response =
+                service.bulkUploadOrganisationCompetencyMapping("rootOrg1", "token", "fwk123");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+    }
+
+    // ================= setUpDropdowns: clearing existing NamedRanges content =================
+
+    @Test
+    void setUpDropdowns_clearsExistingMultiRowNamedRangesSheet() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet yourWorkspaceSheet = workbook.createSheet("YourWorkspace");
+            Sheet referenceSheetCompetency = workbook.createSheet("Reference");
+            Sheet orgDesignationMasterSheet = workbook.createSheet("Master");
+
+            Row refHeader = referenceSheetCompetency.createRow(0);
+            refHeader.createCell(0).setCellValue("Competency Area");
+            refHeader.createCell(1).setCellValue("Competency Theme");
+            refHeader.createCell(2).setCellValue("Competency SubTheme");
+            Row refRow = referenceSheetCompetency.createRow(1);
+            refRow.createCell(0).setCellValue("Area1");
+            refRow.createCell(1).setCellValue("Theme1");
+            refRow.createCell(2).setCellValue("SubTheme1");
+
+            Row masterHeader = orgDesignationMasterSheet.createRow(0);
+            masterHeader.createCell(0).setCellValue("Designation");
+            Row masterRow = orgDesignationMasterSheet.createRow(1);
+            masterRow.createCell(0).setCellValue("Designation1");
+
+            Row workspaceHeader = yourWorkspaceSheet.createRow(0);
+            workspaceHeader.createCell(0).setCellValue("Designation");
+
+            // Pre-create the "NamedRanges" sheet with MORE THAN ONE existing row so that
+            // lastRowNum > 0 and the row-clearing loop body actually executes.
+            Sheet preExisting = workbook.createSheet("NamedRanges");
+            preExisting.createRow(0).createCell(0).setCellValue("stale0");
+            preExisting.createRow(1).createCell(0).setCellValue("stale1");
+            preExisting.createRow(2).createCell(0).setCellValue("stale2");
+
+            service.setUpDropdowns(workbook, yourWorkspaceSheet, orgDesignationMasterSheet, referenceSheetCompetency);
+            assertNotNull(workbook.getSheet("NamedRanges"));
+        }
+    }
+
+    // ================= downloadFile: cleanup failure branch =================
+
+    @Test
+    void downloadFile_cleanupFailureLogsWarningAndReturnsInternalServerError() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        doAnswer(invocation -> {
+            Map<String, Map<String, String>> userInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.ROOT_ORG_ID, "rootOrg1");
+            info.put(Constants.CHANNEL, "spvChannel");
+            userInfoMap.put("user1", info);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        // Create a NON-EMPTY DIRECTORY at the expected local path (instead of a regular
+        // file). Files.readAllBytes() will then throw IOException (hitting the catch
+        // block), and in the finally block file.delete() will fail because the
+        // directory is non-empty, exercising the "Failed to delete file" warn branch.
+        String fileName = "cleanup-fail-dir-" + System.nanoTime();
+        Path dirPath = Paths.get(Constants.LOCAL_BASE_PATH, fileName);
+        Files.createDirectories(dirPath);
+        Path nestedFile = dirPath.resolve("nested.txt");
+        Files.write(nestedFile, "x".getBytes());
+
+        try {
+            ResponseEntity<Resource> response = service.downloadFile(fileName, "rootOrg1", "token");
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        } finally {
+            Files.deleteIfExists(nestedFile);
+            Files.deleteIfExists(dirPath);
+        }
+    }
+
     // ================= bulkUploadCompetencyDesignationMapping =================
 
     @Test

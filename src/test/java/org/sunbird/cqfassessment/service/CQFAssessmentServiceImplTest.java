@@ -601,6 +601,21 @@ class CQFAssessmentServiceImplTest {
         assertEquals(3, result.get("q2"));
     }
 
+    @Test
+    void getMaxMarksForQustions_nullWeightageValue_logsAndIgnoresInvalidEntry() {
+        Map<String, Object> optionWeightages = new HashMap<>();
+        Map<String, Integer> weightagesQ1 = new HashMap<>();
+        weightagesQ1.put("1", 5);
+        // A null weightage makes String.valueOf(...) produce "null", which fails
+        // Integer.parseInt(...), exercising the NumberFormatException catch branch.
+        weightagesQ1.put("2", null);
+        optionWeightages.put("q1", weightagesQ1);
+
+        Map<String, Object> result = service.getMaxMarksForQustions(optionWeightages);
+
+        assertEquals(5, result.get("q1"));
+    }
+
     // ---------------- validateCQFAssessment (public) ----------------
 
     /**

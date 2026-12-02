@@ -726,6 +726,34 @@ class StorageServiceImplTest {
     }
 
     @Test
+    void peerValidationReportDownload_orgIdBlank_forbidden() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        List<Map<String, Object>> userRecords = new ArrayList<>();
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID, "");
+        userRecords.add(userRecord);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(userRecords);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_orgIdFetchThrows_forbidden() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenThrow(new RuntimeException("db down"));
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
     void peerValidationReportDownload_userLacksRole_forbidden() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
 
@@ -853,6 +881,52 @@ class StorageServiceImplTest {
         assertTrue(roles.isEmpty());
     }
 
+    @Test
+    void getUserRoles_malformedJsonScope_skipsRole() {
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        roleRecord.put(Constants.SCOPE, "not-valid-json");
+        roleRecords.add(roleRecord);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        List<String> roles = service.getUserRoles("user1", "orgA");
+        assertTrue(roles.isEmpty());
+    }
+
+    @Test
+    void getUserRoles_listScope_nonMatchingOrg_returnsEmpty() {
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        List<Map<String, Object>> scopeList = new ArrayList<>();
+        Map<String, Object> scopeEntry = new HashMap<>();
+        scopeEntry.put(Constants.ORGANISATION_ID, "orgB");
+        scopeList.add(scopeEntry);
+        roleRecord.put(Constants.SCOPE, scopeList);
+        roleRecords.add(roleRecord);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        List<String> roles = service.getUserRoles("user1", "orgA");
+        assertTrue(roles.isEmpty());
+    }
+
+    @Test
+    void getUserRoles_blankStringScope_returnsEmpty() {
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        roleRecord.put(Constants.SCOPE, "   ");
+        roleRecords.add(roleRecord);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        List<String> roles = service.getUserRoles("user1", "orgA");
+        assertTrue(roles.isEmpty());
+    }
+
     // ---------------- uploadUserAchievement ----------------
 
     @Test
@@ -867,5 +941,72 @@ class StorageServiceImplTest {
         MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
         SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
         assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_emptyFile_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[0]);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_noExtension_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "imagepng", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_disallowedExtension_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.gif", "image/gif", PNG_BYTES);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_magicByteMismatch_badRequest() {
+        byte[] notAnImage = "plain text content".getBytes();
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", notAnImage);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_detectedTypeNotAllowed_badRequest() {
+        when(serverProperties.getUserAchievementFileUploadAllowedExtensions()).thenReturn(Arrays.asList("jpg"));
+        MockMultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", PNG_BYTES);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_tooFewBytes_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[]{1, 2});
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_tooFewBytes_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[]{1, 2});
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_jpegMagicBytes_success() {
+        byte[] jpegBytes = new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00, 0x01};
+        MockMultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", jpegBytes);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_detectedTypeNotAllowed_badRequest() {
+        when(serverProperties.getProfilePhotoAllowedExtensions()).thenReturn(Arrays.asList("jpg"));
+        MockMultipartFile file = new MockMultipartFile("file", "image.jpg", "image/jpeg", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
     }
 }

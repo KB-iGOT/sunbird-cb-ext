@@ -749,4 +749,52 @@ class CustomSelfRegistrationServiceImplTest {
         assertNotNull(model.getRegistrationstartdate());
         assertNotNull(model.getCreateddatetime());
     }
+
+    // ---------- populateSession (private, invoked via reflection) ----------
+
+    @Test
+    void populateSession_noOrgDetailsFound_throwsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(new ArrayList<>());
+
+        java.lang.reflect.Method method = CustomSelfRegistrationServiceImpl.class
+                .getDeclaredMethod("populateSession", String.class, String.class, String.class);
+        method.setAccessible(true);
+
+        Throwable thrown = null;
+        try {
+            method.invoke(service, "qr-body", "file-path", "org1");
+        } catch (java.lang.reflect.InvocationTargetException e) {
+            thrown = e.getCause();
+            thrown.printStackTrace();
+        }
+
+        assertNotNull(thrown);
+        assertEquals(javax.ws.rs.InternalServerErrorException.class, thrown.getClass());
+    }
+
+    // ---------- isRegistrationQRCodeActive (private, invoked via reflection) ----------
+
+    @Test
+    void isRegistrationQRCodeActive_updateThrows_isLoggedAndIgnored() throws Exception {
+        org.sunbird.org.model.CustomeSelfRegistrationEntity activeEntity = org.sunbird.org.model.CustomeSelfRegistrationEntity
+                .builder()
+                .orgId("org1")
+                .id("qr1")
+                .status(Constants.ACTIVE)
+                .build();
+        when(qrRegistrationCodeRepository.findAllByOrgId("org1")).thenReturn(java.util.Collections.singletonList(activeEntity));
+        org.mockito.Mockito.doThrow(new RuntimeException("update failed"))
+                .when(qrRegistrationCodeRepository).updateRegistrationQrCodeWithStatus(anyString(), anyString(), anyString());
+
+        java.lang.reflect.Method method = CustomSelfRegistrationServiceImpl.class
+                .getDeclaredMethod("isRegistrationQRCodeActive", String.class);
+        method.setAccessible(true);
+
+        // Should not propagate: the exception from updateRegistrationQrCodeWithStatus(...) is
+        // caught and logged inside the forEach, covering that catch branch.
+        method.invoke(service, "org1");
+
+        verify(qrRegistrationCodeRepository).updateRegistrationQrCodeWithStatus("org1", "qr1", "expired");
+    }
 }

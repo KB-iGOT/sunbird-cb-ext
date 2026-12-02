@@ -201,6 +201,131 @@ class AssessmentUtilServiceV2ImplTest {
         assertTrue(result.isEmpty());
     }
 
+    private Map<String, Object> buildMtfOption(String value, String answer) {
+        Map<String, Object> option = new HashMap<>();
+        Map<String, Object> valueObj = new HashMap<>();
+        valueObj.put(Constants.VALUE, value);
+        option.put(Constants.VALUE, valueObj);
+        option.put(Constants.ANSWER, answer);
+        return option;
+    }
+
+    private Map<String, Object> buildMtfAnswerKeyQuestion(String id) {
+        Map<String, Object> q = new HashMap<>();
+        q.put(Constants.IDENTIFIER, id);
+        q.put(Constants.QUESTION_TYPE, Constants.MTF);
+        Map<String, Object> editorState = new HashMap<>();
+        List<Map<String, Object>> options = new ArrayList<>();
+        options.add(buildMtfOption("A", "x"));
+        options.add(buildMtfOption("B", "y"));
+        editorState.put(Constants.OPTIONS, options);
+        q.put(Constants.EDITOR_STATE, editorState);
+        return q;
+    }
+
+    private Map<String, Object> buildMtfUserOption(String index, String selectedAnswer) {
+        Map<String, Object> option = new HashMap<>();
+        option.put(Constants.INDEX, index);
+        option.put(Constants.SELECTED_ANSWER, selectedAnswer);
+        return option;
+    }
+
+    private Map<String, Object> buildMtfUserQuestion(String id) {
+        Map<String, Object> q = new HashMap<>();
+        q.put(Constants.IDENTIFIER, id);
+        q.put(Constants.QUESTION_TYPE, Constants.MTF);
+        Map<String, Object> editorState = new HashMap<>();
+        List<Map<String, Object>> options = new ArrayList<>();
+        options.add(buildMtfUserOption("A", "x"));
+        options.add(buildMtfUserOption("B", "y"));
+        editorState.put(Constants.OPTIONS, options);
+        q.put(Constants.EDITOR_STATE, editorState);
+        return q;
+    }
+
+    @Test
+    void validateQumlAssessment_mtfMultiOptionCorrectAnswerSortsAndMatches() {
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", buildMtfAnswerKeyQuestion("q1"));
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildMtfUserQuestion("q1"));
+
+        Map<String, Object> result = service.validateQumlAssessment(originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.CORRECT));
+        assertEquals(0, result.get(Constants.INCORRECT));
+    }
+
+    private Map<String, Object> buildFtbAnswerKeyQuestion(String id, String answerText) {
+        Map<String, Object> q = new HashMap<>();
+        q.put(Constants.IDENTIFIER, id);
+        q.put(Constants.QUESTION_TYPE, Constants.FTB);
+        Map<String, Object> editorState = new HashMap<>();
+        List<Map<String, Object>> options = new ArrayList<>();
+        Map<String, Object> option = new HashMap<>();
+        option.put(Constants.ANSWER, true);
+        Map<String, Object> valueObj = new HashMap<>();
+        valueObj.put(Constants.BODY, answerText);
+        option.put(Constants.VALUE, valueObj);
+        options.add(option);
+        editorState.put(Constants.OPTIONS, options);
+        q.put(Constants.EDITOR_STATE, editorState);
+        return q;
+    }
+
+    private Map<String, Object> buildFtbUserQuestion(String id, String selectedAnswer) {
+        Map<String, Object> q = new HashMap<>();
+        q.put(Constants.IDENTIFIER, id);
+        q.put(Constants.QUESTION_TYPE, Constants.FTB);
+        Map<String, Object> editorState = new HashMap<>();
+        List<Map<String, Object>> options = new ArrayList<>();
+        Map<String, Object> option = new HashMap<>();
+        option.put(Constants.SELECTED_ANSWER, selectedAnswer);
+        options.add(option);
+        editorState.put(Constants.OPTIONS, options);
+        q.put(Constants.EDITOR_STATE, editorState);
+        return q;
+    }
+
+    @Test
+    void validateQumlAssessment_ftbCorrectAnswerMatches() {
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", buildFtbAnswerKeyQuestion("q1", "blue"));
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildFtbUserQuestion("q1", "blue"));
+
+        Map<String, Object> result = service.validateQumlAssessment(originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.CORRECT));
+    }
+
+    private Map<String, Object> buildLegacyAnswerKeyQuestion(String id, String correctOptionId) {
+        Map<String, Object> q = new HashMap<>();
+        q.put(Constants.IDENTIFIER, id);
+        List<Map<String, Object>> options = new ArrayList<>();
+        Map<String, Object> opt1 = new HashMap<>();
+        opt1.put(Constants.IS_CORRECT, true);
+        opt1.put(Constants.OPTION_ID, correctOptionId);
+        options.add(opt1);
+        q.put(Constants.OPTIONS, options);
+        return q;
+    }
+
+    @Test
+    void validateQumlAssessment_legacyAnswerKeyWithoutQuestionTypeMatchesCorrectOption() {
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", buildLegacyAnswerKeyQuestion("q1", "0"));
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildUserMcqQuestion("q1", "0"));
+
+        Map<String, Object> result = service.validateQumlAssessment(originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.CORRECT));
+    }
+
     // ---------- validateQumlAssessmentV2 ----------
 
     private Map<String, Object> buildQuestionSetDetailsMap(String assessmentType, Integer minPassPercent, int totalMarks,
