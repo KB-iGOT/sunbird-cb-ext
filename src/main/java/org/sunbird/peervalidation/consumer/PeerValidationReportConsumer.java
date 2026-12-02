@@ -577,7 +577,8 @@ public class PeerValidationReportConsumer {
     private int countLinesInFile(File file) {
         int lines = 0;
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
-            while (reader.readLine() != null) {
+            String line;
+            while ((line = reader.readLine()) != null) {
                 lines++;
             }
         } catch (IOException e) {
