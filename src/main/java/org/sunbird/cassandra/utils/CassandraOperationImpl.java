@@ -10,7 +10,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.helper.cassandra.CassandraConnectionManager;
 import org.sunbird.common.model.SBApiResponse;
@@ -25,8 +24,13 @@ public class CassandraOperationImpl implements CassandraOperation {
 
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
 
-	@Autowired
-  	CassandraConnectionManager connectionManager;
+	
+  	private final CassandraConnectionManager connectionManager;
+
+	public CassandraOperationImpl(CassandraConnectionManager connectionManager) {
+		   
+		   this.connectionManager = connectionManager;
+	}
 
 	@Override
 	public SBApiResponse insertRecord(String keyspaceName, String tableName, Map<String, Object> request) {

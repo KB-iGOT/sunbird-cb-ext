@@ -13,7 +13,6 @@ import java.util.UUID;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -38,8 +37,13 @@ public class BudgetServiceImpl implements BudgetService {
 	private SimpleDateFormat dateFormatter = new SimpleDateFormat(Constants.DATE_FORMAT);
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	
+	private final CassandraOperation cassandraOperation;
+
+	public BudgetServiceImpl(CassandraOperation cassandraOperation) {
+
+		this.cassandraOperation = cassandraOperation;
+	}
 
 	@Override
 	public SBApiResponse submitBudgetDetails(BudgetInfo data, String userId) throws Exception {

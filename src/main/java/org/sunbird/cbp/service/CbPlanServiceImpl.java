@@ -16,7 +16,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.sunbird.cassandra.utils.CassandraOperation;
@@ -48,29 +47,34 @@ public class CbPlanServiceImpl implements CbPlanService {
 
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
+    private final CassandraOperation cassandraOperation;
+    private final UserUtilityService userUtilityService;
+    private final ContentService contentService;
+    private final CbExtServerProperties serverProperties;
+    private final ObjectMapper mapper;
+    private final Producer kafkaProducer;
+    private final CbExtServerProperties cbExtServerProperties;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+public CbPlanServiceImpl(
+        AccessTokenValidator accessTokenValidator,
+        CassandraOperation cassandraOperation,
+        UserUtilityService userUtilityService,
+        ContentService contentService,
+        CbExtServerProperties serverProperties,
+        ObjectMapper mapper,
+        Producer kafkaProducer,
+        CbExtServerProperties cbExtServerProperties) {
 
-    @Autowired
-    UserUtilityService userUtilityService;
-
-    @Autowired
-    ContentService contentService;
-
-    @Autowired
-    CbExtServerProperties serverProperties;
-
-    ObjectMapper mapper = new ObjectMapper();
-
-    @Autowired
-    Producer kafkaProducer;
-
-    @Autowired
-    private CbExtServerProperties cbExtServerProperties;
-
+    this.accessTokenValidator = accessTokenValidator;
+    this.cassandraOperation = cassandraOperation;
+    this.userUtilityService = userUtilityService;
+    this.contentService = contentService;
+    this.serverProperties = serverProperties;
+    this.mapper = mapper;
+    this.kafkaProducer = kafkaProducer;
+    this.cbExtServerProperties = cbExtServerProperties;
+}
     @Override
     public SBApiResponse createCbPlan(SunbirdApiRequest request, String userOrgId, String authUserToken) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_CB_PLAN_CREATE);

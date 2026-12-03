@@ -16,7 +16,6 @@ import org.sunbird.common.util.Constants;
 import org.sunbird.core.producer.Producer;
 import org.sunbird.user.service.UserUtilityService;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -50,23 +49,18 @@ class CbPlanServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new CbPlanServiceImpl();
-        service.accessTokenValidator = accessTokenValidator;
-        service.cassandraOperation = cassandraOperation;
-        service.userUtilityService = userUtilityService;
-        service.contentService = contentService;
-        service.serverProperties = serverProperties;
-        service.kafkaProducer = kafkaProducer;
-        setPrivateField("cbExtServerProperties", cbExtServerProperties);
+        service = new CbPlanServiceImpl(
+                accessTokenValidator,
+                cassandraOperation,
+                userUtilityService,
+                contentService,
+                serverProperties,
+                new ObjectMapper(),
+                kafkaProducer,
+                cbExtServerProperties);
 
         when(serverProperties.getCbPlanUpdatePublishAuthorizedRoles())
                 .thenReturn(Collections.singletonList("ORG_ADMIN"));
-    }
-
-    private void setPrivateField(String name, Object value) throws Exception {
-        Field field = CbPlanServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // -------------------- helpers --------------------

@@ -1,13 +1,14 @@
 package org.sunbird.assessment.repo;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.cassandra.core.CassandraBatchOperations;
 import org.springframework.data.cassandra.core.CassandraOperations;
 
 public class UserAssessmentMasterRepositoryImpl implements UserAssessmentMasterRepositoryCustom {
 
-	@Autowired
-	CassandraOperations cassandraOperations;
+	private final CassandraOperations cassandraOperations;
+
+    public UserAssessmentMasterRepositoryImpl(CassandraOperations cassandraOperations) {
+        this.cassandraOperations = cassandraOperations;
+    }
 
 	/*
 	 * (non-Javadoc)

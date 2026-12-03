@@ -32,10 +32,7 @@ class CatalogControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new CatalogController();
-        java.lang.reflect.Field field = CatalogController.class.getDeclaredField("catalogService");
-        field.setAccessible(true);
-        field.set(controller, catalogService);
+        controller = new CatalogController(catalogService);
     }
 
     @Test

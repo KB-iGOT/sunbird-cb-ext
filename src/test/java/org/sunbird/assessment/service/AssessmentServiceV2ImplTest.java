@@ -44,16 +44,9 @@ class AssessmentServiceV2ImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AssessmentServiceV2Impl();
         realMapper = new ObjectMapper();
-        setField("assessUtilServ", assessUtilServ);
-        setField("serverProperties", serverProperties);
-        setField("kafkaProducer", kafkaProducer);
-        setField("assessmentRepository", assessmentRepository);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("mapper", realMapper);
-        setField("accessTokenValidator", accessTokenValidator);
+        service = new AssessmentServiceV2Impl(assessUtilServ, serverProperties, kafkaProducer, assessmentRepository,
+                redisCacheMgr, outboundRequestHandlerService, realMapper, accessTokenValidator);
 
         when(serverProperties.getAssessmentLevelParams()).thenReturn(Arrays.asList(
                 Constants.IDENTIFIER, Constants.PRIMARY_CATEGORY, Constants.EXPECTED_DURATION,

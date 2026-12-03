@@ -55,18 +55,10 @@ class AssessmentServiceV5ImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AssessmentServiceV5Impl();
         realMapper = new ObjectMapper();
-        setField("serverProperties", serverProperties);
-        setField("kafkaProducer", kafkaProducer);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("assessUtilServ", assessUtilServ);
-        setField("mapper", realMapper);
-        setField("assessmentRepository", assessmentRepository);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("contentService", contentService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("producer", producer);
+        service = new AssessmentServiceV5Impl(serverProperties, kafkaProducer, outboundRequestHandlerService,
+                assessUtilServ, realMapper, assessmentRepository, accessTokenValidator, contentService,
+                cassandraOperation, producer);
 
         when(serverProperties.getAssessmentLevelParams()).thenReturn(Arrays.asList(
                 Constants.IDENTIFIER, Constants.PRIMARY_CATEGORY, Constants.ASSESSMENT_TYPE,
@@ -82,12 +74,6 @@ class AssessmentServiceV5ImplTest {
         when(serverProperties.getUpdateOrgPath()).thenReturn("/update/org");
         when(serverProperties.getQuestionSetPublish()).thenReturn("/publish");
         when(serverProperties.getAssessmentHost()).thenReturn("http://assessment-host");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentServiceV5Impl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // ---------- builders ----------

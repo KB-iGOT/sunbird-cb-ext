@@ -6,7 +6,6 @@ import java.util.*;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.codehaus.plexus.util.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -32,23 +31,28 @@ public class ContentServiceImpl implements ContentService {
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CbExtServerProperties serverConfig;
+    private final ObjectMapper mapper;
+    private final RedisCacheMgr redisCacheMgr;
+    private final DataCacheMgr dataCacheMgr;
+    private final CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+public ContentServiceImpl(
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties serverConfig,
+        ObjectMapper mapper,
+        RedisCacheMgr redisCacheMgr,
+        DataCacheMgr dataCacheMgr,
+        CbExtServerProperties cbExtServerProperties) {
 
-	@Autowired
-	private ObjectMapper mapper;
-
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
-
-	@Autowired
-	DataCacheMgr dataCacheMgr;
-
-	@Autowired
-	CbExtServerProperties cbExtServerProperties;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.serverConfig = serverConfig;
+    this.mapper = mapper;
+    this.redisCacheMgr = redisCacheMgr;
+    this.dataCacheMgr = dataCacheMgr;
+    this.cbExtServerProperties = cbExtServerProperties;
+}
 
 	public SunbirdApiResp getHeirarchyResponse(String contentId) {
 		StringBuilder url = new StringBuilder();

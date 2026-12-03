@@ -37,11 +37,8 @@ class AssessmentRepositoryImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        repository = new AssessmentRepositoryImpl();
-        setField("userAssessmentSummaryRepo", userAssessmentSummaryRepo);
-        setField("userAssessmentMasterRepo", userAssessmentMasterRepo);
-        setField("userQuizMasterRepo", userQuizMasterRepo);
-        setField("cassandraOperation", cassandraOperation);
+        repository = new AssessmentRepositoryImpl(
+                userAssessmentSummaryRepo, userAssessmentMasterRepo, userQuizMasterRepo, cassandraOperation);
     }
 
     private void setField(String name, Object value) throws Exception {

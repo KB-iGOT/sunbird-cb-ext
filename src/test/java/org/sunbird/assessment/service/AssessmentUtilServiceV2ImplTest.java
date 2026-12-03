@@ -51,14 +51,10 @@ class AssessmentUtilServiceV2ImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AssessmentUtilServiceV2Impl();
         realMapper = new ObjectMapper();
-        setField("serverProperties", serverProperties);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("mapper", realMapper);
-        setField("cassandraOperation", cassandraOperation);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("contentService", contentService);
+        service = new AssessmentUtilServiceV2Impl(
+                serverProperties, outboundRequestHandlerService, realMapper,
+                cassandraOperation, redisCacheMgr, contentService);
 
         when(serverProperties.getAssessmentQuestionParams()).thenReturn(Arrays.asList(
                 Constants.IDENTIFIER, Constants.PRIMARY_CATEGORY, Constants.QUESTION_TYPE));

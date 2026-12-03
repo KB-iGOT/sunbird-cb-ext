@@ -48,20 +48,8 @@ class AssessmentServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AssessmentServiceImpl();
-        setField("repository", repository);
-        setField("contentService", contentService);
-        setField("userUtilService", userUtilService);
-        setField("assessUtilServ", assessUtilServ);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("extServerProperties", extServerProperties);
-        setField("redisCacheMgr", redisCacheMgr);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
+        service = new AssessmentServiceImpl(repository, contentService, userUtilService, assessUtilServ,
+                outboundRequestHandlerService, extServerProperties, redisCacheMgr);
     }
 
     private AssessmentSubmissionDTO buildSubmission(boolean isAssessment, String identifier, String title) {

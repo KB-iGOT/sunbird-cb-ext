@@ -27,8 +27,7 @@ class ExploreCourseControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new ExploreCourseController();
-        controller.courseService = courseService;
+        controller = new ExploreCourseController(courseService);
     }
 
     private SBApiResponse okResponse() {

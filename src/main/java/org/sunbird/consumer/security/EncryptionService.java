@@ -2,7 +2,6 @@ package org.sunbird.consumer.security;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.util.CbExtServerProperties;
 
@@ -15,8 +14,13 @@ import java.security.Key;
 public class EncryptionService {
     private static Logger log = LoggerFactory.getLogger(EncryptionService.class);
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    
+    private final CbExtServerProperties serverProperties;
+
+    public EncryptionService(CbExtServerProperties serverProperties) {
+
+           this.serverProperties = serverProperties;
+    }
 
 
     private static Cipher c;

@@ -42,12 +42,8 @@ class ExploreCourseServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new ExploreCourseServiceImpl();
-        service.cassandraOperation = cassandraOperation;
-        service.redisCacheMgr = redisCacheMgr;
-        service.serverProperties = serverProperties;
-        service.outboundRequestHandlerService = outboundRequestHandlerService;
-        service.accessTokenValidator = accessTokenValidator;
+        service = new ExploreCourseServiceImpl(cassandraOperation, redisCacheMgr, serverProperties,
+                outboundRequestHandlerService, accessTokenValidator);
 
         when(serverProperties.getKmBaseHost()).thenReturn("http://km");
         when(serverProperties.getKmBaseContentSearch()).thenReturn("/contentsearch");

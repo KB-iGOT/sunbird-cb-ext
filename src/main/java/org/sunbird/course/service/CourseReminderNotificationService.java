@@ -5,7 +5,6 @@ import com.google.gson.Gson;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -27,17 +26,22 @@ public class CourseReminderNotificationService {
 	private static final CbExtLogger logger = new CbExtLogger(CourseReminderNotificationService.class.getName());
 	private Map<String, CourseDetails> courseIdAndCourseNameMap = new HashMap<>();
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
+    private final CbExtServerProperties serverProperties;
+    private final NotificationUtil notificationUtil;
+    private final PropertiesConfig configuration;
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+public CourseReminderNotificationService(
+        CassandraOperation cassandraOperation,
+        CbExtServerProperties serverProperties,
+        NotificationUtil notificationUtil,
+        PropertiesConfig configuration) {
 
-	@Autowired
-	NotificationUtil notificationUtil;
-
-	@Autowired
-	PropertiesConfig configuration;
+    this.cassandraOperation = cassandraOperation;
+    this.serverProperties = serverProperties;
+    this.notificationUtil = notificationUtil;
+    this.configuration = configuration;
+}
 
 	public void initiateCourseReminderEmail() {
 		logger.info("CourseReminderNotificationService:: initiateCourseReminderEmail: Started");

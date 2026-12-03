@@ -11,7 +11,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ObjectUtils;
@@ -33,25 +32,31 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 
 	private static final String ERROR_VERIFYING_ASSESSMENT = "Error when verifying assessment. Error : ";
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final ObjectMapper mapper;
+    private final CassandraOperation cassandraOperation;
+    private final RedisCacheMgr redisCacheMgr;
+    private final ContentService contentService;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final Logger logger =
+        LoggerFactory.getLogger(AssessmentUtilServiceV2Impl.class);
 
-	@Autowired
-	ObjectMapper mapper;
+public AssessmentUtilServiceV2Impl(
+        CbExtServerProperties serverProperties,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        ObjectMapper mapper,
+        CassandraOperation cassandraOperation,
+        RedisCacheMgr redisCacheMgr,
+        ContentService contentService) {
 
-	@Autowired
-	CassandraOperation cassandraOperation;
-
-	private Logger logger = LoggerFactory.getLogger(AssessmentUtilServiceV2Impl.class);
-
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
-
-	@Autowired
-	ContentService contentService;
+    this.serverProperties = serverProperties;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.mapper = mapper;
+    this.cassandraOperation = cassandraOperation;
+    this.redisCacheMgr = redisCacheMgr;
+    this.contentService = contentService;
+}
 
 	public Map<String, Object> validateQumlAssessment(List<String> originalQuestionList,
 													  List<Map<String, Object>> userQuestionList,Map<String,Object> questionMap) {

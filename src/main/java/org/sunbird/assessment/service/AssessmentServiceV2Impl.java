@@ -13,7 +13,6 @@ import org.joda.time.DateTime;
 import org.mortbay.util.ajax.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -41,29 +40,39 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
 
     private static final String COMPETENCIES_V3 = "competencies_v3";
 
-    @Autowired
-    AssessmentUtilServiceV2 assessUtilServ;
+    
+    private final AssessmentUtilServiceV2 assessUtilServ;
+    private final CbExtServerProperties serverProperties;
+    private final Producer kafkaProducer;
+    private final AssessmentRepository assessmentRepository;
+    private final RedisCacheMgr redisCacheMgr;
+    private final  OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final ObjectMapper mapper;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    public AssessmentServiceV2Impl (
+         AssessmentUtilServiceV2 assessUtilServ,
+        CbExtServerProperties serverProperties,
+        Producer kafkaProducer,
+        AssessmentRepository assessmentRepository,
+        RedisCacheMgr redisCacheMgr,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        ObjectMapper mapper,
+        AccessTokenValidator accessTokenValidator) {
 
-    @Autowired
-    Producer kafkaProducer;
+            this.assessUtilServ = assessUtilServ;
+            this.serverProperties = serverProperties;
+            this.kafkaProducer = kafkaProducer;
+            this.assessmentRepository = assessmentRepository;
+            this.redisCacheMgr = redisCacheMgr;
+            this.outboundRequestHandlerService = outboundRequestHandlerService;
+            this.mapper = mapper;
+            this.accessTokenValidator = accessTokenValidator;
+        }
+    
 
-    @Autowired
-    AssessmentRepository assessmentRepository;
-
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
-
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-    @Autowired
-    ObjectMapper mapper;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    
+    
 
     public SBApiResponse readAssessment(String assessmentIdentifier, String token) {
         logger.info("AssessmentServiceV2Impl::readAssessment... Started");

@@ -59,13 +59,9 @@ class CalendarBulkUploadServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new CalendarBulkUploadServiceImpl();
-        service.storageService = storageService;
-        service.kafkaProducer = kafkaProducer;
-        service.cassandraOperation = cassandraOperation;
-        service.accessTokenValidator = accessTokenValidator;
-        service.serverConfig = serverConfig;
-        service.eventUtilityService = eventUtilityService;
+        service = new CalendarBulkUploadServiceImpl(
+                storageService, kafkaProducer, cassandraOperation,
+                accessTokenValidator, serverConfig, eventUtilityService);
         service.objectMapper = new ObjectMapper();
 
         when(serverConfig.getCalendarEventBulkUploadContainerName()).thenReturn("calendar-container");

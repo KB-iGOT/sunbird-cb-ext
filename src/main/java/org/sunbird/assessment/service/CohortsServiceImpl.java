@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections.MapUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -43,26 +42,31 @@ public class CohortsServiceImpl implements CohortsService {
 	public static final String TS_CREATED = "ts_created";
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	UserUtilityService userUtilService;
+	private final UserUtilityService userUtilService;
+    private final ContentService contentService;
+    private final UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CbExtServerProperties cbExtServerProperties;
+    private final CassandraOperation cassandraOperation;
+    private final IndexerService indexerService;
 
-	@Autowired
-	ContentService contentService;
+public CohortsServiceImpl(
+        UserUtilityService userUtilService,
+        ContentService contentService,
+        UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties cbExtServerProperties,
+        CassandraOperation cassandraOperation,
+        IndexerService indexerService) {
 
-	@Autowired
-	UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo;
-
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-	@Autowired
-	CbExtServerProperties cbExtServerProperties;
-
-	@Autowired
-	CassandraOperation cassandraOperation;
-
-	@Autowired
-	IndexerService indexerService;
+    this.userUtilService = userUtilService;
+    this.contentService = contentService;
+    this.userAssessmentTopPerformerRepo = userAssessmentTopPerformerRepo;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.cbExtServerProperties = cbExtServerProperties;
+    this.cassandraOperation = cassandraOperation;
+    this.indexerService = indexerService;
+}
 
 	@Override
 	public List<CohortUsers> getTopPerformers(String rootOrg, String contentId, String userId, int count) {

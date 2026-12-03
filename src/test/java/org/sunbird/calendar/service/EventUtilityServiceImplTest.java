@@ -28,9 +28,7 @@ class EventUtilityServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new EventUtilityServiceImpl();
-        service.outboundRequestHandlerService = outboundRequestHandlerService;
-        service.props = props;
+        service = new EventUtilityServiceImpl(outboundRequestHandlerService, props);
 
         when(props.getContentHost()).thenReturn("http://content-host");
         when(props.getEventCreateAPI()).thenReturn("/event/create");

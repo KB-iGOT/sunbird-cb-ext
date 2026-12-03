@@ -9,7 +9,6 @@ import org.apache.commons.collections.MapUtils;
 import org.codehaus.plexus.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -36,20 +35,25 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 
 	private Logger logger = LoggerFactory.getLogger(ExploreCourseServiceImpl.class);
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
+    private final RedisCacheMgr redisCacheMgr;
+    private final CbExtServerProperties serverProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
+public ExploreCourseServiceImpl(
+        CassandraOperation cassandraOperation,
+        RedisCacheMgr redisCacheMgr,
+        CbExtServerProperties serverProperties,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        AccessTokenValidator accessTokenValidator) {
 
-	@Autowired
-	CbExtServerProperties serverProperties;
-
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-	@Autowired
-	AccessTokenValidator accessTokenValidator;
+    this.cassandraOperation = cassandraOperation;
+    this.redisCacheMgr = redisCacheMgr;
+    this.serverProperties = serverProperties;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.accessTokenValidator = accessTokenValidator;
+}
 
 	@Override
 	public SBApiResponse getExploreCourseListWithToken(String authToken) {

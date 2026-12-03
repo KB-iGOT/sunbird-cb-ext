@@ -32,9 +32,7 @@ class OffensiveDataFlagServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new OffensiveDataFlagServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-        setField("accessTokenValidator", accessTokenValidator);
+        service = new OffensiveDataFlagServiceImpl(cassandraOperation, accessTokenValidator);
     }
 
     private void setField(String name, Object value) throws Exception {

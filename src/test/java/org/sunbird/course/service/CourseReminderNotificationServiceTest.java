@@ -43,11 +43,7 @@ class CourseReminderNotificationServiceTest {
 	@BeforeEach
 	void setUp() {
 		MockitoAnnotations.openMocks(this);
-		service = new CourseReminderNotificationService();
-		service.cassandraOperation = cassandraOperation;
-		service.serverProperties = serverProperties;
-		service.notificationUtil = notificationUtil;
-		service.configuration = configuration;
+		service = new CourseReminderNotificationService(cassandraOperation, serverProperties, notificationUtil, configuration);
 	}
 
 	@Test

@@ -38,17 +38,8 @@ class AssessmentControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new AssessmentController();
-        setField("assessmentService", assessmentService);
-        setField("assessmentServiceV2", assessmentServiceV2);
-        setField("assessmentServiceV4", assessmentServiceV4);
-        setField("assessmentServiceV5", assessmentServiceV5);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentController.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(controller, value);
+        controller = new AssessmentController(assessmentService, assessmentServiceV2, assessmentServiceV4,
+                assessmentServiceV5);
     }
 
     private SBApiResponse sbResponse(HttpStatus status) {

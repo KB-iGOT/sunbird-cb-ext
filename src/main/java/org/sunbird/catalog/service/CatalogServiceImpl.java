@@ -7,7 +7,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -37,14 +36,19 @@ public class CatalogServiceImpl {
 	private static final String CATEGORY_QUERY_PARAM = "&category=";
 	private static final String FAILED_TO_CREATE_SECTOR_MSG = "Failed to create sector.";
 
-	@Autowired
-	RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
+    private final CbExtServerProperties extServerProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerServiceImpl;
 
-	@Autowired
-	private CbExtServerProperties extServerProperties;
+public CatalogServiceImpl(
+        RestTemplate restTemplate,
+        CbExtServerProperties extServerProperties,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerServiceImpl) {
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerServiceImpl;
+    this.restTemplate = restTemplate;
+    this.extServerProperties = extServerProperties;
+    this.outboundRequestHandlerServiceImpl = outboundRequestHandlerServiceImpl;
+}
 
 	public Catalog getCatalog(String authUserToken, boolean isEnrichConsumption) {
 		return fetchCatalog(authUserToken, isEnrichConsumption);

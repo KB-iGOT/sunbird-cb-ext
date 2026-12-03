@@ -8,7 +8,6 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -23,8 +22,13 @@ public class NotificationUtil {
 	private static final Logger logger = LoggerFactory.getLogger(NotificationUtil.class);
 	private static final String EXCEPTION = "Exception in Send Notification %s";
 
-	@Autowired
-	RestTemplate restTemplate;
+	
+	private final RestTemplate restTemplate;
+
+	public NotificationUtil(RestTemplate restTemplate) {
+
+		   this.restTemplate = restTemplate;
+	}
 
 	public void sendNotification(List<String> sendTo, Map<String, Object> params, String senderMail,
 			String notificationUrl, String emailTemplate, String emailSubject) {

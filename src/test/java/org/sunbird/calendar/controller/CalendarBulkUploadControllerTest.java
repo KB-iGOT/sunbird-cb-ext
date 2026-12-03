@@ -27,8 +27,7 @@ class CalendarBulkUploadControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new CalendarBulkUploadController();
-        setField("calendarBulkUploadService", calendarBulkUploadService);
+        controller = new CalendarBulkUploadController(calendarBulkUploadService);
     }
 
     private void setField(String name, Object value) throws Exception {

@@ -70,14 +70,9 @@ class KafkaConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        kafkaConsumer = new KafkaConsumer();
-        setField("cassandraOperation", cassandraOperation);
-        setField("mapper", new ObjectMapper());
-        setField("restTemplate", restTemplate);
-        setField("storageService", storageService);
-        setField("serverProperties", serverProperties);
-        setField("encryptionService", encryptionService);
-        setField("kafkaProducer", kafkaProducer);
+        kafkaConsumer = new KafkaConsumer(
+                cassandraOperation, new ObjectMapper(), restTemplate, storageService,
+                serverProperties, encryptionService, kafkaProducer);
 
         when(serverProperties.getPublicUserAssessmentTableName()).thenReturn("public_user_assessment");
         when(serverProperties.getSpringKafkaPublicAssessmentNotificationTopicName()).thenReturn("notify-topic");

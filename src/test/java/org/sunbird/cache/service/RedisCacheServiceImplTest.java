@@ -29,10 +29,7 @@ class RedisCacheServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new RedisCacheServiceImpl();
-        java.lang.reflect.Field field = RedisCacheServiceImpl.class.getDeclaredField("redisCache");
-        field.setAccessible(true);
-        field.set(service, redisCache);
+        service = new RedisCacheServiceImpl(redisCache);
     }
 
     @Test

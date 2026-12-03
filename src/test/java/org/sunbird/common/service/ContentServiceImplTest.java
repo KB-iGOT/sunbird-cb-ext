@@ -41,7 +41,6 @@ class ContentServiceImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        service = new ContentServiceImpl();
         outboundRequestHandlerService = mock(OutboundRequestHandlerServiceImpl.class);
         serverConfig = new CbExtServerProperties();
         redisCacheMgr = mock(RedisCacheMgr.class);
@@ -65,12 +64,8 @@ class ContentServiceImplTest {
         serverConfig.setDefaultContentProperties("name,status");
         serverConfig.setProgressUpdateEndPoint("/progress/update");
 
-        setField(service, "outboundRequestHandlerService", outboundRequestHandlerService);
-        setField(service, "serverConfig", serverConfig);
-        setField(service, "mapper", new ObjectMapper());
-        setField(service, "redisCacheMgr", redisCacheMgr);
-        setField(service, "dataCacheMgr", dataCacheMgr);
-        setField(service, "cbExtServerProperties", serverConfig);
+        service = new ContentServiceImpl(outboundRequestHandlerService, serverConfig, new ObjectMapper(),
+                redisCacheMgr, dataCacheMgr, serverConfig);
     }
 
     private Map<String, Object> sunbirdApiRespMap(String responseCode) {

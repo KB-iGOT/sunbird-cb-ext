@@ -37,11 +37,8 @@ class OutboundRequestHandlerServiceImplTest {
         // Enable debug logging for the service's logger so the isDebugEnabled() branches
         // (captured once at CbExtLogger construction time, below) are exercised too.
         Configurator.setLevel(OutboundRequestHandlerServiceImpl.class.getName(), Level.DEBUG);
-        service = new OutboundRequestHandlerServiceImpl();
         restTemplate = mock(RestTemplate.class);
-        Field field = OutboundRequestHandlerServiceImpl.class.getDeclaredField("restTemplate");
-        field.setAccessible(true);
-        field.set(service, restTemplate);
+        service = new OutboundRequestHandlerServiceImpl(restTemplate);
     }
 
     private HttpClientErrorException clientErrorWithBody(String json) {

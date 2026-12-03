@@ -4,7 +4,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -19,10 +18,18 @@ import static org.sunbird.common.util.Constants.*;
 @Service
 public class EventUtilityServiceImpl implements EventUtilityService {
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-    @Autowired
-    CbExtServerProperties props;
+    
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CbExtServerProperties props;
+
+    public EventUtilityServiceImpl(
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties props
+    ) {
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.props = props;
+    }
+
     private Logger logger = LoggerFactory.getLogger(EventUtilityServiceImpl.class);
     @Override
     public Map<String, Object> createEvent(Map<String, Object> eventMap, String userToken) {

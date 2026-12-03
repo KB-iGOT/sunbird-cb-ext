@@ -21,10 +21,7 @@ class EncryptionServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        encryptionService = new EncryptionService();
-        java.lang.reflect.Field field = EncryptionService.class.getDeclaredField("serverProperties");
-        field.setAccessible(true);
-        field.set(encryptionService, serverProperties);
+        encryptionService = new EncryptionService(serverProperties);
     }
 
     @Test

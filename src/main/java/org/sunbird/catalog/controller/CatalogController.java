@@ -1,6 +1,5 @@
 package org.sunbird.catalog.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,8 +12,14 @@ import java.util.Map;
 @RestController
 @RequestMapping("/v1/catalog")
 public class CatalogController {
-	@Autowired
-	private CatalogServiceImpl catalogService;
+
+	
+	private final CatalogServiceImpl catalogService;
+
+	public CatalogController(CatalogServiceImpl catalogService) {
+		   
+		   this.catalogService = catalogService;
+	}
 
 	@GetMapping("/")
 	public ResponseEntity<Catalog> getCatalog(@RequestHeader("x-authenticated-user-token") String authUserToken,

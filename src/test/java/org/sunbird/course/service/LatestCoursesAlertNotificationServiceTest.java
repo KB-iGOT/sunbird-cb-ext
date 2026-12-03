@@ -51,10 +51,7 @@ class LatestCoursesAlertNotificationServiceTest {
 	@BeforeEach
 	void setUp() {
 		MockitoAnnotations.openMocks(this);
-		service = new LatestCoursesAlertNotificationService();
-		service.serverProperties = serverProperties;
-		service.notificationUtil = notificationUtil;
-		service.cassandraOperation = cassandraOperation;
+		service = new LatestCoursesAlertNotificationService(serverProperties, notificationUtil, cassandraOperation);
 	}
 
 	private Content buildContent(String identifier, String name, String poster, String duration) {

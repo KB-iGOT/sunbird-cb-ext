@@ -53,14 +53,9 @@ class CohortsServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new CohortsServiceImpl();
-        setField("userUtilService", userUtilService);
-        setField("contentService", contentService);
-        setField("userAssessmentTopPerformerRepo", userAssessmentTopPerformerRepo);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("cassandraOperation", cassandraOperation);
-        setField("indexerService", indexerService);
+        service = new CohortsServiceImpl(
+                userUtilService, contentService, userAssessmentTopPerformerRepo,
+                outboundRequestHandlerService, cbExtServerProperties, cassandraOperation, indexerService);
     }
 
     private void setField(String name, Object value) throws Exception {

@@ -44,11 +44,8 @@ class CbplanContentConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new CbplanContentConsumer();
-        setField("configuration", configuration);
-        setField("outboundReqService", outboundReqService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("userService", userService);
+        consumer = new CbplanContentConsumer(configuration, outboundReqService, new ObjectMapper(),
+                cassandraOperation, userService);
 
         when(configuration.getLmsServiceHost()).thenReturn("http://lms");
         when(configuration.getLmsUserSearchEndPoint()).thenReturn("/search");

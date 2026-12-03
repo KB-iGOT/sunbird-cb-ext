@@ -6,7 +6,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -30,26 +29,31 @@ import java.util.concurrent.CompletableFuture;
 public class KafkaConsumer {
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
+    private final ObjectMapper mapper;
+    private final RestTemplate restTemplate;
+    private final StorageService storageService;
+    private final CbExtServerProperties serverProperties;
+    private final EncryptionService encryptionService;
+    private final KafkaProducer kafkaProducer;
 
-    @Autowired
-    private ObjectMapper mapper;
+public KafkaConsumer(
+        CassandraOperation cassandraOperation,
+        ObjectMapper mapper,
+        RestTemplate restTemplate,
+        StorageService storageService,
+        CbExtServerProperties serverProperties,
+        EncryptionService encryptionService,
+        KafkaProducer kafkaProducer) {
 
-    @Autowired
-    private RestTemplate restTemplate;
-
-    @Autowired
-    private StorageService storageService;
-
-    @Autowired
-    CbExtServerProperties serverProperties;
-
-    @Autowired
-    EncryptionService encryptionService;
-
-    @Autowired
-    KafkaProducer kafkaProducer;
+    this.cassandraOperation = cassandraOperation;
+    this.mapper = mapper;
+    this.restTemplate = restTemplate;
+    this.storageService = storageService;
+    this.serverProperties = serverProperties;
+    this.encryptionService = encryptionService;
+    this.kafkaProducer = kafkaProducer;
+}
 
     @KafkaListener(topics = "${spring.kafka.public.assessment.topic.name}", groupId = "${spring.kafka.public.assessment.consumer.group.id}")
     public void publicAssessmentCertificateEmailNotification(ConsumerRecord<String, String> data) throws IOException {

@@ -11,7 +11,6 @@ import org.apache.commons.lang.StringUtils;
 import org.mortbay.util.ajax.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -41,35 +40,41 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
     private static final String ASSESSMENT_READ_HAS_DETAILS_MSG = "Assessment read... user has details... ";
     private static final String ERROR_WHILE_READING_ASSESSMENT_MSG = "Error while reading assessment. Exception: %s";
     private static final String COMPETENCIES_V3_KEY = "competencies_v3";
-    @Autowired
-    CbExtServerProperties serverProperties;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final CbExtServerProperties serverProperties;
+    private final Producer kafkaProducer;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final AssessmentUtilServiceV2 assessUtilServ;
+    private final ObjectMapper mapper;
+    private final AssessmentRepository assessmentRepository;
+    private final AccessTokenValidator accessTokenValidator;
+    private final ContentService contentService;
+    private final CassandraOperation cassandraOperation;
+    private final Producer producer;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+public AssessmentServiceV5Impl(
+        CbExtServerProperties serverProperties,
+        Producer kafkaProducer,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        AssessmentUtilServiceV2 assessUtilServ,
+        ObjectMapper mapper,
+        AssessmentRepository assessmentRepository,
+        AccessTokenValidator accessTokenValidator,
+        ContentService contentService,
+        CassandraOperation cassandraOperation,
+        Producer producer) {
 
-    @Autowired
-    AssessmentUtilServiceV2 assessUtilServ;
-
-    @Autowired
-    ObjectMapper mapper;
-
-    @Autowired
-    AssessmentRepository assessmentRepository;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
-
-    @Autowired
-    ContentService contentService;
-  
-    @Autowired
-    CassandraOperation cassandraOperation;
-
-    @Autowired
-    private Producer producer;
+    this.serverProperties = serverProperties;
+    this.kafkaProducer = kafkaProducer;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.assessUtilServ = assessUtilServ;
+    this.mapper = mapper;
+    this.assessmentRepository = assessmentRepository;
+    this.accessTokenValidator = accessTokenValidator;
+    this.contentService = contentService;
+    this.cassandraOperation = cassandraOperation;
+    this.producer = producer;
+}
 
     @Override
     public SBApiResponse retakeAssessment(String assessmentIdentifier, String token,Boolean editMode) {

@@ -3,7 +3,6 @@ package org.sunbird.bpreports.service;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -39,23 +38,28 @@ public class BPReportsServiceImpl implements BPReportsService {
     private static final String ERROR_WHILE_PROCESSING_THE_REQUEST = "Error while processing the request";
     private static final String ERROR_WHILE_INSERTING_RECORD_IN_THE_DB = "Error while inserting record in the DB";
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
+    private final UserUtilityService userUtilityService;
+    private final CassandraOperationImpl cassandraOperation;
+    private final Producer kafkaProducer;
+    private final CbExtServerProperties serverProperties;
+    private final StorageService storageService;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+public BPReportsServiceImpl(
+        AccessTokenValidator accessTokenValidator,
+        UserUtilityService userUtilityService,
+        CassandraOperationImpl cassandraOperation,
+        Producer kafkaProducer,
+        CbExtServerProperties serverProperties,
+        StorageService storageService) {
 
-    @Autowired
-    private CassandraOperationImpl cassandraOperation;
-
-    @Autowired
-    Producer kafkaProducer;
-
-    @Autowired
-    CbExtServerProperties serverProperties;
-
-    @Autowired
-    StorageService storageService;
+    this.accessTokenValidator = accessTokenValidator;
+    this.userUtilityService = userUtilityService;
+    this.cassandraOperation = cassandraOperation;
+    this.kafkaProducer = kafkaProducer;
+    this.serverProperties = serverProperties;
+    this.storageService = storageService;
+}
 
     @Override
     public SBApiResponse generateBPReport(Map<String, Object> requestBody, String authToken) {

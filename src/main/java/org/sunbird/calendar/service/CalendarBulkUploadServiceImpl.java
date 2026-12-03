@@ -43,23 +43,28 @@ public class CalendarBulkUploadServiceImpl implements CalendarBulkUploadService 
 
     private Logger logger = LoggerFactory.getLogger(CalendarBulkUploadServiceImpl.class);
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private final StorageServiceImpl storageService;
+    private final Producer kafkaProducer;
+    private final CassandraOperation cassandraOperation;
+    private final AccessTokenValidator accessTokenValidator;
+    private final CbExtServerProperties serverConfig;
+    private final EventUtilityService eventUtilityService;
 
-    @Autowired
-    Producer kafkaProducer;
+public CalendarBulkUploadServiceImpl(
+        StorageServiceImpl storageService,
+        Producer kafkaProducer,
+        CassandraOperation cassandraOperation,
+        AccessTokenValidator accessTokenValidator,
+        CbExtServerProperties serverConfig,
+        EventUtilityService eventUtilityService) {
 
-    @Autowired
-    CassandraOperation cassandraOperation;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
-
-    @Autowired
-    CbExtServerProperties serverConfig;
-
-    @Autowired
-    EventUtilityService eventUtilityService;
+    this.storageService = storageService;
+    this.kafkaProducer = kafkaProducer;
+    this.cassandraOperation = cassandraOperation;
+    this.accessTokenValidator = accessTokenValidator;
+    this.serverConfig = serverConfig;
+    this.eventUtilityService = eventUtilityService;
+}
 
 
     ObjectMapper objectMapper = new ObjectMapper();

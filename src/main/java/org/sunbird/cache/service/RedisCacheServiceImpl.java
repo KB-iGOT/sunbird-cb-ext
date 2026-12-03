@@ -3,8 +3,6 @@ package org.sunbird.cache.service;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.sunbird.cache.RedisCacheMgr;
@@ -15,8 +13,12 @@ import org.sunbird.core.logger.CbExtLogger;
 @Service
 public class RedisCacheServiceImpl implements RedisCacheService {
 
-	@Autowired
-	RedisCacheMgr redisCache;
+	
+	private final RedisCacheMgr redisCache;
+
+	public RedisCacheServiceImpl(RedisCacheMgr redisCache) {
+		this.redisCache = redisCache;
+	}
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 

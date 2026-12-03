@@ -3,7 +3,6 @@ package org.sunbird.assessment.service;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -25,11 +24,17 @@ public class OffensiveDataFlagServiceImpl implements OffensiveDataFlagService {
 
     private final Logger logger = LoggerFactory.getLogger(OffensiveDataFlagServiceImpl.class);
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    
+    private final CassandraOperation cassandraOperation;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    public OffensiveDataFlagServiceImpl(
+           CassandraOperation cassandraOperation,
+           AccessTokenValidator accessTokenValidator
+    ) {
+        this.cassandraOperation = cassandraOperation;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @Override
     public SBApiResponse createFlag(Map<String, Object> requestBody, String token) {

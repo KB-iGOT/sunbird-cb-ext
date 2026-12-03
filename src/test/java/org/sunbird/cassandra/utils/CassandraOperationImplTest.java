@@ -50,10 +50,7 @@ class CassandraOperationImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        cassandraOperation = new CassandraOperationImpl();
-        Field field = CassandraOperationImpl.class.getDeclaredField("connectionManager");
-        field.setAccessible(true);
-        field.set(cassandraOperation, connectionManager);
+        cassandraOperation = new CassandraOperationImpl(connectionManager);
         when(connectionManager.getSession(anyString())).thenReturn(session);
     }
 

@@ -14,7 +14,6 @@ import org.apache.commons.lang.StringUtils;
 import org.mortbay.util.ajax.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -38,29 +37,35 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
     private static final String COMPETENCIES_V3 = "competencies_v3";
 
     private final Logger logger = LoggerFactory.getLogger(AssessmentServiceV4Impl.class);
-    @Autowired
-    CbExtServerProperties serverProperties;
+    
+    private final CbExtServerProperties serverProperties;
+    private final Producer kafkaProducer;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final AssessmentUtilServiceV2 assessUtilServ;
+    private final ObjectMapper mapper;
+    private final AssessmentRepository assessmentRepository;
+    private final AccessTokenValidator accessTokenValidator;
+    private final ContentService contentService;
 
-    @Autowired
-    Producer kafkaProducer;
-
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-    @Autowired
-    AssessmentUtilServiceV2 assessUtilServ;
-
-    @Autowired
-    ObjectMapper mapper;
-
-    @Autowired
-    AssessmentRepository assessmentRepository;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
-
-    @Autowired
-    ContentService contentService;
+    public AssessmentServiceV4Impl(
+        CbExtServerProperties serverProperties,
+        Producer kafkaProducer,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        AssessmentUtilServiceV2 assessUtilServ,
+        ObjectMapper mapper,
+        AssessmentRepository assessmentRepository,
+        AccessTokenValidator accessTokenValidator,
+        ContentService contentService
+    ) {
+        this.serverProperties = serverProperties;
+        this.kafkaProducer = kafkaProducer;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.assessUtilServ = assessUtilServ;
+        this.mapper = mapper;
+        this.assessmentRepository = assessmentRepository;
+        this.accessTokenValidator = accessTokenValidator;
+        this.contentService = contentService;
+    }
 
     @Override
     public SBApiResponse retakeAssessment(String assessmentIdentifier, String token,Boolean editMode) {

@@ -34,14 +34,7 @@ class BudgetServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new BudgetServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = BudgetServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
+        service = new BudgetServiceImpl(cassandraOperation);
     }
 
     private BudgetInfo validBudgetInfo() {

@@ -28,15 +28,7 @@ class AssessmentAsyncSubmitConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new AssessmentAsyncSubmitConsumer();
-        setField("assessmentServiceV4", assessmentServiceV4);
-        setField("mapper", new ObjectMapper());
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentAsyncSubmitConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(consumer, value);
+        consumer = new AssessmentAsyncSubmitConsumer(assessmentServiceV4, new ObjectMapper());
     }
 
     private ConsumerRecord<String, String> buildRecord(String value) {

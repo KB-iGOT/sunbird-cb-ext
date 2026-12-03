@@ -50,28 +50,22 @@ class AssessmentServiceV4ImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AssessmentServiceV4Impl();
         realMapper = new ObjectMapper();
-        setField("serverProperties", serverProperties);
-        setField("kafkaProducer", kafkaProducer);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("assessUtilServ", assessUtilServ);
-        setField("mapper", realMapper);
-        setField("assessmentRepository", assessmentRepository);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("contentService", contentService);
+        service = new AssessmentServiceV4Impl(
+                serverProperties,
+                kafkaProducer,
+                outboundRequestHandlerService,
+                assessUtilServ,
+                realMapper,
+                assessmentRepository,
+                accessTokenValidator,
+                contentService);
 
         when(serverProperties.getAssessmentLevelParams()).thenReturn(Arrays.asList(
                 Constants.IDENTIFIER, Constants.PRIMARY_CATEGORY, Constants.EXPECTED_DURATION));
         when(serverProperties.getAssessmentSectionParams()).thenReturn(new ArrayList<>());
         when(serverProperties.getUserAssessmentSubmissionDuration()).thenReturn("120");
         when(serverProperties.getPreEnrollmentAssessmentKey()).thenReturn("preEnrollmentCtx");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentServiceV4Impl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> buildSection() {

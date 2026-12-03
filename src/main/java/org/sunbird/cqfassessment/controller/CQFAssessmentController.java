@@ -1,7 +1,6 @@
 package org.sunbird.cqfassessment.controller;
 
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,8 +18,12 @@ import java.util.Map;
 @RequestMapping("/v1/cqfassessment")
 public class CQFAssessmentController {
 
-    @Autowired
-    private CQFAssessmentService cqfAssessmentService;
+    private final CQFAssessmentService cqfAssessmentService;
+
+    public CQFAssessmentController(CQFAssessmentService cqfAssessmentService) {
+
+           this.cqfAssessmentService = cqfAssessmentService;
+    }
 
     @PostMapping("/create")
     public ResponseEntity<SBApiResponse> createCQFAssessment(@RequestHeader(Constants.X_AUTH_TOKEN) String authToken,

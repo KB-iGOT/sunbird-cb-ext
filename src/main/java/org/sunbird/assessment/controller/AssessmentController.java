@@ -5,7 +5,6 @@ import java.util.Map;
 import javax.validation.Valid;
 
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,17 +19,22 @@ import org.sunbird.common.util.Constants;
 @RestController
 public class AssessmentController {
 
-	@Autowired
-	AssessmentService assessmentService;
+    private final AssessmentService assessmentService;
+    private final AssessmentServiceV2 assessmentServiceV2;
+    private final AssessmentServiceV4 assessmentServiceV4;
+    private final AssessmentServiceV5 assessmentServiceV5;
 
-	@Autowired
-	AssessmentServiceV2 assessmentServiceV2;
+    public AssessmentController(
+            AssessmentService assessmentService,
+            AssessmentServiceV2 assessmentServiceV2,
+            AssessmentServiceV4 assessmentServiceV4,
+            AssessmentServiceV5 assessmentServiceV5) {
 
-	@Autowired
-	AssessmentServiceV4 assessmentServiceV4;
-
-	@Autowired
-	AssessmentServiceV5 assessmentServiceV5;
+        this.assessmentService = assessmentService;
+        this.assessmentServiceV2 = assessmentServiceV2;
+        this.assessmentServiceV4 = assessmentServiceV4;
+        this.assessmentServiceV5 = assessmentServiceV5;
+    }
 
 	/**
 	 * validates, submits and inserts assessments and quizzes into the db

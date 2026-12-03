@@ -4,7 +4,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -14,8 +13,14 @@ import java.util.concurrent.CompletableFuture;
 public class CalendarBulkUploadConsumer {
 
     private Logger logger = LoggerFactory.getLogger(CalendarBulkUploadConsumer.class);
-    @Autowired
-    CalendarBulkUploadService calendarBulkUploadService;
+
+   
+    private final CalendarBulkUploadService calendarBulkUploadService;
+
+    public CalendarBulkUploadConsumer(CalendarBulkUploadService calendarBulkUploadService) {
+
+           this.calendarBulkUploadService = calendarBulkUploadService;
+    }
 
 
     @KafkaListener(topics = "${kafka.topics.calendar.bulk.upload.event}", groupId = "${kafka.topics.calendar.bulk.upload.event.group}")

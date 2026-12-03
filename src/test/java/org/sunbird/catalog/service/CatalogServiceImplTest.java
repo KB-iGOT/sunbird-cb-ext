@@ -43,10 +43,7 @@ class CatalogServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new CatalogServiceImpl();
-        setField("restTemplate", restTemplate);
-        setField("extServerProperties", extServerProperties);
-        setField("outboundRequestHandlerServiceImpl", outboundRequestHandlerServiceImpl);
+        service = new CatalogServiceImpl(restTemplate, extServerProperties, outboundRequestHandlerServiceImpl);
 
         when(extServerProperties.getSbApiKey()).thenReturn("apiKey");
         when(extServerProperties.getKmBaseHost()).thenReturn("http://host");
@@ -60,12 +57,6 @@ class CatalogServiceImplTest {
         when(extServerProperties.getSectorCategoryName()).thenReturn("sectorCat");
         when(extServerProperties.getSectorFields()).thenReturn(Arrays.asList(Constants.NAME, Constants.IDENTIFIER, Constants.IMG_URL_KEY));
         when(extServerProperties.getSubSectorFields()).thenReturn(Arrays.asList(Constants.NAME, Constants.IDENTIFIER));
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = CatalogServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // ---------------- getCatalog ----------------

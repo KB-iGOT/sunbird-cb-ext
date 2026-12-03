@@ -28,15 +28,7 @@ class CQFConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        cqfConsumer = new CQFConsumer();
-        setField("mapper", new ObjectMapper());
-        setField("cqfAssessmentService", cqfAssessmentService);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = CQFConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(cqfConsumer, value);
+        cqfConsumer = new CQFConsumer(new ObjectMapper(), cqfAssessmentService);
     }
 
     private void invokeProcessCQFPostPublish(String assessmentId) throws Exception {

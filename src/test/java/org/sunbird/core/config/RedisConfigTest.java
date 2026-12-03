@@ -5,8 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.sunbird.common.util.CbExtServerProperties;
 
-import java.lang.reflect.Field;
-
 import redis.clients.jedis.JedisPool;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -20,7 +18,6 @@ class RedisConfigTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        redisConfig = new RedisConfig();
         CbExtServerProperties properties = new CbExtServerProperties();
         properties.setRedisHostName("127.0.0.1");
         properties.setRedisPort("16379");
@@ -39,9 +36,7 @@ class RedisConfigTest {
         properties.setRedisPoolNumTestsPerEvictionRun(3);
         properties.setRedisPoolBlockWhenExhausted(true);
 
-        Field field = RedisConfig.class.getDeclaredField("cbProperties");
-        field.setAccessible(true);
-        field.set(redisConfig, properties);
+        redisConfig = new RedisConfig(properties);
     }
 
     @AfterEach

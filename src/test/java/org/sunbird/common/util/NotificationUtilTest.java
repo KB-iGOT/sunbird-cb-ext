@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
 class NotificationUtilTest {
 
     private NotificationUtil notificationUtil() {
-        return new NotificationUtil();
+        return new NotificationUtil(mock(RestTemplate.class));
     }
 
     private void injectRestTemplate(NotificationUtil util, RestTemplate restTemplate) throws Exception {

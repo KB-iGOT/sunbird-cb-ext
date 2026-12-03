@@ -50,13 +50,9 @@ class BPReportsServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new BPReportsServiceImpl();
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("userUtilityService", userUtilityService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("kafkaProducer", kafkaProducer);
-        setField("serverProperties", serverProperties);
-        setField("storageService", storageService);
+        service = new BPReportsServiceImpl(
+                accessTokenValidator, userUtilityService, cassandraOperation,
+                kafkaProducer, serverProperties, storageService);
 
         when(serverProperties.getKafkaTopicBPReport()).thenReturn("bp-report-topic");
         when(serverProperties.getBpEnrolmentReportContainerName()).thenReturn("bp-container");

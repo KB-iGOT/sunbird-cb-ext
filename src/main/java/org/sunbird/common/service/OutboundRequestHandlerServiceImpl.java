@@ -4,7 +4,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.commons.collections.MapUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -30,8 +29,13 @@ public class OutboundRequestHandlerServiceImpl {
 
 	private CbExtLogger log = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	private RestTemplate restTemplate;
+	
+	private final RestTemplate restTemplate;
+
+	public OutboundRequestHandlerServiceImpl(RestTemplate restTemplate) {
+
+		   this.restTemplate = restTemplate;
+	}
 
 	/**
 	 * @param uri

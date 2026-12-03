@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-import java.lang.reflect.Field;
 import java.time.Duration;
 
 import static org.mockito.ArgumentMatchers.anyString;
@@ -24,10 +23,7 @@ class CalendarBulkUploadConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new CalendarBulkUploadConsumer();
-        Field field = CalendarBulkUploadConsumer.class.getDeclaredField("calendarBulkUploadService");
-        field.setAccessible(true);
-        field.set(consumer, calendarBulkUploadService);
+        consumer = new CalendarBulkUploadConsumer(calendarBulkUploadService);
     }
 
     @Test
