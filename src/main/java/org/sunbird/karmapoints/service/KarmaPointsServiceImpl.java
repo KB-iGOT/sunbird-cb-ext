@@ -2,7 +2,6 @@ package org.sunbird.karmapoints.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -18,13 +17,17 @@ import java.util.*;
 
 @Service
 public class KarmaPointsServiceImpl implements KarmaPointsService {
-    @Autowired
-    private CassandraOperation cassandraOperation;
-    @Autowired
+    private final CassandraOperation cassandraOperation;
     CbExtServerProperties serverProperties;
-    @Autowired
     Producer kafkaProducer;
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
+
+    public KarmaPointsServiceImpl(CassandraOperation cassandraOperation, CbExtServerProperties serverProperties,
+            Producer kafkaProducer) {
+        this.cassandraOperation = cassandraOperation;
+        this.serverProperties = serverProperties;
+        this.kafkaProducer = kafkaProducer;
+    }
 
     @Override
     public Map<String, Object> fetchKarmaPointsData(String userId, KarmaPointsRequest request) {

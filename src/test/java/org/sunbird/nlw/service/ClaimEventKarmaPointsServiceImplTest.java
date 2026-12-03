@@ -27,15 +27,7 @@ class ClaimEventKarmaPointsServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new ClaimEventKarmaPointsServiceImpl();
-        setField("producer", producer);
-        setField("serverProperties", serverProperties);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = ClaimEventKarmaPointsServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
+        service = new ClaimEventKarmaPointsServiceImpl(producer, serverProperties);
     }
 
     @Test

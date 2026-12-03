@@ -23,7 +23,6 @@ import org.elasticsearch.search.sort.SortBuilders;
 import org.elasticsearch.search.sort.SortOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpEntity;
@@ -70,29 +69,21 @@ public class AllocationServiceV2 {
 	public static final String RESULT = "result";
 	public static final String WORK_ORDER_ID = "workorderId";
 	public static final String EXCEPTION_SAVING_WORK_ALLOCATION = "Exception occurred while saving the work allocation!!";
-	@Autowired
-	private IndexerService indexerService;
+	private final IndexerService indexerService;
 
-	@Autowired
-	private Validator validator;
+	private final Validator validator;
 
-	@Autowired
-	private AllocationService allocationService;
+	private final AllocationService allocationService;
 
-	@Autowired
-	private EnrichmentService enrichmentService;
+	private final EnrichmentService enrichmentService;
 
-	@Autowired
-	private RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	private PdfGeneratorService pdfGeneratorService;
+	private final PdfGeneratorService pdfGeneratorService;
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
-	private CbExtServerProperties cbExtServerProperties;
+	private final CbExtServerProperties cbExtServerProperties;
 
 	@Value("${workorder.index.name}")
 	public String workOrderIndex;
@@ -106,17 +97,31 @@ public class AllocationServiceV2 {
 	@Value("${workallocation.index.type}")
 	public String workAllocationIndexType;
 
-	@Autowired
-	Producer producer;
+	private final Producer producer;
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
 	ObjectMapper mapper = new ObjectMapper();
 
 	private Logger logger = LoggerFactory.getLogger(AllocationServiceV2.class);
 
 	final String[] includeFields = { "roleCompetencyList.competencyDetails" };
+
+	public AllocationServiceV2(IndexerService indexerService, Validator validator,
+			AllocationService allocationService, EnrichmentService enrichmentService, RestTemplate restTemplate,
+			PdfGeneratorService pdfGeneratorService, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+			CbExtServerProperties cbExtServerProperties, Producer producer, CassandraOperation cassandraOperation) {
+		this.indexerService = indexerService;
+		this.validator = validator;
+		this.allocationService = allocationService;
+		this.enrichmentService = enrichmentService;
+		this.restTemplate = restTemplate;
+		this.pdfGeneratorService = pdfGeneratorService;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.producer = producer;
+		this.cassandraOperation = cassandraOperation;
+	}
 
 	/**
 	 *

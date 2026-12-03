@@ -19,7 +19,6 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -49,21 +48,26 @@ public class UserBulkUploadService {
     private static final String INVALID_EXTERNAL_SYSTEM_ID_MSG = "Invalid External System ID : External System Id can contain alphanumeric characters and have a max length of 30";
     private Logger logger = LoggerFactory.getLogger(UserBulkUploadService.class);
     ObjectMapper objectMapper = new ObjectMapper();
-    @Autowired
-    CbExtServerProperties serverProperties;
-    @Autowired
-    UserUtilityService userUtilityService;
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CbExtServerProperties serverProperties;
+    private final UserUtilityService userUtilityService;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    StorageService storageService;
+    private final StorageService storageService;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+
+    public UserBulkUploadService(CbExtServerProperties serverProperties, UserUtilityService userUtilityService,
+            CassandraOperation cassandraOperation, StorageService storageService, RedisCacheMgr redisCacheMgr,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService) {
+        this.serverProperties = serverProperties;
+        this.userUtilityService = userUtilityService;
+        this.cassandraOperation = cassandraOperation;
+        this.storageService = storageService;
+        this.redisCacheMgr = redisCacheMgr;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+    }
 
     public void initiateUserBulkUploadProcess(String inputData) {
         logger.info("UserBulkUploadService:: initiateUserBulkUploadProcess: Started");

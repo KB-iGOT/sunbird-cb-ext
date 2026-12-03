@@ -7,7 +7,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 import org.sunbird.cassandra.utils.CassandraOperation;
@@ -28,14 +27,18 @@ public class PortalServiceImpl implements PortalService {
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 	private ObjectMapper mapper = new ObjectMapper();
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+	private final CbExtServerProperties serverConfig;
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+
+	public PortalServiceImpl(CbExtServerProperties serverConfig, CassandraOperation cassandraOperation,
+			OutboundRequestHandlerServiceImpl outboundRequestHandlerService) {
+		this.serverConfig = serverConfig;
+		this.cassandraOperation = cassandraOperation;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+	}
 
 	@Override
 	public List<String> getDeptNameList() {

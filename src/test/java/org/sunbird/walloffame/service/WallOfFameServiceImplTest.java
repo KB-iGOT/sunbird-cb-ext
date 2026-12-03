@@ -52,21 +52,8 @@ class WallOfFameServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new WallOfFameServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("properties", properties);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("objectMapper", new ObjectMapper());
-        setField("leaderboardRepository", leaderboardRepository);
-        setField("slwMdoTopLearnerRepository", slwMdoTopLearnerRepository);
-        setField("slwMdoLeaderBoardRepository", slwMdoLeaderBoardRepository);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = WallOfFameServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
+        service = new WallOfFameServiceImpl(cassandraOperation, accessTokenValidator, properties, redisCacheMgr,
+                new ObjectMapper(), leaderboardRepository, slwMdoTopLearnerRepository, slwMdoLeaderBoardRepository);
     }
 
     // ---------- fetchWallOfFameData ----------

@@ -49,12 +49,8 @@ class MandatoryContentServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new MandatoryContentServiceImpl();
-        setField("outboundReqService", outboundReqService);
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("cassandraOperation", cassandraOperation);
-        setField("userUtilService", userUtilService);
-        setField("contentService", contentService);
+        service = new MandatoryContentServiceImpl(outboundReqService, cbExtServerProperties, cassandraOperation,
+                userUtilService, contentService);
 
         when(cbExtServerProperties.getSbApiKey()).thenReturn("api-key");
         when(cbExtServerProperties.getCourseServiceHost()).thenReturn("http://host");

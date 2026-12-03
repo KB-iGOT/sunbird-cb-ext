@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -37,16 +36,23 @@ public class MasterDataServiceImpl implements MasterDataService {
     private static final String SERVICE = "service";
 
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
-    @Autowired
-    CbExtServerProperties cbExtServerProperties;
-    @Autowired
-    ObjectMapper mapper;
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-    @Autowired
-    CassandraOperation cassandraOperation;
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final CbExtServerProperties cbExtServerProperties;
+    private final ObjectMapper mapper;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CassandraOperation cassandraOperation;
+    private final RedisCacheMgr redisCacheMgr;
+
+    public MasterDataServiceImpl(CbExtServerProperties cbExtServerProperties,
+                                  ObjectMapper mapper,
+                                  OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+                                  CassandraOperation cassandraOperation,
+                                  RedisCacheMgr redisCacheMgr) {
+        this.cbExtServerProperties = cbExtServerProperties;
+        this.mapper = mapper;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.cassandraOperation = cassandraOperation;
+        this.redisCacheMgr = redisCacheMgr;
+    }
 
     @Override
 	public FracApiResponse getListPositions() {

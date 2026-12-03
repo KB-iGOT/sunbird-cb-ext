@@ -1,6 +1,5 @@
 package org.sunbird.workallocation.util;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -17,8 +16,11 @@ import java.util.Map;
 @Component
 public class Validator {
 
-	@Autowired
-	private IndexerService indexerService;
+	private final IndexerService indexerService;
+
+	public Validator(IndexerService indexerService) {
+		this.indexerService = indexerService;
+	}
 
 	@Value("${workorder.index.name}")
 	public String workOrderIndex;

@@ -6,7 +6,6 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -26,10 +25,13 @@ public class ProfileController {
 
 	private static final String UTF_8 = "UTF-8";
 
-	@Autowired
-	private ProfileService profileService;
+	private final ProfileService profileService;
 
 	private Logger log = LoggerFactory.getLogger(getClass().getName());
+
+	public ProfileController(ProfileService profileService) {
+		this.profileService = profileService;
+	}
 
 	@PostMapping("/user/patch")
 	public ResponseEntity<?> profileUpdate(

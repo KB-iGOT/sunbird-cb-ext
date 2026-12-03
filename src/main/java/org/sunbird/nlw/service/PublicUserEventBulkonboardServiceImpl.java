@@ -5,7 +5,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -38,20 +37,25 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
 
     private Logger logger = LoggerFactory.getLogger(UserBulkUploadService.class);
 
-    @Autowired
     StorageServiceImpl storageService;
 
-    @Autowired
     CbExtServerProperties serverConfig;
 
-    @Autowired
     Producer kafkaProducer;
 
-    @Autowired
     CassandraOperation cassandraOperation;
 
-    @Autowired
     AccessTokenValidator accessTokenValidator;
+
+    public PublicUserEventBulkonboardServiceImpl(StorageServiceImpl storageService,
+            CbExtServerProperties serverConfig, Producer kafkaProducer, CassandraOperation cassandraOperation,
+            AccessTokenValidator accessTokenValidator) {
+        this.storageService = storageService;
+        this.serverConfig = serverConfig;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @Override
     public SBApiResponse bulkOnboard(MultipartFile mFile, String eventId, String batchId, String publicCert, String reissue) {

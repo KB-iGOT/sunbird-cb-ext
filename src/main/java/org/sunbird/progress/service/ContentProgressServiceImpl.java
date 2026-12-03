@@ -3,7 +3,6 @@ package org.sunbird.progress.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.collections4.CollectionUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -33,26 +32,31 @@ public class ContentProgressServiceImpl implements ContentProgressService {
     private static final String PROGRESS_DETAILS = "progressDetails";
     private static final String ACTIVE = "active";
 
-    @Autowired
-    private CbExtServerProperties cbExtServerProperties;
-    @Autowired
-    Producer kafkaProducer;
+    private final CbExtServerProperties cbExtServerProperties;
+    private final Producer kafkaProducer;
 
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
     private ObjectMapper mapper = new ObjectMapper();
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    private ContentServiceImpl contentServiceImpl;
+    private final ContentServiceImpl contentServiceImpl;
+
+    public ContentProgressServiceImpl(CbExtServerProperties cbExtServerProperties, Producer kafkaProducer,
+            CassandraOperation cassandraOperation, UserUtilityService userUtilityService, ObjectMapper objectMapper,
+            ContentServiceImpl contentServiceImpl) {
+        this.cbExtServerProperties = cbExtServerProperties;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.userUtilityService = userUtilityService;
+        this.objectMapper = objectMapper;
+        this.contentServiceImpl = contentServiceImpl;
+    }
 
 
     /**

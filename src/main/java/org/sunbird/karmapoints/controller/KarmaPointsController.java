@@ -1,6 +1,5 @@
 package org.sunbird.karmapoints.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -15,8 +14,11 @@ import java.util.Map;
 
 @RestController
 public class KarmaPointsController {
-    @Autowired
-    private KarmaPointsService karmaPointsService;
+    private final KarmaPointsService karmaPointsService;
+
+    public KarmaPointsController(KarmaPointsService karmaPointsService) {
+        this.karmaPointsService = karmaPointsService;
+    }
 
     @PostMapping("/v1/karmapoints/read")
     public ResponseEntity<Map<String, Object>> fetchKarmaPointsData(@RequestBody KarmaPointsRequest request,

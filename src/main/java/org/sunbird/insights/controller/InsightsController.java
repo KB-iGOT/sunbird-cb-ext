@@ -1,5 +1,4 @@
 package org.sunbird.insights.controller;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -13,8 +12,11 @@ import java.util.*;
 @RestController
 public class InsightsController {
 
-    @Autowired
-    private InsightsService insightsService;
+    private final InsightsService insightsService;
+
+    public InsightsController(InsightsService insightsService) {
+        this.insightsService = insightsService;
+    }
 
     @PostMapping("/user/v2/insights")
     public ResponseEntity<?> insights(

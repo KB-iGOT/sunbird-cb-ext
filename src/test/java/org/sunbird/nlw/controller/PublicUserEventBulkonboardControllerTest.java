@@ -25,10 +25,7 @@ class PublicUserEventBulkonboardControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new PublicUserEventBulkonboardController();
-        java.lang.reflect.Field field = PublicUserEventBulkonboardController.class.getDeclaredField("nlwService");
-        field.setAccessible(true);
-        field.set(controller, nlwService);
+        controller = new PublicUserEventBulkonboardController(nlwService);
     }
 
     @Test

@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -29,23 +28,27 @@ public class RedisCacheMgr {
 
     private static int cacheTtl = 84600;
 
-    @Autowired
-    private JedisPool jedisPool;
+    private final JedisPool jedisPool;
 
-    @Autowired
-    private JedisPool jedisDataPopulationPool;
+    private final JedisPool jedisDataPopulationPool;
 
-    @Autowired
-    private JedisPool jedisUserInsightsPool;
+    private final JedisPool jedisUserInsightsPool;
 
-    @Autowired
-    CbExtServerProperties cbExtServerProperties;
+    private final CbExtServerProperties cbExtServerProperties;
 
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
-    
+
     ObjectMapper objectMapper = new ObjectMapper();
 
     private static int questionsCacheTtl = 84600;
+
+    public RedisCacheMgr(JedisPool jedisPool, JedisPool jedisDataPopulationPool,
+            JedisPool jedisUserInsightsPool, CbExtServerProperties cbExtServerProperties) {
+        this.jedisPool = jedisPool;
+        this.jedisDataPopulationPool = jedisDataPopulationPool;
+        this.jedisUserInsightsPool = jedisUserInsightsPool;
+        this.cbExtServerProperties = cbExtServerProperties;
+    }
 
     @PostConstruct
     public void postConstruct() {

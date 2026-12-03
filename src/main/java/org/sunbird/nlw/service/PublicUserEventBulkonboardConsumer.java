@@ -14,7 +14,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -46,24 +45,31 @@ public class PublicUserEventBulkonboardConsumer {
 
     ObjectMapper objectMapper = new ObjectMapper();
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    StorageService storageService;
+    private final StorageService storageService;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    CertificateServiceImpl certificateService;
+    private final CertificateServiceImpl certificateService;
 
-    @Autowired
-    ClaimEventKarmaPointsServiceImpl karmaPointsService;
+    private final ClaimEventKarmaPointsServiceImpl karmaPointsService;
 
+    public PublicUserEventBulkonboardConsumer(CbExtServerProperties serverProperties,
+            CassandraOperation cassandraOperation,
+            StorageService storageService,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+            CertificateServiceImpl certificateService,
+            ClaimEventKarmaPointsServiceImpl karmaPointsService) {
+        this.serverProperties = serverProperties;
+        this.cassandraOperation = cassandraOperation;
+        this.storageService = storageService;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.certificateService = certificateService;
+        this.karmaPointsService = karmaPointsService;
+    }
 
     @KafkaListener(topics = "${public.user.event.bulk.onboard.topic}", groupId = "${public.user.event.bulk.onboard.topic.group}")
     public void processPublicUserEventBulkOnboardMessage(ConsumerRecord<String, String> data) {

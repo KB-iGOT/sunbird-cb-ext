@@ -23,10 +23,7 @@ class ProducerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        producer = new Producer();
-        java.lang.reflect.Field field = Producer.class.getDeclaredField("kafkaTemplate");
-        field.setAccessible(true);
-        field.set(producer, kafkaTemplate);
+        producer = new Producer(kafkaTemplate);
     }
 
     /** A bean whose getter throws, forcing Jackson to raise a JsonProcessingException. */

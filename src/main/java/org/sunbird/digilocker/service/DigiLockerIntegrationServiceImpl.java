@@ -8,7 +8,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -37,25 +36,32 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
 
     private static final String DOCUMENT_NOT_AVAILABLE = "Document is not available.";
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
-    @Autowired
-    private RestTemplate restTemplate;
+    private final CassandraOperation cassandraOperation;
+    private final RestTemplate restTemplate;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private ObjectMapper objectMapper;
 
-    @Autowired
-    ContentService contentService;
+    private final ContentService contentService;
+
+    public DigiLockerIntegrationServiceImpl(UserUtilityService userUtilityService,
+            CassandraOperation cassandraOperation, RestTemplate restTemplate,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService, CbExtServerProperties serverProperties,
+            ObjectMapper objectMapper, ContentService contentService) {
+        this.userUtilityService = userUtilityService;
+        this.cassandraOperation = cassandraOperation;
+        this.restTemplate = restTemplate;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.serverProperties = serverProperties;
+        this.objectMapper = objectMapper;
+        this.contentService = contentService;
+    }
+
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
     SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
     SimpleDateFormat simpleDateFormat = new SimpleDateFormat("dd-MM-yyyy");

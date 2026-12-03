@@ -53,12 +53,8 @@ class PublicUserEventBulkonboardServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new PublicUserEventBulkonboardServiceImpl();
-        setField("storageService", storageService);
-        setField("serverConfig", serverConfig);
-        setField("kafkaProducer", kafkaProducer);
-        setField("cassandraOperation", cassandraOperation);
-        setField("accessTokenValidator", accessTokenValidator);
+        service = new PublicUserEventBulkonboardServiceImpl(storageService, serverConfig, kafkaProducer,
+                cassandraOperation, accessTokenValidator);
 
         when(serverConfig.getEventBulkOnboardContainerName()).thenReturn("event-container");
         when(serverConfig.getPublicUserEventBulkOnboardTable()).thenReturn("public_user_event_bulkonboard");

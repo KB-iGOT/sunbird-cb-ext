@@ -59,18 +59,9 @@ class OrgHierarchyServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new OrgHierarchyServiceImpl();
-        setField("outboundRequestHandler", outboundRequestHandler);
-        setField("serverProperties", serverProperties);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("objectMapper", new com.fasterxml.jackson.databind.ObjectMapper());
-        setField("excelUtil", excelUtil);
-        setField("frameworkUtil", frameworkUtil);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("storageService", storageService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("kafkaProducer", kafkaProducer);
-        setField("userUtilityService", userUtilityService);
+        service = new OrgHierarchyServiceImpl(outboundRequestHandler, serverProperties, redisCacheMgr,
+                new com.fasterxml.jackson.databind.ObjectMapper(), excelUtil, frameworkUtil, accessTokenValidator,
+                storageService, cassandraOperation, kafkaProducer, userUtilityService);
 
         when(serverProperties.getBulkUploadOrgHierarchyReferenceWorkSpaceName()).thenReturn("Reference");
         when(serverProperties.getBulkUploadOrgHierarchyMasterDesignationWorkSpaceName()).thenReturn("Master");
@@ -82,12 +73,6 @@ class OrgHierarchyServiceImplTest {
         when(serverProperties.getOrgHierarchyBulkUploadTopic()).thenReturn("org-hierarchy-topic");
         when(serverProperties.getSpvChannelName()).thenReturn("spvChannel");
         when(serverProperties.getBulkUploadStatusFields()).thenReturn(new ArrayList<>());
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OrgHierarchyServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> frameworkTermMap() {

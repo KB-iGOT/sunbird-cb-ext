@@ -24,10 +24,7 @@ class UserMigrationControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new UserMigrationController();
-        java.lang.reflect.Field field = UserMigrationController.class.getDeclaredField("userMigrationService");
-        field.setAccessible(true);
-        field.set(controller, userMigrationService);
+        controller = new UserMigrationController(userMigrationService);
     }
 
     private SBApiResponse responseWithCode(HttpStatus status) {

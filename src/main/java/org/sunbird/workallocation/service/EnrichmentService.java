@@ -3,7 +3,6 @@ package org.sunbird.workallocation.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 import org.springframework.util.StringUtils;
@@ -22,10 +21,13 @@ import java.util.UUID;
 public class EnrichmentService {
     private Logger logger = LoggerFactory.getLogger(EnrichmentService.class);
 
-    @Autowired
-    private AllocationServiceV2 allocationServiceV2;
+    private final AllocationServiceV2 allocationServiceV2;
 
     ObjectMapper mapper = new ObjectMapper();
+
+    public EnrichmentService(AllocationServiceV2 allocationServiceV2) {
+        this.allocationServiceV2 = allocationServiceV2;
+    }
 
 
     public void enrichWorkOrder(WorkOrderDTO workOrderDTO, String userId, String reqType) {

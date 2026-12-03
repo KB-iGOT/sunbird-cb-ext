@@ -7,7 +7,6 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
@@ -20,17 +19,21 @@ import java.util.*;
 public class FrameworkUtil {
 
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
+
+    public FrameworkUtil(RedisCacheMgr redisCacheMgr, ObjectMapper objectMapper, CbExtServerProperties serverProperties,
+            OutboundRequestHandlerServiceImpl outboundRequestHandler) {
+        this.redisCacheMgr = redisCacheMgr;
+        this.objectMapper = objectMapper;
+        this.serverProperties = serverProperties;
+        this.outboundRequestHandler = outboundRequestHandler;
+    }
 
     public void traverseByCategory(
             Sheet sheet,

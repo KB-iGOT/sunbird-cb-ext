@@ -4,7 +4,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -29,14 +28,19 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
     private BaseStorageService storageService = null;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private StorageService storageServiceImpl;
+    private final StorageService storageServiceImpl;
 
-    @Autowired
-    private AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
+
+    public PeerValidationFileServiceImpl(CbExtServerProperties serverProperties,
+                                          StorageService storageServiceImpl,
+                                          AccessTokenValidator accessTokenValidator) {
+        this.serverProperties = serverProperties;
+        this.storageServiceImpl = storageServiceImpl;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @PostConstruct
     public void init() {

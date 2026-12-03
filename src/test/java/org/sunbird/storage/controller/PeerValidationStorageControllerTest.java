@@ -26,10 +26,7 @@ class PeerValidationStorageControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new PeerValidationStorageController();
-        java.lang.reflect.Field field = PeerValidationStorageController.class.getDeclaredField("peerValidationFileService");
-        field.setAccessible(true);
-        field.set(controller, peerValidationFileService);
+        controller = new PeerValidationStorageController(peerValidationFileService);
     }
 
     @Test

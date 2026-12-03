@@ -60,12 +60,8 @@ class PeerValidationReportConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new PeerValidationReportConsumer();
-        setField("serverProperties", serverProperties);
-        setField("mapper", mapper);
-        setField("cassandraOperation", cassandraOperation);
-        setField("indexerService", indexerService);
-        setField("storageService", storageService);
+        consumer = new PeerValidationReportConsumer(serverProperties, mapper, cassandraOperation, indexerService,
+                storageService);
 
         when(serverProperties.getFormMetaDataIndex()).thenReturn("form-meta-index");
         when(serverProperties.getUserFormDataIndexV2()).thenReturn("user-form-index");

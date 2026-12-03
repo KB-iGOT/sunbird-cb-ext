@@ -63,14 +63,8 @@ class AllocationServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AllocationService();
-        setField("extServerProperties", extServerProperties);
-        setField("restTemplate", restTemplate);
-        setField("validator", validator);
-        setField("configuration", extServerProperties);
-        setField("indexerService", indexerService);
-        setField("fracReqBuilder", fracReqBuilder);
-        setField("pdfService", pdfService);
+        service = new AllocationService(extServerProperties, restTemplate, validator, extServerProperties,
+                indexerService, fracReqBuilder, pdfService);
         setField("index", "workallocation");
         setField("indexType", "_doc");
     }

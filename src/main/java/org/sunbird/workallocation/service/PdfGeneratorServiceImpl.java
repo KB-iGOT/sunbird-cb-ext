@@ -12,7 +12,6 @@ import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
@@ -62,26 +61,20 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	@Value("${domain.host.name}")
 	public String baseUrl;
 
-	@Autowired
-	private ObjectMapper mapper;
+	private final ObjectMapper mapper;
 
-	@Autowired
-	private RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	private AllocationServiceV2 allocationService;
+	private final AllocationServiceV2 allocationService;
 
 	static final String TEMPLATE_PATH = "templates/";
 
 	private Logger log = LoggerFactory.getLogger(PdfGeneratorServiceImpl.class);
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
 	@Value("${img.store.path}")
 	public String imgFolderPath;
@@ -89,8 +82,23 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	@Value("${self.enrolment.qr.base.url}")
 	public String selfEnrolQrBaseUrl;
 
-	@Autowired
-	private ContentService contentService;
+	private final ContentService contentService;
+
+	public PdfGeneratorServiceImpl(ObjectMapper mapper,
+									RestTemplate restTemplate,
+									AllocationServiceV2 allocationService,
+									CassandraOperation cassandraOperation,
+									CbExtServerProperties serverProperties,
+									OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+									ContentService contentService) {
+		this.mapper = mapper;
+		this.restTemplate = restTemplate;
+		this.allocationService = allocationService;
+		this.cassandraOperation = cassandraOperation;
+		this.serverProperties = serverProperties;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.contentService = contentService;
+	}
 
 	public byte[] generatePdf(PdfGeneratorRequest request) throws Exception {
 		if (StringUtils.isEmpty(request.getTemplateId())) {

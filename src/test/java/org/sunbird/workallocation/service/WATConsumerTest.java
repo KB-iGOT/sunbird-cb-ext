@@ -52,11 +52,8 @@ class WATConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        watConsumer = new WATConsumer();
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("producer", producer);
-        setField("cassandraOperation", cassandraOperation);
+        watConsumer = new WATConsumer(outboundRequestHandlerService, cbExtServerProperties, producer,
+                cassandraOperation);
         setField("telemetryEventTopicName", "telemetry-topic");
 
         when(cbExtServerProperties.getWatTelemetryEnv()).thenReturn("env1");

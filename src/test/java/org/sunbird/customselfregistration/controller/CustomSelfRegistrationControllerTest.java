@@ -31,10 +31,7 @@ class CustomSelfRegistrationControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new CustomSelfRegistrationController();
-        java.lang.reflect.Field field = CustomSelfRegistrationController.class.getDeclaredField("customSelfRegistrationService");
-        field.setAccessible(true);
-        field.set(controller, customSelfRegistrationService);
+        controller = new CustomSelfRegistrationController(customSelfRegistrationService);
     }
 
     private SBApiResponse responseWithCode(HttpStatus status) {

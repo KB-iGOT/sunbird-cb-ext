@@ -36,19 +36,10 @@ class PortalServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new PortalServiceImpl();
-        setField("serverConfig", serverConfig);
-        setField("cassandraOperation", cassandraOperation);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
+        service = new PortalServiceImpl(serverConfig, cassandraOperation, outboundRequestHandlerService);
 
         when(serverConfig.getSbUrl()).thenReturn("http://sunbird");
         when(serverConfig.getSbOrgSearchPath()).thenReturn("/org/search");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = PortalServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> apiResponse(int count, List<Map<String, Object>> content) {

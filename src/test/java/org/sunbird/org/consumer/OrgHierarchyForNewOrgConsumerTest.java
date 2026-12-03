@@ -38,10 +38,7 @@ class OrgHierarchyForNewOrgConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new OrgHierarchyForNewOrgConsumer();
-        setField("objectMapper", new ObjectMapper());
-        setField("serverProperties", serverProperties);
-        setField("outboundRequestHandler", outboundRequestHandler);
+        consumer = new OrgHierarchyForNewOrgConsumer(new ObjectMapper(), serverProperties, outboundRequestHandler);
         setField("maxRetry", "2");
         setField("retryDelays", "1");
     }

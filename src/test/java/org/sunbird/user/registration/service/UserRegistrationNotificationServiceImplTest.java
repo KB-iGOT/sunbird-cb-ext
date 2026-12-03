@@ -25,19 +25,11 @@ class UserRegistrationNotificationServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new UserRegistrationNotificationServiceImpl();
-        setField("serverProperties", serverProperties);
-        setField("notificationUtil", notificationUtil);
+        service = new UserRegistrationNotificationServiceImpl(serverProperties, notificationUtil);
 
         when(serverProperties.getUserRegistrationSubject()).thenReturn("Registration Update");
         when(serverProperties.getUserRegistrationStatus()).thenReturn("Status: {status}");
         when(serverProperties.getUserRegistrationTitle()).thenReturn("Title: {status}");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = UserRegistrationNotificationServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     @SuppressWarnings("unchecked")

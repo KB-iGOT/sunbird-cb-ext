@@ -11,7 +11,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -57,45 +56,55 @@ public class UserMigrationServiceImpl implements UserMigrationService {
 
     private Logger log = LoggerFactory.getLogger(getClass().getName());
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    CbExtServerProperties serverConfig;
+    final CbExtServerProperties serverConfig;
 
-    @Autowired
-    PropertiesConfig propertiesConfig;
+    final PropertiesConfig propertiesConfig;
 
-    @Autowired
-    ProfileService profileService;
+    final ProfileService profileService;
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    final UserUtilityService userUtilityService;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    final CassandraOperation cassandraOperation;
 
-    @Autowired
-    ObjectMapper mapper;
+    final ObjectMapper mapper;
 
-    @Autowired
-    ExcelUtil excelUtil;
+    final ExcelUtil excelUtil;
 
-    @Autowired
-    OrganizationUtils organizationUtils;
+    final OrganizationUtils organizationUtils;
 
-    @Autowired AccessTokenValidator accessTokenValidator;
+    final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    FrameworkUtil frameworkUtil;
+    final FrameworkUtil frameworkUtil;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    final RedisCacheMgr redisCacheMgr;
 
-    @Autowired StorageServiceImpl storageService;
+    final StorageServiceImpl storageService;
 
-    @Autowired
-    Producer kafkaProducer;
+    final Producer kafkaProducer;
+
+    public UserMigrationServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+            CbExtServerProperties serverConfig, PropertiesConfig propertiesConfig, ProfileService profileService,
+            UserUtilityService userUtilityService, CassandraOperation cassandraOperation, ObjectMapper mapper,
+            ExcelUtil excelUtil, OrganizationUtils organizationUtils, AccessTokenValidator accessTokenValidator,
+            FrameworkUtil frameworkUtil, RedisCacheMgr redisCacheMgr, StorageServiceImpl storageService,
+            Producer kafkaProducer) {
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.serverConfig = serverConfig;
+        this.propertiesConfig = propertiesConfig;
+        this.profileService = profileService;
+        this.userUtilityService = userUtilityService;
+        this.cassandraOperation = cassandraOperation;
+        this.mapper = mapper;
+        this.excelUtil = excelUtil;
+        this.organizationUtils = organizationUtils;
+        this.accessTokenValidator = accessTokenValidator;
+        this.frameworkUtil = frameworkUtil;
+        this.redisCacheMgr = redisCacheMgr;
+        this.storageService = storageService;
+        this.kafkaProducer = kafkaProducer;
+    }
 
     @Override
     public SBApiResponse migrateUsers() {

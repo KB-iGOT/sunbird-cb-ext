@@ -22,7 +22,6 @@ import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -54,23 +53,28 @@ public class StorageServiceImpl implements StorageService {
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
 	private BaseStorageService storageService = null;
 
-	@Autowired
-	RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	private CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
 
-	@Autowired
-	private AccessTokenValidator accessTokenValidator;
+	private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	private UserUtilityService userUtilityService;
+	private final UserUtilityService userUtilityService;
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	private ObjectMapper mapper;
+	private final ObjectMapper mapper;
+
+	public StorageServiceImpl(RestTemplate restTemplate, CbExtServerProperties serverProperties,
+			AccessTokenValidator accessTokenValidator, UserUtilityService userUtilityService,
+			CassandraOperation cassandraOperation, ObjectMapper mapper) {
+		this.restTemplate = restTemplate;
+		this.serverProperties = serverProperties;
+		this.accessTokenValidator = accessTokenValidator;
+		this.userUtilityService = userUtilityService;
+		this.cassandraOperation = cassandraOperation;
+		this.mapper = mapper;
+	}
 
 	private static final String ATTACHMENT_FILENAME_PREFIX = "attachment; filename=\"";
 	private static final String FAILED_TO_CREATE_FILE_LOG = "Failed to create file: {}";

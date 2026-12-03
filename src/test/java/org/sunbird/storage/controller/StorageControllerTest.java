@@ -33,9 +33,7 @@ class StorageControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new StorageController();
-        setField("storageService", storageService);
-        setField("serverConfig", serverConfig);
+        controller = new StorageController(storageService, serverConfig);
 
         when(serverConfig.getCloudContainerName()).thenReturn("container1");
         when(serverConfig.getCloudProfileImageContainerName()).thenReturn("profileContainer");

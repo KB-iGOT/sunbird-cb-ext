@@ -1,6 +1,5 @@
 package org.sunbird.nlw.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,8 +13,11 @@ import java.io.IOException;
 @RestController
 public class UserEventPostConsumptionController {
 
-    @Autowired
-    UserEventPostConsumptionService nlwService;
+    private final UserEventPostConsumptionService nlwService;
+
+    public UserEventPostConsumptionController(UserEventPostConsumptionService nlwService) {
+        this.nlwService = nlwService;
+    }
 
     @PostMapping("/user/event/postConsumption")
     public ResponseEntity<?> processEventUsersForCertificateAndKarmaPoints(@RequestParam(value = "file", required = true) MultipartFile multipartFile) throws IOException {

@@ -27,10 +27,7 @@ class WallOfFameControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new WallOfFameController();
-        java.lang.reflect.Field field = WallOfFameController.class.getDeclaredField("wallOfFameService");
-        field.setAccessible(true);
-        field.set(controller, wallOfFameService);
+        controller = new WallOfFameController(wallOfFameService);
     }
 
     private SBApiResponse okResponse() {

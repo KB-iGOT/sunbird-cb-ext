@@ -3,11 +3,13 @@ package org.sunbird.workallocation.util;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockitoAnnotations;
+import org.sunbird.common.util.IndexerService;
 import org.sunbird.core.exception.BadRequestException;
 import org.sunbird.workallocation.model.WorkAllocationDTOV2;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class ValidatorTest {
 
@@ -16,7 +18,7 @@ class ValidatorTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        validator = new Validator();
+        validator = new Validator(mock(IndexerService.class));
     }
 
     @Test

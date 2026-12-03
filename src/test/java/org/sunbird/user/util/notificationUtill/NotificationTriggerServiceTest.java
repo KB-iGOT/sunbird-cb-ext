@@ -18,11 +18,7 @@ class NotificationTriggerServiceTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        service = new NotificationTriggerService();
-
-        Field objectMapperField = NotificationTriggerService.class.getDeclaredField("objectMapper");
-        objectMapperField.setAccessible(true);
-        objectMapperField.set(service, new ObjectMapper());
+        service = new NotificationTriggerService(new ObjectMapper());
 
         Field urlField = NotificationTriggerService.class.getDeclaredField("notificationApiUrl");
         urlField.setAccessible(true);

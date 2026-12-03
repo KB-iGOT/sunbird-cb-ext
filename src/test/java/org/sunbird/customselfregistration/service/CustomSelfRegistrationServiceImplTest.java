@@ -64,15 +64,9 @@ class CustomSelfRegistrationServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new CustomSelfRegistrationServiceImpl();
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("mapper", new com.fasterxml.jackson.databind.ObjectMapper());
-        setField("serverProperties", serverProperties);
-        setField("storageService", storageService);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("pdfGeneratorService", pdfGeneratorService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("qrRegistrationCodeRepository", qrRegistrationCodeRepository);
+        service = new CustomSelfRegistrationServiceImpl(accessTokenValidator,
+                new com.fasterxml.jackson.databind.ObjectMapper(), serverProperties, storageService,
+                outboundRequestHandlerService, pdfGeneratorService, cassandraOperation, qrRegistrationCodeRepository);
 
         when(serverProperties.getUrlCustomerSelfRegistration()).thenReturn("https://reg.example.com");
         when(serverProperties.getQrCustomerSelfRegistrationFolderName()).thenReturn("qrFolder");

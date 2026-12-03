@@ -45,24 +45,14 @@ class EhrmsProfileDetailImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new EhrmsProfileDetailImpl();
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("serverConfig", serverConfig);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("restTemplate", restTemplate);
-        setField("cassandraOperation", cassandraOperation);
+        service = new EhrmsProfileDetailImpl(accessTokenValidator, serverConfig, redisCacheMgr, restTemplate,
+                cassandraOperation);
 
         when(serverConfig.getEhrmsAuthUrl()).thenReturn("http://auth-url");
         when(serverConfig.getEhrmsAuthUserName()).thenReturn("username");
         when(serverConfig.getEhrmsAuthPassword()).thenReturn("password");
         when(serverConfig.getEhrmsDetailUrl()).thenReturn("http://detail-url");
         when(serverConfig.getRedisEhrmsTokenTimeOut()).thenReturn(600);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = EhrmsProfileDetailImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> cassandraResultWithProfileDetails(String profileDetailsJson) {

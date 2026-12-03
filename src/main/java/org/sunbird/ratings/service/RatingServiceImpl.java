@@ -11,7 +11,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.kafka.common.KafkaException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,32 +54,38 @@ public class RatingServiceImpl implements RatingService {
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
     private ValidationBody validationBody;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
     @Value("${kafka.topics.parent.rating.event}")
     public String updateRatingTopicName;
 
-    @Autowired
-    ContentService contentService;
+    private final ContentService contentService;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    CbExtServerProperties serverConfig;
+    private final CbExtServerProperties serverConfig;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
+
+    public RatingServiceImpl(CassandraOperation cassandraOperation, Producer kafkaProducer,
+            ContentService contentService, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+            CbExtServerProperties serverConfig, RedisCacheMgr redisCacheMgr, UserUtilityService userUtilityService,
+            AccessTokenValidator accessTokenValidator) {
+        this.cassandraOperation = cassandraOperation;
+        this.kafkaProducer = kafkaProducer;
+        this.contentService = contentService;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.serverConfig = serverConfig;
+        this.redisCacheMgr = redisCacheMgr;
+        this.userUtilityService = userUtilityService;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @Override
     public SBApiResponse getRatings(String activityId, String activityType, String userId,String authToken) {

@@ -29,10 +29,7 @@ class SearchByControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new SearchByController();
-        java.lang.reflect.Field field = SearchByController.class.getDeclaredField("searchByService");
-        field.setAccessible(true);
-        field.set(controller, searchByService);
+        controller = new SearchByController(searchByService);
     }
 
     @Test

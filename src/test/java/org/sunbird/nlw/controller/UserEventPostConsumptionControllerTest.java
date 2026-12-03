@@ -24,10 +24,7 @@ class UserEventPostConsumptionControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new UserEventPostConsumptionController();
-        java.lang.reflect.Field field = UserEventPostConsumptionController.class.getDeclaredField("nlwService");
-        field.setAccessible(true);
-        field.set(controller, nlwService);
+        controller = new UserEventPostConsumptionController(nlwService);
     }
 
     @Test

@@ -63,14 +63,8 @@ class PublicUserEventBulkonboardConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new PublicUserEventBulkonboardConsumer();
-        setField("serverProperties", serverProperties);
-        setField("cassandraOperation", cassandraOperation);
-        setField("storageService", storageService);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("certificateService", certificateService);
-        setField("karmaPointsService", karmaPointsService);
-        setField("objectMapper", new ObjectMapper());
+        consumer = new PublicUserEventBulkonboardConsumer(serverProperties, cassandraOperation, storageService,
+                outboundRequestHandlerService, certificateService, karmaPointsService);
 
         when(serverProperties.getCsvDelimiter()).thenReturn(',');
         when(serverProperties.getEventBulkOnboardContainerName()).thenReturn("event-container");
@@ -101,12 +95,6 @@ class PublicUserEventBulkonboardConsumerTest {
                 f.delete();
             }
         }
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = PublicUserEventBulkonboardConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(consumer, value);
     }
 
     private void stubValidEventBatch() {

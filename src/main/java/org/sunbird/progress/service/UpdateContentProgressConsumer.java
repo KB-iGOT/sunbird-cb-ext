@@ -10,7 +10,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
 import org.jboss.resteasy.spi.ApplicationException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -37,26 +36,34 @@ public class UpdateContentProgressConsumer {
 
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundReqService;
+    private final OutboundRequestHandlerServiceImpl outboundReqService;
 
-    @Autowired
-    private CbExtServerProperties cbExtServerProperties;
+    private final CbExtServerProperties cbExtServerProperties;
 
     private ObjectMapper mapper = new ObjectMapper();
 
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    PropertiesConfig configuration;
+    private final PropertiesConfig configuration;
 
-    @Autowired
-    private RestTemplate restTemplate;
+    private final RestTemplate restTemplate;
+
+    public UpdateContentProgressConsumer(OutboundRequestHandlerServiceImpl outboundReqService,
+                                          CbExtServerProperties cbExtServerProperties,
+                                          CbExtServerProperties serverProperties,
+                                          CassandraOperation cassandraOperation,
+                                          PropertiesConfig configuration,
+                                          RestTemplate restTemplate) {
+        this.outboundReqService = outboundReqService;
+        this.cbExtServerProperties = cbExtServerProperties;
+        this.serverProperties = serverProperties;
+        this.cassandraOperation = cassandraOperation;
+        this.configuration = configuration;
+        this.restTemplate = restTemplate;
+    }
 
     private static final String BLENDED_PROGRAM_TAG = "#blended_program_name";
 

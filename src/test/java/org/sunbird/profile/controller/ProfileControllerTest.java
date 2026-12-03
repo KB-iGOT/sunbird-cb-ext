@@ -33,8 +33,7 @@ class ProfileControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new ProfileController();
-        setField("profileService", profileService);
+        controller = new ProfileController(profileService);
     }
 
     private void setField(String name, Object value) throws Exception {

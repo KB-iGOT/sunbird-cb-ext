@@ -46,10 +46,7 @@ class KarmaPointsServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new KarmaPointsServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-        setField("serverProperties", serverProperties);
-        setField("kafkaProducer", kafkaProducer);
+        service = new KarmaPointsServiceImpl(cassandraOperation, serverProperties, kafkaProducer);
     }
 
     private void setField(String name, Object value) throws Exception {

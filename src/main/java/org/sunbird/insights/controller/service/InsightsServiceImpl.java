@@ -8,7 +8,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -37,32 +36,41 @@ public class InsightsServiceImpl implements InsightsService {
     private static final Logger log = LoggerFactory.getLogger(InsightsServiceImpl.class);
     private static final String NO_RECOMMENDATIONS_COURSES_FOUND = "No recommendations courses found";
     private static final String ORG_ID_IS_MISSING = "OrgId is Missing";
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    CbExtServerProperties extServerProperties;
+    private final CbExtServerProperties extServerProperties;
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    LearnerStatsRepository learnerStatsRepository;
+    private final LearnerStatsRepository learnerStatsRepository;
 
     ObjectMapper mapper = new ObjectMapper();
 
     private Map<String, List<String>> weekRangeFields;
     private Map<String, String> weekRangeCachePrefix;
     private Map<String, Integer> weekRangeCount;
+
+    public InsightsServiceImpl(CbExtServerProperties serverProperties,
+            RedisCacheMgr redisCacheMgr,
+            CassandraOperation cassandraOperation,
+            CbExtServerProperties extServerProperties,
+            UserUtilityService userUtilityService,
+            AccessTokenValidator accessTokenValidator,
+            LearnerStatsRepository learnerStatsRepository) {
+        this.serverProperties = serverProperties;
+        this.redisCacheMgr = redisCacheMgr;
+        this.cassandraOperation = cassandraOperation;
+        this.extServerProperties = extServerProperties;
+        this.userUtilityService = userUtilityService;
+        this.accessTokenValidator = accessTokenValidator;
+        this.learnerStatsRepository = learnerStatsRepository;
+    }
 
     @PostConstruct
     public void init() {

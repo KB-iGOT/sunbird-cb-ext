@@ -54,16 +54,9 @@ class RatingServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new RatingServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-        setField("kafkaProducer", kafkaProducer);
+        service = new RatingServiceImpl(cassandraOperation, kafkaProducer, contentService,
+                outboundRequestHandlerService, serverConfig, redisCacheMgr, userUtilityService, accessTokenValidator);
         setField("updateRatingTopicName", "rating-topic");
-        setField("contentService", contentService);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("serverConfig", serverConfig);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("userUtilityService", userUtilityService);
-        setField("accessTokenValidator", accessTokenValidator);
 
         when(serverConfig.getCacheRatingsTTL()).thenReturn(600);
         when(serverConfig.getMinimumRatingContentConsumptionPercentage()).thenReturn(50);

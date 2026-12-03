@@ -35,10 +35,7 @@ class OperationalReportControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new OperationalReportController();
-        java.lang.reflect.Field field = OperationalReportController.class.getDeclaredField("operationalReport");
-        field.setAccessible(true);
-        field.set(controller, operationalReport);
+        controller = new OperationalReportController(operationalReport);
     }
 
     @Test

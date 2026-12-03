@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -16,11 +15,15 @@ import org.sunbird.user.registration.model.UserRegistration;
 @Service
 public class UserRegistrationNotificationServiceImpl implements UserRegistrationNotificationService {
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
 
-	@Autowired
-	NotificationUtil notificationUtil;
+	private final NotificationUtil notificationUtil;
+
+	public UserRegistrationNotificationServiceImpl(CbExtServerProperties serverProperties,
+			NotificationUtil notificationUtil) {
+		this.serverProperties = serverProperties;
+		this.notificationUtil = notificationUtil;
+	}
 
 	@Override
 	public void sendNotification(UserRegistration userRegistration) {

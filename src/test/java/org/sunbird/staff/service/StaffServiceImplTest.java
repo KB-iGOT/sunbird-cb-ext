@@ -35,14 +35,7 @@ class StaffServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        staffService = new StaffServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = StaffServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(staffService, value);
+        staffService = new StaffServiceImpl(cassandraOperation);
     }
 
     private StaffInfo buildValidStaffInfo() {

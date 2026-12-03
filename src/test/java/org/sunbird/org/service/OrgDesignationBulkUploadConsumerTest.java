@@ -26,14 +26,7 @@ class OrgDesignationBulkUploadConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new OrgDesignationBulkUploadConsumer();
-        setField("orgDesignationMappingService", orgDesignationMappingService);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OrgDesignationBulkUploadConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(consumer, value);
+        consumer = new OrgDesignationBulkUploadConsumer(orgDesignationMappingService);
     }
 
     @SuppressWarnings("unchecked")

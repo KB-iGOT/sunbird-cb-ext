@@ -21,7 +21,6 @@ import org.elasticsearch.search.SearchHit;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -53,43 +52,49 @@ import org.sunbird.user.util.notificationUtill.NotificationTriggerService;
 @Service
 public class UserUtilityServiceImpl implements UserUtilityService {
 
-	@Autowired
-	RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	CbExtServerProperties props;
+	private final CbExtServerProperties props;
 
-	@Autowired
-	TelemetryUtils telemetryUtils;
+	private final TelemetryUtils telemetryUtils;
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+	private final CbExtServerProperties serverConfig;
 
-	@Autowired
-	DecryptServiceImpl decryptService;
+	private final DecryptServiceImpl decryptService;
 
-	@Autowired
-	IndexerService indexerService;
+	private final IndexerService indexerService;
 
-	@Autowired
-	ObjectMapper objectMapper;
+	private final ObjectMapper objectMapper;
 
-	@Autowired
-	AccessTokenValidator accessTokenValidator;
+	private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	NotificationTriggerService notificationTriggerService;
+	private final NotificationTriggerService notificationTriggerService;
 
-    @Autowired
-    ContentService contentService;
+	private final ContentService contentService;
 
-
+	public UserUtilityServiceImpl(RestTemplate restTemplate, CbExtServerProperties props,
+			TelemetryUtils telemetryUtils, CassandraOperation cassandraOperation,
+			OutboundRequestHandlerServiceImpl outboundRequestHandlerService, CbExtServerProperties serverConfig,
+			DecryptServiceImpl decryptService, IndexerService indexerService, ObjectMapper objectMapper,
+			AccessTokenValidator accessTokenValidator, NotificationTriggerService notificationTriggerService,
+			ContentService contentService) {
+		this.restTemplate = restTemplate;
+		this.props = props;
+		this.telemetryUtils = telemetryUtils;
+		this.cassandraOperation = cassandraOperation;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.serverConfig = serverConfig;
+		this.decryptService = decryptService;
+		this.indexerService = indexerService;
+		this.objectMapper = objectMapper;
+		this.accessTokenValidator = accessTokenValidator;
+		this.notificationTriggerService = notificationTriggerService;
+		this.contentService = contentService;
+	}
 
 	private Logger logger = LoggerFactory.getLogger(UserUtilityServiceImpl.class);
 

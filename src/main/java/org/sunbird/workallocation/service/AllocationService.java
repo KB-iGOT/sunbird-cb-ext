@@ -21,7 +21,6 @@ import org.elasticsearch.search.sort.SortBuilders;
 import org.elasticsearch.search.sort.SortOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -67,23 +66,17 @@ public class AllocationService {
 	final String[] includeFields = { "personalDetails.firstname",
 			"personalDetails.primaryEmail", "id", "professionalDetails.name", "professionalDetails.designation" };
 
-	@Autowired
-	private CbExtServerProperties extServerProperties;
+	private final CbExtServerProperties extServerProperties;
 
-	@Autowired
-	private RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	private Validator validator;
+	private final Validator validator;
 
-	@Autowired
-	private CbExtServerProperties configuration;
+	private final CbExtServerProperties configuration;
 
-	@Autowired
-	private IndexerService indexerService;
+	private final IndexerService indexerService;
 
-	@Autowired
-	private FRACReqBuilder fracReqBuilder;
+	private final FRACReqBuilder fracReqBuilder;
 
 	@Value("${workallocation.index.name}")
 	public String index;
@@ -91,10 +84,21 @@ public class AllocationService {
 	@Value("${workallocation.index.type}")
 	public String indexType;
 
-	@Autowired
-	private PdfGenerationService pdfService;
+	private final PdfGenerationService pdfService;
 
 	ObjectMapper mapper = new ObjectMapper();
+
+	public AllocationService(CbExtServerProperties extServerProperties, RestTemplate restTemplate,
+			Validator validator, CbExtServerProperties configuration, IndexerService indexerService,
+			FRACReqBuilder fracReqBuilder, PdfGenerationService pdfService) {
+		this.extServerProperties = extServerProperties;
+		this.restTemplate = restTemplate;
+		this.validator = validator;
+		this.configuration = configuration;
+		this.indexerService = indexerService;
+		this.fracReqBuilder = fracReqBuilder;
+		this.pdfService = pdfService;
+	}
 
 	/**
 	 * @param userId            user id

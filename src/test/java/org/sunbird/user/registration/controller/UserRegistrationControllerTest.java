@@ -28,8 +28,7 @@ class UserRegistrationControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new UserRegistrationController();
-        controller.userRegService = userRegService;
+        controller = new UserRegistrationController(userRegService);
     }
 
     private SBApiResponse responseWith(HttpStatus status) {

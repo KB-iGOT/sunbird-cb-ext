@@ -64,16 +64,9 @@ class OrgDesignationCompetencyMappingServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new OrgDesignationCompetencyMappingServiceImpl();
-        setField("outboundRequestHandler", outboundRequestHandler);
-        setField("serverProperties", serverProperties);
-        setField("storageService", storageService);
-        setField("kafkaProducer", kafkaProducer);
-        setField("cassandraOperation", cassandraOperation);
-        setField("objectMapper", new ObjectMapper());
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("userUtilityService", userUtilityService);
-        setField("redisCacheMgr", redisCacheMgr);
+        service = new OrgDesignationCompetencyMappingServiceImpl(outboundRequestHandler, serverProperties,
+                storageService, kafkaProducer, cassandraOperation, new ObjectMapper(), accessTokenValidator,
+                userUtilityService, redisCacheMgr);
 
         when(serverProperties.getBulkUploadCompetencyYourWorkSpaceName()).thenReturn("YourWorkspace");
         when(serverProperties.getBulkUploadCompetencyReferenceWorkSpaceName()).thenReturn("Reference");
@@ -98,12 +91,6 @@ class OrgDesignationCompetencyMappingServiceImplTest {
         SBApiResponse uploadOk = new SBApiResponse();
         uploadOk.setResponseCode(HttpStatus.OK);
         when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadOk);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OrgDesignationCompetencyMappingServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // ---------- helpers to build XLSX bytes ----------

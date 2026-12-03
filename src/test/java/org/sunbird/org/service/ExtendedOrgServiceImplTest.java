@@ -56,13 +56,8 @@ class ExtendedOrgServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new ExtendedOrgServiceImpl(indexerService, serverConfig);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("outboundService", outboundService);
-        setField("configProperties", configProperties);
-        setField("orgRepository", orgRepository);
-        setField("kafkaProducer", kafkaProducer);
-        setField("cassandraOperation", cassandraOperation);
+        service = new ExtendedOrgServiceImpl(indexerService, serverConfig, redisCacheMgr, outboundService,
+                configProperties, orgRepository, kafkaProducer, cassandraOperation);
         setField("kafkaTopicCreateHierarchyFramework", "org-hierarchy-topic");
 
         when(configProperties.getSbUrl()).thenReturn("http://sb");

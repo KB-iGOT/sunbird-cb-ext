@@ -9,7 +9,6 @@ import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
@@ -45,23 +44,30 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
     private static final String DURATION_KEY = "duration";
     private static final String MAX_SIZE_KEY = "max_size";
 
-    @Autowired
-    CbExtServerProperties serverProperties;
-    @Autowired
-    ObjectMapper objectMapper;
+    private final CbExtServerProperties serverProperties;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    Producer producer;
+    private final Producer producer;
 
-    @Autowired
-    KafkaTemplate<String, String> kafkaTemplate;
+    private final KafkaTemplate<String, String> kafkaTemplate;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
     Logger logger = LogManager.getLogger(CQFConsumer.class);
 
     private Map<String, Object> eventInfoCache = new HashMap<>();
+
+    public UserEventPostConsumptionServiceImpl(CbExtServerProperties serverProperties,
+            ObjectMapper objectMapper,
+            Producer producer,
+            KafkaTemplate<String, String> kafkaTemplate,
+            CassandraOperation cassandraOperation) {
+        this.serverProperties = serverProperties;
+        this.objectMapper = objectMapper;
+        this.producer = producer;
+        this.kafkaTemplate = kafkaTemplate;
+        this.cassandraOperation = cassandraOperation;
+    }
 
     @Override
     public SBApiResponse processEventUsersForCertificateAndKarmaPoints(MultipartFile multipartFile) {

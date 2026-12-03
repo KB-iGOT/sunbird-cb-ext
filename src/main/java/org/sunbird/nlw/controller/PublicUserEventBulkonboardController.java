@@ -1,6 +1,5 @@
 package org.sunbird.nlw.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -12,8 +11,11 @@ import java.io.IOException;
 @RestController
 public class PublicUserEventBulkonboardController {
 
-    @Autowired
     PublicUserEventBulkonboardService nlwService;
+
+    public PublicUserEventBulkonboardController(PublicUserEventBulkonboardService nlwService) {
+        this.nlwService = nlwService;
+    }
 
     @PostMapping("/user/event/bulkOnboard")
     public ResponseEntity<?> processEventUsersForCertificate(@RequestParam(value = "file", required = true) MultipartFile multipartFile, @RequestParam(value = "eventId", required = true) String eventId, @RequestParam(value = "batchId", required = true) String batchId, @RequestParam(value = "publicCert", required = false) String publicCert, @RequestParam(value = "reissue", required = false) String reissue) throws IOException {

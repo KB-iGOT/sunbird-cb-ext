@@ -29,10 +29,7 @@ class MandatoryContentControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new MandatoryContentController();
-        java.lang.reflect.Field field = MandatoryContentController.class.getDeclaredField("service");
-        field.setAccessible(true);
-        field.set(controller, service);
+        controller = new MandatoryContentController(service);
     }
 
     @Test

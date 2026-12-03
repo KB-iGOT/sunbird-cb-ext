@@ -51,18 +51,9 @@ class UserRegistrationServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new UserRegistrationServiceImpl();
-        service.serverProperties = serverProperties;
-        service.indexerService = indexerService;
-        service.kafkaProducer = kafkaProducer;
-        service.outboundRequestHandlerService = outboundRequestHandlerService;
-        service.userUtilityService = userUtilityService;
-        service.redisCacheMgr = redisCacheMgr;
-        service.extOrgService = extOrgService;
-        service.cassandraOperation = cassandraOperation;
-        java.lang.reflect.Field field = UserRegistrationServiceImpl.class.getDeclaredField("qrRegistrationCodeRepository");
-        field.setAccessible(true);
-        field.set(service, qrRegistrationCodeRepository);
+        service = new UserRegistrationServiceImpl(serverProperties, indexerService, kafkaProducer,
+                outboundRequestHandlerService, null, userUtilityService, redisCacheMgr, extOrgService,
+                cassandraOperation, qrRegistrationCodeRepository);
 
         when(serverProperties.getBulkUploadGroupValue()).thenReturn(Collections.singletonList("GroupA"));
     }

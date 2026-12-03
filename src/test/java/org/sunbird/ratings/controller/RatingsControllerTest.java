@@ -29,10 +29,7 @@ class RatingsControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new RatingsController();
-        java.lang.reflect.Field field = RatingsController.class.getDeclaredField("ratingService");
-        field.setAccessible(true);
-        field.set(controller, ratingService);
+        controller = new RatingsController(ratingService);
     }
 
     private SBApiResponse okResponse() {

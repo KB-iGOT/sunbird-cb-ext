@@ -15,7 +15,6 @@ import org.sunbird.org.model.CustomeSelfRegistrationEntity;
 import org.sunbird.org.repository.CustomSelfRegistrationRepository;
 import org.sunbird.user.registration.model.UserRegistration;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -45,17 +44,8 @@ class UserRegistrationConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new UserRegistrationConsumer();
-        consumer.outboundHandlerService = outboundHandlerService;
-        consumer.serverProperties = serverProperties;
-        consumer.notificationUtil = notificationUtil;
-        consumer.indexerService = indexerService;
-        consumer.userRegService = userRegService;
-        consumer.userRegNotificationService = userRegNotificationService;
-
-        Field field = UserRegistrationConsumer.class.getDeclaredField("qrRegistrationCodeRepository");
-        field.setAccessible(true);
-        field.set(consumer, qrRegistrationCodeRepository);
+        consumer = new UserRegistrationConsumer(outboundHandlerService, serverProperties, notificationUtil,
+                indexerService, userRegService, userRegNotificationService, qrRegistrationCodeRepository);
 
         when(serverProperties.getWfServiceHost()).thenReturn("http://wf");
         when(serverProperties.getWfServiceTransitionPath()).thenReturn("/transition");

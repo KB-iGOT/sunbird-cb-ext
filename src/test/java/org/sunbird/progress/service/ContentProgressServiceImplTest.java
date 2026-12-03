@@ -53,21 +53,11 @@ class ContentProgressServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new ContentProgressServiceImpl();
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("kafkaProducer", kafkaProducer);
-        setField("cassandraOperation", cassandraOperation);
-        setField("userUtilityService", userUtilityService);
-        setField("contentServiceImpl", contentServiceImpl);
+        service = new ContentProgressServiceImpl(cbExtServerProperties, kafkaProducer, cassandraOperation,
+                userUtilityService, new com.fasterxml.jackson.databind.ObjectMapper(), contentServiceImpl);
 
         when(cbExtServerProperties.getSbApiKey()).thenReturn("api-key");
         when(cbExtServerProperties.getUpdateContentProgressKafkaTopic()).thenReturn("update-content-progress-topic");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = ContentProgressServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // ---------- updateContentProgress ----------

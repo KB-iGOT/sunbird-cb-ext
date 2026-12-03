@@ -6,7 +6,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.keycloak.common.util.Time;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.model.SBApiResponse;
@@ -18,11 +17,14 @@ import java.util.Map;
 @Component
 public class AccessTokenValidator {
 
-    @Autowired
     KeyManager keyManager;
     private static Logger logger = LoggerFactory.getLogger(AccessTokenValidator.class.getName());
     private static ObjectMapper mapper = new ObjectMapper();
     private static PropertiesCache cache = PropertiesCache.getInstance();
+
+    public AccessTokenValidator(KeyManager keyManager) {
+        this.keyManager = keyManager;
+    }
 
     private Map<String, Object> validateToken(String token) throws Exception {
         try {

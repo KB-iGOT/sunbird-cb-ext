@@ -48,14 +48,8 @@ class PdfGeneratorServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new PdfGeneratorServiceImpl();
-        setField("mapper", new ObjectMapper());
-        setField("restTemplate", restTemplate);
-        setField("allocationService", allocationService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("serverProperties", serverProperties);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("contentService", contentService);
+        service = new PdfGeneratorServiceImpl(new ObjectMapper(), restTemplate, allocationService,
+                cassandraOperation, serverProperties, outboundRequestHandlerService, contentService);
         setField("htmlFolderPath", System.getProperty("java.io.tmpdir"));
         setField("pdfFolderPath", System.getProperty("java.io.tmpdir"));
         setField("imgFolderPath", System.getProperty("java.io.tmpdir"));

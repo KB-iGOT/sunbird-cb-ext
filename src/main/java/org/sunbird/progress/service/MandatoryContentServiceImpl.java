@@ -11,7 +11,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -35,24 +34,29 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class MandatoryContentServiceImpl implements MandatoryContentService {
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundReqService;
+	private final OutboundRequestHandlerServiceImpl outboundReqService;
 
-	@Autowired
-	private CbExtServerProperties cbExtServerProperties;
+	private final CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	private UserUtilityServiceImpl userUtilService;
+	private final UserUtilityServiceImpl userUtilService;
 
-	@Autowired
-	private ContentServiceImpl contentService;
+	private final ContentServiceImpl contentService;
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
 	private ObjectMapper mapper = new ObjectMapper();
+
+	public MandatoryContentServiceImpl(OutboundRequestHandlerServiceImpl outboundReqService,
+			CbExtServerProperties cbExtServerProperties, CassandraOperation cassandraOperation,
+			UserUtilityServiceImpl userUtilService, ContentServiceImpl contentService) {
+		this.outboundReqService = outboundReqService;
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.cassandraOperation = cassandraOperation;
+		this.userUtilService = userUtilService;
+		this.contentService = contentService;
+	}
 
 	@Override
 	public MandatoryContentResponse getMandatoryContentStatusForUser(String authUserToken, String rootOrg, String org,

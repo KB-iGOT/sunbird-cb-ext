@@ -1,6 +1,5 @@
 package org.sunbird.user.registration.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -17,8 +16,11 @@ import java.util.Map;
 @RestController
 public class UserRegistrationController {
 
-	@Autowired
-	UserRegistrationService userRegService;
+	private final UserRegistrationService userRegService;
+
+	public UserRegistrationController(UserRegistrationService userRegService) {
+		this.userRegService = userRegService;
+	}
 
 	@PostMapping("/user/registration/v1/register")
 	public ResponseEntity<SBApiResponse> registerUser(@RequestBody UserRegistrationInfo userRegIno) throws Exception {

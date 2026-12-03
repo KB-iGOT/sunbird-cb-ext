@@ -64,21 +64,9 @@ class UserMigrationServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new UserMigrationServiceImpl();
-        service.outboundRequestHandlerService = outboundRequestHandlerService;
-        service.serverConfig = serverConfig;
-        service.propertiesConfig = propertiesConfig;
-        service.profileService = profileService;
-        service.userUtilityService = userUtilityService;
-        service.cassandraOperation = cassandraOperation;
-        service.mapper = new ObjectMapper();
-        service.excelUtil = excelUtil;
-        service.organizationUtils = organizationUtils;
-        service.accessTokenValidator = accessTokenValidator;
-        service.frameworkUtil = frameworkUtil;
-        service.redisCacheMgr = redisCacheMgr;
-        service.storageService = storageService;
-        service.kafkaProducer = kafkaProducer;
+        service = new UserMigrationServiceImpl(outboundRequestHandlerService, serverConfig, propertiesConfig,
+                profileService, userUtilityService, cassandraOperation, new ObjectMapper(), excelUtil,
+                organizationUtils, accessTokenValidator, frameworkUtil, redisCacheMgr, storageService, kafkaProducer);
 
         when(propertiesConfig.getLmsServiceHost()).thenReturn("http://lms");
         when(propertiesConfig.getLmsUserSearchEndPoint()).thenReturn("/search");

@@ -11,7 +11,6 @@ import java.util.UUID;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -31,8 +30,11 @@ public class StaffServiceImpl implements StaffService {
 	private static final String POSITION_LABEL = ", Position: ";
 	private static final String REQUIRED_FIELDS_EMPTY_MSG = "One or more required fields are empty. Empty fields ";
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
+
+	public StaffServiceImpl(CassandraOperation cassandraOperation) {
+		this.cassandraOperation = cassandraOperation;
+	}
 
 	@Override
 	public SBApiResponse submitStaffDetails(StaffInfo data, String userId) throws Exception {

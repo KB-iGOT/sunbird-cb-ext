@@ -1,6 +1,5 @@
 package org.sunbird.workallocation.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,8 +21,11 @@ import org.sunbird.workallocation.service.AllocationService;
 @RequestMapping("/v1/workallocation")
 public class AllocationController {
 
-	@Autowired
-	private AllocationService allocationService;
+	private final AllocationService allocationService;
+
+	public AllocationController(AllocationService allocationService) {
+		this.allocationService = allocationService;
+	}
 
 	@PostMapping("/add")
 	public ResponseEntity<Response> add(@RequestHeader("Authorization") String authUserToken,

@@ -32,8 +32,7 @@ class RecommendationServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new RecommendationServiceImpl();
-        service.cassandraOperation = cassandraOperation;
+        service = new RecommendationServiceImpl(cassandraOperation);
     }
 
     // ---------------- getRecommendations ----------------

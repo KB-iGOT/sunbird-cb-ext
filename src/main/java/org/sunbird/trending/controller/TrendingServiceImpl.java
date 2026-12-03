@@ -7,7 +7,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.sunbird.cache.RedisCacheMgr;
@@ -26,17 +25,22 @@ import static org.sunbird.common.util.Constants.*;
 @Service
 public class TrendingServiceImpl implements TrendingService {
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    ContentService contentService;
+    private final ContentService contentService;
+
+    public TrendingServiceImpl(CbExtServerProperties serverProperties,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService, RedisCacheMgr redisCacheMgr,
+            ContentService contentService) {
+        this.serverProperties = serverProperties;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.redisCacheMgr = redisCacheMgr;
+        this.contentService = contentService;
+    }
 
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
 

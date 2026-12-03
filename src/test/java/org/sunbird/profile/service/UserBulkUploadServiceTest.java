@@ -69,13 +69,8 @@ class UserBulkUploadServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new UserBulkUploadService();
-        setField("serverProperties", serverProperties);
-        setField("userUtilityService", userUtilityService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("storageService", storageService);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
+        service = new UserBulkUploadService(serverProperties, userUtilityService, cassandraOperation,
+                storageService, redisCacheMgr, outboundRequestHandlerService);
 
         when(serverProperties.getCsvDelimiter()).thenReturn(',');
         when(serverProperties.getTagsDelimiter()).thenReturn(";");
@@ -115,12 +110,6 @@ class UserBulkUploadServiceTest {
                 file.delete();
             }
         }
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        Field field = UserBulkUploadService.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> buildDesignationResponse(boolean dataPresent) {

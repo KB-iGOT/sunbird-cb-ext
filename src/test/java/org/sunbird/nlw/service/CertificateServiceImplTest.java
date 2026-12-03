@@ -39,9 +39,7 @@ class CertificateServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new CertificateServiceImpl();
-        setField("serverProperties", serverProperties);
-        setField("kafkaTemplate", kafkaTemplate);
+        service = new CertificateServiceImpl(serverProperties, kafkaTemplate);
     }
 
     private void setField(String name, Object value) throws Exception {

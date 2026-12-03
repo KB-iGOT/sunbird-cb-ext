@@ -52,7 +52,7 @@ class CassandraConnectionManagerImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        manager = new CassandraConnectionManagerImpl();
+        manager = new CassandraConnectionManagerImpl(mock(org.sunbird.org.service.OrgDesignationBulkUploadConsumer.class));
         setStaticField("cluster", null);
         setStaticField("cassandraSessionMap", new ConcurrentHashMap<String, Session>());
         originalConsistencyLevel = PropertiesCache.getInstance().readProperty(Constants.SUNBIRD_CASSANDRA_CONSISTENCY_LEVEL);

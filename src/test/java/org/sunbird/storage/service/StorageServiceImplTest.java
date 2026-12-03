@@ -64,13 +64,8 @@ class StorageServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new StorageServiceImpl();
-        setField("serverProperties", serverProperties);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("userUtilityService", userUtilityService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("restTemplate", restTemplate);
-        setField("mapper", new com.fasterxml.jackson.databind.ObjectMapper());
+        service = new StorageServiceImpl(restTemplate, serverProperties, accessTokenValidator, userUtilityService,
+                cassandraOperation, new com.fasterxml.jackson.databind.ObjectMapper());
         setField("storageService", baseStorageService);
 
         when(serverProperties.getCloudContainerName()).thenReturn("defaultContainer");

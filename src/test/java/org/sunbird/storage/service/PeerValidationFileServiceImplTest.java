@@ -29,10 +29,7 @@ class PeerValidationFileServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new PeerValidationFileServiceImpl();
-        setField("serverProperties", serverProperties);
-        setField("storageServiceImpl", storageServiceImpl);
-        setField("accessTokenValidator", accessTokenValidator);
+        service = new PeerValidationFileServiceImpl(serverProperties, storageServiceImpl, accessTokenValidator);
 
         when(serverProperties.getPeerValidationSubmissionFolder()).thenReturn("peerSubmissions");
         when(serverProperties.getCloudPublicContainerName()).thenReturn("publicContainer");

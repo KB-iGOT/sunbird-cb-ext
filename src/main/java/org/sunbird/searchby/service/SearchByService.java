@@ -7,7 +7,6 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -33,20 +32,27 @@ public class SearchByService {
 
 	private final Logger logger = LoggerFactory.getLogger(SearchByService.class);
 
-	@Autowired
 	CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
 	RedisCacheMgr redisCacheMgr;
 
-	@Autowired
 	ObjectMapper mapper;
 
-	@Autowired
 	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
 	AccessTokenValidator accessTokenValidator;
+
+	public SearchByService(CbExtServerProperties cbExtServerProperties,
+							RedisCacheMgr redisCacheMgr,
+							ObjectMapper mapper,
+							OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+							AccessTokenValidator accessTokenValidator) {
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.redisCacheMgr = redisCacheMgr;
+		this.mapper = mapper;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.accessTokenValidator = accessTokenValidator;
+	}
 
 	private static final String FACET_ERROR = "Failed to get facets value from Composite Search API.";
 	private static final String COMPETENCY_ERROR = "Failed to get competency info from FRAC API.";

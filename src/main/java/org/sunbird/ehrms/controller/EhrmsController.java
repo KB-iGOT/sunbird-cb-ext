@@ -4,7 +4,6 @@ package org.sunbird.ehrms.controller;
  * @author Deepak kumar Thakur
  */
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -15,8 +14,11 @@ import org.sunbird.ehrms.service.EhrmsService;
 @RestController
 @RequestMapping("/ehrms")
 public class EhrmsController {
-    @Autowired
-    private EhrmsService ehrmsService;
+    private final EhrmsService ehrmsService;
+
+    public EhrmsController(EhrmsService ehrmsService) {
+        this.ehrmsService = ehrmsService;
+    }
 
     @GetMapping("/details")
     public ResponseEntity <SBApiResponse> fetchEhrmsProfileDetail

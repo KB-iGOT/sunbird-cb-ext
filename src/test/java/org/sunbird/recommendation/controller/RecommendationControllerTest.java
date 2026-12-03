@@ -27,10 +27,7 @@ class RecommendationControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new RecommendationController();
-        java.lang.reflect.Field field = RecommendationController.class.getDeclaredField("recommendationService");
-        field.setAccessible(true);
-        field.set(controller, recommendationService);
+        controller = new RecommendationController(recommendationService);
     }
 
     @Test

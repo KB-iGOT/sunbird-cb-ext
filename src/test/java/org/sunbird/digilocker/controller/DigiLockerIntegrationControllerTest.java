@@ -10,8 +10,6 @@ import org.sunbird.digilocker.model.PullDocResponse;
 import org.sunbird.digilocker.model.PullURIResponse;
 import org.sunbird.digilocker.service.DigiLockerIntegrationService;
 
-import java.lang.reflect.Field;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,10 +24,7 @@ class DigiLockerIntegrationControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new DigiLockerIntegrationController();
-        Field field = DigiLockerIntegrationController.class.getDeclaredField("digiLockerIntegrationService");
-        field.setAccessible(true);
-        field.set(controller, digiLockerIntegrationService);
+        controller = new DigiLockerIntegrationController(digiLockerIntegrationService);
     }
 
     @Test

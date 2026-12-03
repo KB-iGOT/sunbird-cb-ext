@@ -29,8 +29,7 @@ class UserUtilityControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new UserUtilityController();
-        controller.userUtilService = userUtilService;
+        controller = new UserUtilityController(userUtilService);
     }
 
     private SBApiResponse responseWith(HttpStatus status) {

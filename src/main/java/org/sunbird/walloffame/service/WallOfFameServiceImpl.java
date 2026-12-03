@@ -4,7 +4,6 @@ import org.apache.commons.collections.ListUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -30,30 +29,36 @@ import java.util.stream.Collectors;
  */
 @Service
 public class WallOfFameServiceImpl implements WallOfFameService {
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    CbExtServerProperties properties;
+    private final CbExtServerProperties properties;
 
-    @Autowired
-    private RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    private UserLeaderboardRepository leaderboardRepository;
+    private final UserLeaderboardRepository leaderboardRepository;
 
-    @Autowired
-    private SlwMdoTopLearnerRepository slwMdoTopLearnerRepository;
+    private final SlwMdoTopLearnerRepository slwMdoTopLearnerRepository;
 
-    @Autowired
-    private SlwMdoLeaderBoardRepository slwMdoLeaderBoardRepository;
+    private final SlwMdoLeaderBoardRepository slwMdoLeaderBoardRepository;
+
+    public WallOfFameServiceImpl(CassandraOperation cassandraOperation, AccessTokenValidator accessTokenValidator,
+            CbExtServerProperties properties, RedisCacheMgr redisCacheMgr, ObjectMapper objectMapper,
+            UserLeaderboardRepository leaderboardRepository, SlwMdoTopLearnerRepository slwMdoTopLearnerRepository,
+            SlwMdoLeaderBoardRepository slwMdoLeaderBoardRepository) {
+        this.cassandraOperation = cassandraOperation;
+        this.accessTokenValidator = accessTokenValidator;
+        this.properties = properties;
+        this.redisCacheMgr = redisCacheMgr;
+        this.objectMapper = objectMapper;
+        this.leaderboardRepository = leaderboardRepository;
+        this.slwMdoTopLearnerRepository = slwMdoTopLearnerRepository;
+        this.slwMdoLeaderBoardRepository = slwMdoLeaderBoardRepository;
+    }
 
     @Override
     public Map<String, Object> fetchWallOfFameData() {

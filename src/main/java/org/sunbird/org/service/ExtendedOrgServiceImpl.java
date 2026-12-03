@@ -12,7 +12,6 @@ import org.elasticsearch.search.SearchHit;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -46,23 +45,17 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
     private final IndexerService indexerService;
     private final CbExtServerProperties serverConfig;
 
-    @Autowired
-    private RedisCacheMgr redisCacheMgr;
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundService;
-    @Autowired
-    CbExtServerProperties configProperties;
-    @Autowired
-    OrgHierarchyRepository orgRepository;
-    @Autowired
-    KafkaProducer kafkaProducer;
+    private final RedisCacheMgr redisCacheMgr;
+    final OutboundRequestHandlerServiceImpl outboundService;
+    final CbExtServerProperties configProperties;
+    final OrgHierarchyRepository orgRepository;
+    final KafkaProducer kafkaProducer;
     ObjectMapper objectMapper = new ObjectMapper();
     private final Logger logger = LoggerFactory.getLogger(getClass().getName());
     @Value("${kafka.topics.org.hierarchy.framework.new.org.event}")
     private String kafkaTopicCreateHierarchyFramework;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    final CassandraOperation cassandraOperation;
 
     private static final String FAILED_TO_CREATE_ORG_MSG = "Failed to create organisation in Sunbird.";
     private static final String ORG_ID_MISSING_MSG = "Organization ID is missing";

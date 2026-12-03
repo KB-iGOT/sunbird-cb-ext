@@ -30,7 +30,6 @@ import org.sunbird.user.util.TelemetryUtils;
 import org.sunbird.user.util.notificationUtill.NotificationTriggerService;
 
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -72,22 +71,9 @@ class UserUtilityServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new UserUtilityServiceImpl();
-        service.restTemplate = restTemplate;
-        service.props = cbExtServerProperties;
-        service.serverConfig = cbExtServerProperties;
-        service.telemetryUtils = telemetryUtils;
-        service.outboundRequestHandlerService = outboundRequestHandlerService;
-        service.decryptService = decryptService;
-        service.indexerService = indexerService;
-        service.objectMapper = new ObjectMapper();
-        service.accessTokenValidator = accessTokenValidator;
-        service.notificationTriggerService = notificationTriggerService;
-        service.contentService = contentService;
-
-        Field field = UserUtilityServiceImpl.class.getDeclaredField("cassandraOperation");
-        field.setAccessible(true);
-        field.set(service, cassandraOperation);
+        service = new UserUtilityServiceImpl(restTemplate, cbExtServerProperties, telemetryUtils, cassandraOperation,
+                outboundRequestHandlerService, cbExtServerProperties, decryptService, indexerService,
+                new ObjectMapper(), accessTokenValidator, notificationTriggerService, contentService);
 
         when(cbExtServerProperties.getSbUrl()).thenReturn("http://sb");
         when(cbExtServerProperties.getUserSearchEndPoint()).thenReturn("/user/search");

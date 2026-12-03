@@ -46,12 +46,8 @@ class SearchByServiceTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new SearchByService();
-        service.cbExtServerProperties = cbExtServerProperties;
-        service.redisCacheMgr = redisCacheMgr;
-        service.mapper = new ObjectMapper();
-        service.outboundRequestHandlerService = outboundRequestHandlerService;
-        service.accessTokenValidator = accessTokenValidator;
+        service = new SearchByService(cbExtServerProperties, redisCacheMgr, new ObjectMapper(),
+                outboundRequestHandlerService, accessTokenValidator);
 
         when(cbExtServerProperties.getSbApiKey()).thenReturn("sbApiKey");
         when(cbExtServerProperties.getKmBaseHost()).thenReturn("http://km");

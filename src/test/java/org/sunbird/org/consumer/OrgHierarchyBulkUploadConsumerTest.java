@@ -61,14 +61,8 @@ class OrgHierarchyBulkUploadConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new OrgHierarchyBulkUploadConsumer();
-        setField("storageService", storageService);
-        setField("objectMapper", new ObjectMapper());
-        setField("cassandraOperation", cassandraOperation);
-        setField("serverProperties", serverProperties);
-        setField("outboundRequestHandler", outboundRequestHandler);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("frameworkUtil", frameworkUtil);
+        consumer = new OrgHierarchyBulkUploadConsumer(storageService, new ObjectMapper(), cassandraOperation,
+                serverProperties, outboundRequestHandler, redisCacheMgr, frameworkUtil);
 
         when(serverProperties.getOrgHierarchyBulkUploadContainerName()).thenReturn("container");
         when(serverProperties.getCloudContainerName()).thenReturn("cloud-container");

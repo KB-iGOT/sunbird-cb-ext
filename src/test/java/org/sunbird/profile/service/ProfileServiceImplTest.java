@@ -80,25 +80,10 @@ class ProfileServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new ProfileServiceImpl();
-        setField("serverConfig", serverConfig);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("userUtilityService", userUtilityService);
-        setField("mapper", new ObjectMapper());
-        setField("indexerService", indexerService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("extOrgService", extOrgService);
-        setField("storageService", storageService);
-        setField("contentService", contentService);
-        setField("reportService", reportService);
-        setField("decryptService", decryptService);
-        setField("kafkaProducer", kafkaProducer);
-        setField("dataCacheMgr", dataCacheMgr);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("serverProperties", serverConfig);
-        setField("wfStatusEntityRepository", wfStatusEntityRepository);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("otpValidator", otpValidator);
+        service = new ProfileServiceImpl(serverConfig, outboundRequestHandlerService, userUtilityService,
+                new ObjectMapper(), indexerService, cassandraOperation, extOrgService, storageService,
+                contentService, reportService, decryptService, kafkaProducer, dataCacheMgr, accessTokenValidator,
+                serverConfig, wfStatusEntityRepository, redisCacheMgr, otpValidator);
 
         when(serverConfig.getSbUrl()).thenReturn("http://sb");
         when(serverConfig.getLmsUserUpdatePath()).thenReturn("/update");
@@ -134,12 +119,6 @@ class ProfileServiceImplTest {
         when(serverConfig.getSbApiKey()).thenReturn("api-key");
         when(serverConfig.getOrgSearchLimit()).thenReturn(50);
         when(serverConfig.getStatus()).thenReturn(1);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = ProfileServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> wrapRequest(Map<String, Object> inner) {

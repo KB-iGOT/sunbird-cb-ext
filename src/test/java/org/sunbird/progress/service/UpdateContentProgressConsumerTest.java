@@ -61,12 +61,8 @@ class UpdateContentProgressConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new UpdateContentProgressConsumer();
-        setField("outboundReqService", outboundReqService);
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("cassandraOperation", cassandraOperation);
-        setField("configuration", configuration);
-        setField("restTemplate", restTemplate);
+        consumer = new UpdateContentProgressConsumer(outboundReqService, cbExtServerProperties, null,
+                cassandraOperation, configuration, restTemplate);
         setField("mapper", new ObjectMapper());
 
         when(cbExtServerProperties.getCourseServiceHost()).thenReturn("http://course-service");

@@ -21,7 +21,6 @@ import org.sunbird.user.service.UserUtilityService;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -57,14 +56,9 @@ class DigiLockerIntegrationServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new DigiLockerIntegrationServiceImpl();
-        setField("userUtilityService", userUtilityService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("restTemplate", restTemplate);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("serverProperties", serverProperties);
-        setField("objectMapper", new com.fasterxml.jackson.databind.ObjectMapper());
-        setField("contentService", contentService);
+        service = new DigiLockerIntegrationServiceImpl(userUtilityService, cassandraOperation, restTemplate,
+                outboundRequestHandlerService, serverProperties, new com.fasterxml.jackson.databind.ObjectMapper(),
+                contentService);
 
         when(serverProperties.getDigiLockerAPIKey()).thenReturn(API_KEY);
         when(serverProperties.getDigiLockerIssuerId()).thenReturn("ISSUER");
@@ -72,12 +66,6 @@ class DigiLockerIntegrationServiceImplTest {
         when(serverProperties.getCertificateGeneratorDownloadUrl()).thenReturn("/download/");
         when(serverProperties.getPdfGeneratorServiceBaseUrl()).thenReturn("http://pdf-host");
         when(serverProperties.getPdfGeneratorSvgToPdfUrl()).thenReturn("/svgToPdf");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        Field field = DigiLockerIntegrationServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // ---------- helpers ----------

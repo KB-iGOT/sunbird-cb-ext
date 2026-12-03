@@ -14,7 +14,6 @@ import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.elasticsearch.search.sort.SortOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.sunbird.cassandra.utils.CassandraOperation;
@@ -39,20 +38,24 @@ public class PeerValidationReportConsumer {
 
     private static final Logger logger = LoggerFactory.getLogger(PeerValidationReportConsumer.class);
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private ObjectMapper mapper;
+    private final ObjectMapper mapper;
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    private IndexerService indexerService;
+    private final IndexerService indexerService;
 
-    @Autowired
-    private StorageService storageService;
+    private final StorageService storageService;
+
+    public PeerValidationReportConsumer(CbExtServerProperties serverProperties, ObjectMapper mapper,
+            CassandraOperation cassandraOperation, IndexerService indexerService, StorageService storageService) {
+        this.serverProperties = serverProperties;
+        this.mapper = mapper;
+        this.cassandraOperation = cassandraOperation;
+        this.indexerService = indexerService;
+        this.storageService = storageService;
+    }
 
     private static final String CONSUMER_IDENTITY = "user-survey-report-consumer";
     private static final int PAGE_SIZE = 100;

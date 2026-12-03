@@ -1,6 +1,5 @@
 package org.sunbird.searchby.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,8 +14,11 @@ import org.sunbird.searchby.service.SearchByService;
 @RestController
 public class SearchByController {
 
-	@Autowired
-	private SearchByService searchByService;
+	private final SearchByService searchByService;
+
+	public SearchByController(SearchByService searchByService) {
+		this.searchByService = searchByService;
+	}
 
 	@GetMapping("/v1/browseByCompetency")
 	public ResponseEntity<?> browseByCompetency(@RequestHeader(Constants.X_AUTH_TOKEN) String authUserToken)

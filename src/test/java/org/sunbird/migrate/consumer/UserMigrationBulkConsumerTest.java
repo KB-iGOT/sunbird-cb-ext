@@ -70,17 +70,9 @@ class UserMigrationBulkConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new UserMigrationBulkConsumer();
-
-        setField("userMigrationService", userMigrationService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("objectMapper", new ObjectMapper());
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("serverProperties", serverProperties);
-        setField("storageService", storageService);
-        setField("profileService", profileService);
-        setField("accessTokenValidator", accessTokenValidator);
-        consumer.configuration = configuration;
+        consumer = new UserMigrationBulkConsumer(userMigrationService, cassandraOperation, new ObjectMapper(),
+                outboundRequestHandlerService, serverProperties, storageService, profileService,
+                accessTokenValidator, configuration);
 
         when(serverProperties.getOrgHierarchyBulkUploadContainerName()).thenReturn("bulk-container");
         when(serverProperties.getCloudContainerName()).thenReturn("cloud-container");

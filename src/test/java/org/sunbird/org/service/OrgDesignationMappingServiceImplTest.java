@@ -67,18 +67,9 @@ class OrgDesignationMappingServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new OrgDesignationMappingServiceImpl();
-        setField("outboundRequestHandler", outboundRequestHandler);
-        setField("serverProperties", serverProperties);
-        setField("storageService", storageService);
-        setField("kafkaProducer", kafkaProducer);
-        setField("cassandraOperation", cassandraOperation);
-        setField("objectMapper", new ObjectMapper());
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("userUtilityService", userUtilityService);
-        setField("redisCache", redisCache);
-        setField("indexerService", indexerService);
-        setField("esClient", esClient);
+        service = new OrgDesignationMappingServiceImpl(outboundRequestHandler, serverProperties, storageService,
+                kafkaProducer, cassandraOperation, new ObjectMapper(), accessTokenValidator, userUtilityService,
+                redisCache, indexerService, esClient);
 
         when(serverProperties.getSpvChannelName()).thenReturn("spvChannel");
         when(serverProperties.getOrgDesignationBulkUploadContainerName()).thenReturn("container");

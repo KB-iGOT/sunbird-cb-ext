@@ -63,13 +63,8 @@ class PeerValidationServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new PeerValidationServiceImpl();
-        setField("cassandraOperation", cassandraOperation);
-        setField("kafkaProducer", kafkaProducer);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("serverProperties", serverProperties);
-        setField("indexerService", indexerService);
-        setField("storageServiceImpl", storageServiceImpl);
+        service = new PeerValidationServiceImpl(cassandraOperation, kafkaProducer, accessTokenValidator,
+                serverProperties, indexerService, storageServiceImpl);
 
         when(serverProperties.getFormMetaDataIndex()).thenReturn("form-meta-index");
         when(serverProperties.getPeerValidationReportTtlSeconds()).thenReturn(600);

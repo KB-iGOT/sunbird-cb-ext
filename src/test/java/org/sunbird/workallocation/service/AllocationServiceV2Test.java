@@ -57,17 +57,9 @@ class AllocationServiceV2Test {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new AllocationServiceV2();
-        setField("indexerService", indexerService);
-        setField("validator", validator);
-        setField("allocationService", allocationService);
-        setField("enrichmentService", enrichmentService);
-        setField("restTemplate", restTemplate);
-        setField("pdfGeneratorService", pdfGeneratorService);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("producer", producer);
-        setField("cassandraOperation", cassandraOperation);
+        service = new AllocationServiceV2(indexerService, validator, allocationService, enrichmentService,
+                restTemplate, pdfGeneratorService, outboundRequestHandlerService, cbExtServerProperties, producer,
+                cassandraOperation);
         setField("mapper", new ObjectMapper());
         setField("workOrderIndex", "workorder");
         setField("workOrderIndexType", "_doc");

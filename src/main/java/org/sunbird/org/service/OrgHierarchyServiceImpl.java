@@ -8,7 +8,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -50,38 +49,51 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
     private final Logger logger = LoggerFactory.getLogger(OrgHierarchyServiceImpl.class);
 
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    ExcelUtil excelUtil;
+    private final ExcelUtil excelUtil;
 
-    @Autowired
-    FrameworkUtil frameworkUtil;
+    private final FrameworkUtil frameworkUtil;
 
-    @Autowired AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
+    public OrgHierarchyServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
+            CbExtServerProperties serverProperties,
+            RedisCacheMgr redisCacheMgr,
+            ObjectMapper objectMapper,
+            ExcelUtil excelUtil,
+            FrameworkUtil frameworkUtil,
+            AccessTokenValidator accessTokenValidator,
+            StorageServiceImpl storageService,
+            CassandraOperation cassandraOperation,
+            Producer kafkaProducer,
+            UserUtilityService userUtilityService) {
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.serverProperties = serverProperties;
+        this.redisCacheMgr = redisCacheMgr;
+        this.objectMapper = objectMapper;
+        this.excelUtil = excelUtil;
+        this.frameworkUtil = frameworkUtil;
+        this.accessTokenValidator = accessTokenValidator;
+        this.storageService = storageService;
+        this.cassandraOperation = cassandraOperation;
+        this.kafkaProducer = kafkaProducer;
+        this.userUtilityService = userUtilityService;
+    }
 
     @Override
     public ResponseEntity<ByteArrayResource> bulkUploadOrganisationMapping(String rootOrgId, String userAuthToken, String frameworkId) {

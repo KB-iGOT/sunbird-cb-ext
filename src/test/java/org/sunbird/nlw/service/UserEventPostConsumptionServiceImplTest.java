@@ -51,23 +51,13 @@ class UserEventPostConsumptionServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new UserEventPostConsumptionServiceImpl();
-        setField("serverProperties", serverProperties);
-        setField("objectMapper", new ObjectMapper());
-        setField("producer", producer);
-        setField("kafkaTemplate", kafkaTemplate);
-        setField("cassandraOperation", cassandraOperation);
+        service = new UserEventPostConsumptionServiceImpl(serverProperties, new ObjectMapper(), producer,
+                kafkaTemplate, cassandraOperation);
 
         when(serverProperties.getCsvDelimiter()).thenReturn(',');
         when(serverProperties.getUserEventEnrolmentTable()).thenReturn(ENROLMENT_TABLE);
         when(serverProperties.getUserEventKarmaPointTopic()).thenReturn("karma-point-topic");
         when(serverProperties.getUserIssueCertificateForEventTopic()).thenReturn("issue-cert-topic");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = UserEventPostConsumptionServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private MockMultipartFile csvFile(String csv) {

@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -27,11 +26,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class TelemetryUtils {
 
-	@Autowired
-	private CbExtServerProperties cbExtServerProperties;
+	private final CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
-	private Producer producer;
+	private final Producer producer;
+
+	public TelemetryUtils(CbExtServerProperties cbExtServerProperties, Producer producer) {
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.producer = producer;
+	}
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 

@@ -39,21 +39,11 @@ class RedisCacheMgrTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        redisCacheMgr = new RedisCacheMgr();
-        setField("jedisPool", jedisPool);
-        setField("jedisDataPopulationPool", jedisDataPopulationPool);
-        setField("jedisUserInsightsPool", jedisUserInsightsPool);
-        setField("cbExtServerProperties", cbExtServerProperties);
+        redisCacheMgr = new RedisCacheMgr(jedisPool, jedisDataPopulationPool, jedisUserInsightsPool, cbExtServerProperties);
 
         when(jedisPool.getResource()).thenReturn(jedis);
         when(jedisDataPopulationPool.getResource()).thenReturn(jedisDataPop);
         when(jedisUserInsightsPool.getResource()).thenReturn(jedisUserInsights);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = RedisCacheMgr.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(redisCacheMgr, value);
     }
 
     // ---------- postConstruct ----------

@@ -33,18 +33,10 @@ class OTPValidatorTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        otpValidator = new OTPValidator();
-        setField("serverConfig", serverConfig);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
+        otpValidator = new OTPValidator(serverConfig, outboundRequestHandlerService);
 
         when(serverConfig.getLearnerServiceHost()).thenReturn("http://learner-host");
         when(serverConfig.getLmsOTPVerifyPath()).thenReturn("/otp/verify");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OTPValidator.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(otpValidator, value);
     }
 
     private Map<String, Object> personalDetailsRequest(Map<String, Object> personalDetails) {

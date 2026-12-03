@@ -14,7 +14,6 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -40,28 +39,34 @@ import java.util.concurrent.CompletableFuture;
 @Component
 public class OrgHierarchyBulkUploadConsumer {
 
-    @Autowired
-    StorageService storageService;
+    final StorageService storageService;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    final ObjectMapper objectMapper;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    final CassandraOperation cassandraOperation;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    FrameworkUtil frameworkUtil;
+    final FrameworkUtil frameworkUtil;
 
     private final Logger logger = LoggerFactory.getLogger(OrgHierarchyBulkUploadConsumer.class);
+
+    public OrgHierarchyBulkUploadConsumer(StorageService storageService, ObjectMapper objectMapper,
+            CassandraOperation cassandraOperation, CbExtServerProperties serverProperties,
+            OutboundRequestHandlerServiceImpl outboundRequestHandler, RedisCacheMgr redisCacheMgr,
+            FrameworkUtil frameworkUtil) {
+        this.storageService = storageService;
+        this.objectMapper = objectMapper;
+        this.cassandraOperation = cassandraOperation;
+        this.serverProperties = serverProperties;
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.redisCacheMgr = redisCacheMgr;
+        this.frameworkUtil = frameworkUtil;
+    }
 
 
     @KafkaListener(topics = "${kafka.topics.org.hierarchy.bulk.upload.event}", groupId = "${kafka.topics.org.hierarchy.bulk.upload.event.group}")

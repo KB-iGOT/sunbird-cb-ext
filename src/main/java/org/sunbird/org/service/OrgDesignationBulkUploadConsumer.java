@@ -5,7 +5,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -24,10 +23,13 @@ public class OrgDesignationBulkUploadConsumer {
 
     private final Logger logger = LoggerFactory.getLogger(OrgDesignationBulkUploadConsumer.class);
 
-    @Autowired
-    OrgDesignationMappingService orgDesignationMappingService;
+    private final OrgDesignationMappingService orgDesignationMappingService;
 
     private final List<String> messageBuffer = Collections.synchronizedList(new ArrayList<>());
+
+    public OrgDesignationBulkUploadConsumer(OrgDesignationMappingService orgDesignationMappingService) {
+        this.orgDesignationMappingService = orgDesignationMappingService;
+    }
 
     @PostConstruct
     public void init() {

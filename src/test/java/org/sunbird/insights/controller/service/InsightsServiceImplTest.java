@@ -60,13 +60,8 @@ class InsightsServiceImplTest {
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
         serverPropsMock = mock(CbExtServerProperties.class);
-        service = new InsightsServiceImpl();
-        setField("serverProperties", serverPropsMock);
-        setField("extServerProperties", serverPropsMock);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("userUtilityService", userUtilityService);
-        setField("accessTokenValidator", accessTokenValidator);
-        setField("learnerStatsRepository", learnerStatsRepository);
+        service = new InsightsServiceImpl(serverPropsMock, redisCacheMgr, null, serverPropsMock,
+                userUtilityService, accessTokenValidator, learnerStatsRepository);
 
         Map<String, List<String>> weekRangeFields = new HashMap<>();
         weekRangeFields.put(Constants.W4, Arrays.asList(Constants.W1, Constants.W2, Constants.W3, Constants.W4));
@@ -135,10 +130,7 @@ class InsightsServiceImplTest {
 
     @Test
     void init_populatesWeekRangeMapsFromProperties() throws Exception {
-        InsightsServiceImpl freshService = new InsightsServiceImpl();
-        Field extField = InsightsServiceImpl.class.getDeclaredField("extServerProperties");
-        extField.setAccessible(true);
-        extField.set(freshService, serverPropsMock);
+        InsightsServiceImpl freshService = new InsightsServiceImpl(null, null, null, serverPropsMock, null, null, null);
 
         Map<String, String> weekRange = new HashMap<>();
         weekRange.put(Constants.W4, "w1,w2,w3,w4");

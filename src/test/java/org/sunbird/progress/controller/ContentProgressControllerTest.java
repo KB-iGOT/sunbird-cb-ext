@@ -24,10 +24,7 @@ class ContentProgressControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new ContentProgressController();
-        java.lang.reflect.Field field = ContentProgressController.class.getDeclaredField("service");
-        field.setAccessible(true);
-        field.set(controller, service);
+        controller = new ContentProgressController(service);
     }
 
     private SBApiResponse okResponse() {

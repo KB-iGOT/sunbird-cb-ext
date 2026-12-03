@@ -9,7 +9,6 @@ import org.apache.commons.lang.StringUtils;
 import org.apache.poi.util.StringUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -60,29 +59,36 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
     private static final String AND_ID_SEPARATOR = " and id ";
     private static final String REGISTRATION_LINK_MISSING_MSG = "Registration link is missing";
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    private ObjectMapper mapper;
+    private final ObjectMapper mapper;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    final CbExtServerProperties serverProperties;
 
-    @Autowired
-    StorageServiceImpl storageService;
+    final StorageServiceImpl storageService;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    PdfGeneratorServiceImpl pdfGeneratorService;
+    final PdfGeneratorServiceImpl pdfGeneratorService;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    final CassandraOperation cassandraOperation;
 
-    @Autowired
-    private CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+    private final CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+
+    public CustomSelfRegistrationServiceImpl(AccessTokenValidator accessTokenValidator, ObjectMapper mapper,
+            CbExtServerProperties serverProperties, StorageServiceImpl storageService,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+            PdfGeneratorServiceImpl pdfGeneratorService, CassandraOperation cassandraOperation,
+            CustomSelfRegistrationRepository qrRegistrationCodeRepository) {
+        this.accessTokenValidator = accessTokenValidator;
+        this.mapper = mapper;
+        this.serverProperties = serverProperties;
+        this.storageService = storageService;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.pdfGeneratorService = pdfGeneratorService;
+        this.cassandraOperation = cassandraOperation;
+        this.qrRegistrationCodeRepository = qrRegistrationCodeRepository;
+    }
 
     /**
      * Generates a self-registration QR code and link for the organisation.

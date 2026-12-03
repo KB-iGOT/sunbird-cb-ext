@@ -1,6 +1,5 @@
 package org.sunbird.progress.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -17,8 +16,11 @@ import java.io.IOException;
 @RequestMapping("/content/progress")
 public class ContentProgressController {
 
-    @Autowired
-    private ContentProgressService service;
+    private final ContentProgressService service;
+
+    public ContentProgressController(ContentProgressService service) {
+        this.service = service;
+    }
 
     /**
      * @param requestBody   -Request body of the API which needs to be processed.

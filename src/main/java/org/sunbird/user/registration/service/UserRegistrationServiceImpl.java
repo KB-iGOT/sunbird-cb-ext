@@ -23,7 +23,6 @@ import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.joda.time.DateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -64,35 +63,42 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 
 	ObjectMapper mapper = new ObjectMapper();
 
-	@Autowired
 	CbExtServerProperties serverProperties;
 
-	@Autowired
 	IndexerService indexerService;
 
-	@Autowired
 	Producer kafkaProducer;
 
-	@Autowired
 	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
 	RestTemplate restTemplate;
 
-	@Autowired
 	UserUtilityService userUtilityService;
 
-	@Autowired
 	RedisCacheMgr redisCacheMgr;
 
-	@Autowired
 	ExtendedOrgService extOrgService;
 
-	@Autowired
 	CassandraOperation cassandraOperation;
 
-	@Autowired
-	private CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+	private final CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+
+	public UserRegistrationServiceImpl(CbExtServerProperties serverProperties, IndexerService indexerService,
+			Producer kafkaProducer, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+			RestTemplate restTemplate, UserUtilityService userUtilityService, RedisCacheMgr redisCacheMgr,
+			ExtendedOrgService extOrgService, CassandraOperation cassandraOperation,
+			CustomSelfRegistrationRepository qrRegistrationCodeRepository) {
+		this.serverProperties = serverProperties;
+		this.indexerService = indexerService;
+		this.kafkaProducer = kafkaProducer;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.restTemplate = restTemplate;
+		this.userUtilityService = userUtilityService;
+		this.redisCacheMgr = redisCacheMgr;
+		this.extOrgService = extOrgService;
+		this.cassandraOperation = cassandraOperation;
+		this.qrRegistrationCodeRepository = qrRegistrationCodeRepository;
+	}
 
 	@Override
 	public SBApiResponse registerUser(UserRegistrationInfo userRegInfo) {

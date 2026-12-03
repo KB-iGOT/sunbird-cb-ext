@@ -3,7 +3,6 @@ package org.sunbird.nlw.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.json.JSONObject;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -14,15 +13,18 @@ import java.util.*;
 @Component
 public class CertificateServiceImpl {
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    final CbExtServerProperties serverProperties;
 
-    @Autowired
-    KafkaTemplate<String, String> kafkaTemplate;
+    final KafkaTemplate<String, String> kafkaTemplate;
 
     private boolean pushTokafkaEnabled = true;
 
     ObjectMapper mapper = new ObjectMapper();
+
+    public CertificateServiceImpl(CbExtServerProperties serverProperties, KafkaTemplate<String, String> kafkaTemplate) {
+        this.serverProperties = serverProperties;
+        this.kafkaTemplate = kafkaTemplate;
+    }
 
     public void generateCertificateEventAndPushToKafka(String userId, String eventId, String batchId, double completionPercentage, long etsForEvent, boolean publicCert, boolean reissue) throws IOException {
         List<String> userIds = Collections.singletonList(userId);

@@ -24,10 +24,7 @@ class PdfGeneratorControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new PdfGeneratorController();
-        java.lang.reflect.Field field = PdfGeneratorController.class.getDeclaredField("pdfGeneratorService");
-        field.setAccessible(true);
-        field.set(controller, pdfGeneratorService);
+        controller = new PdfGeneratorController(pdfGeneratorService);
     }
 
     @Test

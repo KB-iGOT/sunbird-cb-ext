@@ -38,9 +38,8 @@ class AccessTokenValidatorTest {
 
     @BeforeEach
     void setUp() {
-        validator = new AccessTokenValidator();
         keyManager = mock(KeyManager.class);
-        validator.keyManager = keyManager;
+        validator = new AccessTokenValidator(keyManager);
 
         PropertiesCache cache = PropertiesCache.getInstance();
         realmUrl = cache.getProperty(Constants.SSO_URL) + "realms/" + cache.getProperty(Constants.SSO_REALM);

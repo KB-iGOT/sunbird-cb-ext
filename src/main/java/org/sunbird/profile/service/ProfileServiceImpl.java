@@ -27,7 +27,6 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -80,59 +79,68 @@ import java.time.ZonedDateTime;
 @SuppressWarnings({ "unchecked" })
 public class ProfileServiceImpl implements ProfileService {
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+	private final CbExtServerProperties serverConfig;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
-	UserUtilityService userUtilityService;
+	private final UserUtilityService userUtilityService;
 
-	@Autowired
-	ObjectMapper mapper;
+	private final ObjectMapper mapper;
 
-	@Autowired
-	IndexerService indexerService;
+	private final IndexerService indexerService;
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	ExtendedOrgService extOrgService;
+	private final ExtendedOrgService extOrgService;
 
-	@Autowired
-	StorageServiceImpl storageService;
+	private final StorageServiceImpl storageService;
 
-	@Autowired
-	ContentService contentService;
+	private final ContentService contentService;
 
-	@Autowired
-	UserReportService reportService;
+	private final UserReportService reportService;
 
-	@Autowired
-	DecryptServiceImpl decryptService;
+	private final DecryptServiceImpl decryptService;
 
-	@Autowired
-	Producer kafkaProducer;
+	private final Producer kafkaProducer;
 
-	@Autowired
-	DataCacheMgr dataCacheMgr;
+	private final DataCacheMgr dataCacheMgr;
 
-	@Autowired
-	AccessTokenValidator accessTokenValidator;
+	private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
 
-	@Autowired
-	WfStatusEntityRepository wfStatusEntityRepository;
+	private final WfStatusEntityRepository wfStatusEntityRepository;
 
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
+	private final RedisCacheMgr redisCacheMgr;
 
-	@Autowired
-	private OTPValidator otpValidator;
+	private final OTPValidator otpValidator;
+
+	public ProfileServiceImpl(CbExtServerProperties serverConfig, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+			UserUtilityService userUtilityService, ObjectMapper mapper, IndexerService indexerService,
+			CassandraOperation cassandraOperation, ExtendedOrgService extOrgService, StorageServiceImpl storageService,
+			ContentService contentService, UserReportService reportService, DecryptServiceImpl decryptService,
+			Producer kafkaProducer, DataCacheMgr dataCacheMgr, AccessTokenValidator accessTokenValidator,
+			CbExtServerProperties serverProperties, WfStatusEntityRepository wfStatusEntityRepository,
+			RedisCacheMgr redisCacheMgr, OTPValidator otpValidator) {
+		this.serverConfig = serverConfig;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.userUtilityService = userUtilityService;
+		this.mapper = mapper;
+		this.indexerService = indexerService;
+		this.cassandraOperation = cassandraOperation;
+		this.extOrgService = extOrgService;
+		this.storageService = storageService;
+		this.contentService = contentService;
+		this.reportService = reportService;
+		this.decryptService = decryptService;
+		this.kafkaProducer = kafkaProducer;
+		this.dataCacheMgr = dataCacheMgr;
+		this.accessTokenValidator = accessTokenValidator;
+		this.serverProperties = serverProperties;
+		this.wfStatusEntityRepository = wfStatusEntityRepository;
+		this.redisCacheMgr = redisCacheMgr;
+		this.otpValidator = otpValidator;
+	}
 
 	private Logger log = LoggerFactory.getLogger(getClass().getName());
 

@@ -28,14 +28,7 @@ class EnrichmentServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        enrichmentService = new EnrichmentService();
-        setField("allocationServiceV2", allocationServiceV2);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = EnrichmentService.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(enrichmentService, value);
+        enrichmentService = new EnrichmentService(allocationServiceV2);
     }
 
     private HashMap<String, Object> userMap(String userId, String firstName) {

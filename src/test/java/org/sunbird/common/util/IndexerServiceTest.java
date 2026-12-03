@@ -56,10 +56,7 @@ class IndexerServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        indexerService = new IndexerService();
-        setField("esClient", esClient);
-        setField("sbEsClient", sbEsClient);
-        setField("userEsClient", userEsClient);
+        indexerService = new IndexerService(esClient, sbEsClient, userEsClient);
     }
 
     private void setField(String name, Object value) throws Exception {

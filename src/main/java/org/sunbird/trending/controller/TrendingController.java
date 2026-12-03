@@ -1,5 +1,4 @@
 package org.sunbird.trending.controller;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -10,8 +9,11 @@ import java.util.*;
 @RestController
 public class TrendingController {
 
-    @Autowired
-    private TrendingService trendingService;
+    private final TrendingService trendingService;
+
+    public TrendingController(TrendingService trendingService) {
+        this.trendingService = trendingService;
+    }
 
     @PostMapping("/v2/trending/search")
     public ResponseEntity<Map<String, Object>> trendingSearch(

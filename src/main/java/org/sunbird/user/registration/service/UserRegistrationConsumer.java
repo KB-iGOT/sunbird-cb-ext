@@ -14,7 +14,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.elasticsearch.rest.RestStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.util.ObjectUtils;
@@ -41,26 +40,32 @@ public class UserRegistrationConsumer {
 
 	ObjectMapper mapper = new ObjectMapper();
 
-	@Autowired
 	OutboundRequestHandlerServiceImpl outboundHandlerService;
 
-	@Autowired
 	CbExtServerProperties serverProperties;
 
-	@Autowired
 	NotificationUtil notificationUtil;
 
-	@Autowired
 	IndexerService indexerService;
 
-	@Autowired
 	UserRegistrationService userRegService;
 
-	@Autowired
 	UserRegistrationNotificationService userRegNotificationService;
 
-	@Autowired
-	private CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+	private final CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+
+	public UserRegistrationConsumer(OutboundRequestHandlerServiceImpl outboundHandlerService,
+			CbExtServerProperties serverProperties, NotificationUtil notificationUtil, IndexerService indexerService,
+			UserRegistrationService userRegService, UserRegistrationNotificationService userRegNotificationService,
+			CustomSelfRegistrationRepository qrRegistrationCodeRepository) {
+		this.outboundHandlerService = outboundHandlerService;
+		this.serverProperties = serverProperties;
+		this.notificationUtil = notificationUtil;
+		this.indexerService = indexerService;
+		this.userRegService = userRegService;
+		this.userRegNotificationService = userRegNotificationService;
+		this.qrRegistrationCodeRepository = qrRegistrationCodeRepository;
+	}
 
 	@SuppressWarnings("unchecked")
 	@KafkaListener(topics = "${kafka.topics.user.registration.register.event}",groupId = "${kafka.topics.user.registration.register.event.consumer.group}" )

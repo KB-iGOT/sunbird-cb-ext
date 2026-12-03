@@ -14,7 +14,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -69,40 +68,53 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
     private static final String TERMS = "terms";
     private static final String DESIGNATION_HEADER = "Designation";
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
     private final Logger logger = LoggerFactory.getLogger(OrgDesignationMappingServiceImpl.class);
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    RedisCacheMgr redisCache;
+    private final RedisCacheMgr redisCache;
 
-    @Autowired
-    private IndexerService indexerService;
+    private final IndexerService indexerService;
 
-    @Autowired
-    private RestHighLevelClient esClient;
+    private final RestHighLevelClient esClient;
+
+    public OrgDesignationMappingServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
+                                             CbExtServerProperties serverProperties,
+                                             StorageServiceImpl storageService,
+                                             Producer kafkaProducer,
+                                             CassandraOperation cassandraOperation,
+                                             ObjectMapper objectMapper,
+                                             AccessTokenValidator accessTokenValidator,
+                                             UserUtilityService userUtilityService,
+                                             RedisCacheMgr redisCache,
+                                             IndexerService indexerService,
+                                             RestHighLevelClient esClient) {
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.serverProperties = serverProperties;
+        this.storageService = storageService;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.objectMapper = objectMapper;
+        this.accessTokenValidator = accessTokenValidator;
+        this.userUtilityService = userUtilityService;
+        this.redisCache = redisCache;
+        this.indexerService = indexerService;
+        this.esClient = esClient;
+    }
 
     /**
      * @param rootOrgId

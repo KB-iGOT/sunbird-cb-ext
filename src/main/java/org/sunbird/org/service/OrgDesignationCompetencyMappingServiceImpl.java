@@ -12,7 +12,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -48,11 +47,9 @@ import java.util.stream.Collectors;
 @Service
 public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignationCompetencyMappingService {
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
     private final Logger logger = LoggerFactory.getLogger(OrgDesignationCompetencyMappingServiceImpl.class);
 
@@ -66,26 +63,39 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
     private static final String INDIRECT_PREFIX = "INDIRECT(\"";
     private static final String ISSUE_ADDING_SUBTHEME_MSG = "Issue while adding the subTheme to the framework for competency theme.";
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
+
+    public OrgDesignationCompetencyMappingServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
+            CbExtServerProperties serverProperties,
+            StorageServiceImpl storageService,
+            Producer kafkaProducer,
+            CassandraOperation cassandraOperation,
+            ObjectMapper objectMapper,
+            AccessTokenValidator accessTokenValidator,
+            UserUtilityService userUtilityService,
+            RedisCacheMgr redisCacheMgr) {
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.serverProperties = serverProperties;
+        this.storageService = storageService;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.objectMapper = objectMapper;
+        this.accessTokenValidator = accessTokenValidator;
+        this.userUtilityService = userUtilityService;
+        this.redisCacheMgr = redisCacheMgr;
+    }
 
     @Override
     public ResponseEntity<ByteArrayResource> bulkUploadOrganisationCompetencyMapping(String rootOrgId, String userAuthToken, String frameworkId) {

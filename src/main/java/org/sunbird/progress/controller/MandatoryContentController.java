@@ -2,7 +2,6 @@ package org.sunbird.progress.controller;
 
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,8 +18,11 @@ import org.sunbird.progress.service.MandatoryContentService;
 @RestController
 public class MandatoryContentController {
 
-	@Autowired
-	private MandatoryContentService service;
+	private final MandatoryContentService service;
+
+	public MandatoryContentController(MandatoryContentService service) {
+		this.service = service;
+	}
 
 	/**
 	 * @param rootOrg

@@ -40,23 +40,13 @@ class TrendingServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new TrendingServiceImpl();
-        setField("serverProperties", serverProperties);
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("contentService", contentService);
+        service = new TrendingServiceImpl(serverProperties, outboundRequestHandlerService, redisCacheMgr, contentService);
 
         when(serverProperties.getRedisInsightIndex()).thenReturn(0);
         when(serverProperties.getSbApiKey()).thenReturn("apikey");
         when(serverProperties.getKmBaseHost()).thenReturn("http://km-host");
         when(serverProperties.getKmCompositeSearchPath()).thenReturn("/composite/search");
         when(serverProperties.getCbPlanEndDate()).thenReturn("31/12/2026");
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = TrendingServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     private Map<String, Object> buildRequestBody(Map<String, Object> filters, Integer limit) {

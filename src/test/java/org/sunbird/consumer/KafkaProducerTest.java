@@ -30,9 +30,7 @@ class KafkaProducerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        kafkaProducer = new KafkaProducer();
-        setField("kafkaTemplate", kafkaTemplate);
-        setField("objectMapper", objectMapper);
+        kafkaProducer = new KafkaProducer(kafkaTemplate, objectMapper);
     }
 
     private void setField(String name, Object value) throws Exception {

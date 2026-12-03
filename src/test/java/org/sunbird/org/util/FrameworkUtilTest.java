@@ -45,11 +45,7 @@ class FrameworkUtilTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        frameworkUtil = new FrameworkUtil();
-        setField("redisCacheMgr", redisCacheMgr);
-        setField("objectMapper", new ObjectMapper());
-        setField("serverProperties", serverProperties);
-        setField("outboundRequestHandler", outboundRequestHandler);
+        frameworkUtil = new FrameworkUtil(redisCacheMgr, new ObjectMapper(), serverProperties, outboundRequestHandler);
 
         when(serverProperties.getSbApiKey()).thenReturn("api-key");
         when(serverProperties.getLearnerServiceHost()).thenReturn("http://learner");
@@ -66,12 +62,6 @@ class FrameworkUtilTest {
     @AfterEach
     void tearDown() throws Exception {
         workbook.close();
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = FrameworkUtil.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(frameworkUtil, value);
     }
 
     // ---------- getMasterData ----------

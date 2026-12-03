@@ -42,12 +42,8 @@ class MasterDataServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new MasterDataServiceImpl();
-        setField("cbExtServerProperties", cbExtServerProperties);
-        setField("mapper", new ObjectMapper());
-        setField("outboundRequestHandlerService", outboundRequestHandlerService);
-        setField("cassandraOperation", cassandraOperation);
-        setField("redisCacheMgr", redisCacheMgr);
+        service = new MasterDataServiceImpl(cbExtServerProperties, new ObjectMapper(), outboundRequestHandlerService,
+                cassandraOperation, redisCacheMgr);
     }
 
     private void setField(String name, Object value) throws Exception {

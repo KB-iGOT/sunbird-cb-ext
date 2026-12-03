@@ -11,7 +11,6 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -41,34 +40,45 @@ public class UserMigrationBulkConsumer {
 
     private final Logger logger = LoggerFactory.getLogger(UserMigrationBulkConsumer.class);
 
-    @Autowired
-    private UserMigrationServiceImpl userMigrationService;
+    private final UserMigrationServiceImpl userMigrationService;
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private StorageServiceImpl storageService;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    private ProfileService profileService;
+    private final ProfileService profileService;
 
-    @Autowired
-    private AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    PropertiesConfig configuration;
+    private final PropertiesConfig configuration;
 
     private final List<String> messageBuffer = Collections.synchronizedList(new ArrayList<>());
+
+    public UserMigrationBulkConsumer(UserMigrationServiceImpl userMigrationService,
+                                      CassandraOperation cassandraOperation,
+                                      ObjectMapper objectMapper,
+                                      OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+                                      CbExtServerProperties serverProperties,
+                                      StorageServiceImpl storageService,
+                                      ProfileService profileService,
+                                      AccessTokenValidator accessTokenValidator,
+                                      PropertiesConfig configuration) {
+        this.userMigrationService = userMigrationService;
+        this.cassandraOperation = cassandraOperation;
+        this.objectMapper = objectMapper;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.serverProperties = serverProperties;
+        this.storageService = storageService;
+        this.profileService = profileService;
+        this.accessTokenValidator = accessTokenValidator;
+        this.configuration = configuration;
+    }
 
     @PostConstruct
     public void init() {

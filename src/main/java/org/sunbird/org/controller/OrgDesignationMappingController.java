@@ -1,6 +1,5 @@
 package org.sunbird.org.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -13,8 +12,11 @@ import org.sunbird.org.service.OrgDesignationMappingService;
 @RequestMapping("/designation")
 public class OrgDesignationMappingController {
 
-    @Autowired
     OrgDesignationMappingService orgDesignationMappingService;
+
+    public OrgDesignationMappingController(OrgDesignationMappingService orgDesignationMappingService) {
+        this.orgDesignationMappingService = orgDesignationMappingService;
+    }
 
     @GetMapping("/v1/orgMapping/sample/{frameworkId}")
     public ResponseEntity<?> getCompetencyMappingFile(@RequestHeader(Constants.X_AUTH_USER_ORG_ID) String rootOrgId,

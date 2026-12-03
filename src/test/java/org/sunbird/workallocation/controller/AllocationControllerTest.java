@@ -23,10 +23,7 @@ class AllocationControllerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        controller = new AllocationController();
-        java.lang.reflect.Field field = AllocationController.class.getDeclaredField("allocationService");
-        field.setAccessible(true);
-        field.set(controller, allocationService);
+        controller = new AllocationController(allocationService);
     }
 
     @Test
