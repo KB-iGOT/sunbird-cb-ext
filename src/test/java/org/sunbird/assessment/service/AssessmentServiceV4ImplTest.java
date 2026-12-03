@@ -404,4 +404,614 @@ class AssessmentServiceV4ImplTest {
         assertEquals(HttpStatus.OK, response.getResponseCode());
         assertNotNull(response.getResult().get(Constants.RESPONSE));
     }
+
+    // ---------- retakeAssessment: retake count verification branch ----------
+
+    @Test
+    void retakeAssessment_retakeVerificationEnabled_calculatesConsumedAttempts() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> detail = new HashMap<>();
+        detail.put(Constants.MAX_ASSESSMENT_RETAKE_ATTEMPTS, 5);
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(detail);
+        when(serverProperties.isAssessmentRetakeCountVerificationEnabled()).thenReturn(true);
+
+        List<Map<String, Object>> userAssessmentDataList = new ArrayList<>();
+        Map<String, Object> rec1 = new HashMap<>();
+        rec1.put(Constants.SUBMIT_ASSESSMENT_RESPONSE_KEY, "{}");
+        userAssessmentDataList.add(rec1);
+        Map<String, Object> rec2 = new HashMap<>();
+        userAssessmentDataList.add(rec2);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(userAssessmentDataList);
+
+        SBApiResponse response = service.retakeAssessment("assess1", "token1", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(5, response.getResult().get(Constants.TOTAL_RETAKE_ATTEMPTS_ALLOWED));
+        assertEquals(0, response.getResult().get(Constants.RETAKE_ATTEMPTS_CONSUMED));
+    }
+
+    // ---------- readAssessment: existing user data branches ----------
+
+    @Test
+    void readAssessment_existingData_notSubmittedWithinTime_returnsExistingQuestionSet() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("QUML Assessment"));
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        record.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
+        Map<String, Object> savedQuestionSet = new HashMap<>();
+        savedQuestionSet.put("foo", "bar");
+        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(savedQuestionSet));
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        SBApiResponse response = service.readAssessment("assess1", "token1", false, null);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        Map<?, ?> questionSet = (Map<?, ?>) response.getResult().get(Constants.QUESTION_SET);
+        assertEquals("bar", questionSet.get("foo"));
+    }
+
+    @Test
+    void readAssessment_existingData_submittedBeforeEndTime_reReadsFresh_success() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("QUML Assessment"));
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.SUBMITTED);
+        record.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+        when(assessUtilServ.validateContextLocking(anyMap(), any(), any(), anyString())).thenReturn("");
+        when(assessmentRepository.addUserAssesmentDataToDB(anyString(), anyString(), any(), any(), anyMap(), anyString()))
+                .thenReturn(true);
+
+        SBApiResponse response = service.readAssessment("assess1", "token1", false, "ctx1");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertNotNull(response.getResult().get(Constants.QUESTION_SET));
+    }
+
+    @Test
+    void readAssessment_existingData_contextLockingBlocks_returnsEarly() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("QUML Assessment"));
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.SUBMITTED);
+        record.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+        when(assessUtilServ.validateContextLocking(anyMap(), any(), any(), anyString())).thenReturn("locked");
+
+        SBApiResponse response = service.readAssessment("assess1", "token1", false, "ctx1");
+
+        assertNotNull(response);
+        verify(assessmentRepository, never()).addUserAssesmentDataToDB(anyString(), anyString(), any(), any(), anyMap(), anyString());
+    }
+
+    // ---------- readQuestionList: additional branches ----------
+
+    @Test
+    void readQuestionList_identifierListEmpty_returnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.ASSESSMENT_ID_KEY, "assess1");
+
+        SBApiResponse response = service.readQuestionList(requestBody, "token1", false);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.IDENTIFIER_LIST_IS_EMPTY, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void readQuestionList_nonPractice_fullSuccess() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.ASSESSMENT_ID_KEY, "assess1");
+        Map<String, Object> search = new HashMap<>();
+        search.put(Constants.IDENTIFIER, Arrays.asList("q1"));
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.SEARCH, search);
+        requestBody.put(Constants.REQUEST, request);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(buildHierarchy("QUML Assessment"));
+
+        Map<String, Object> userQuestionSet = new HashMap<>();
+        userQuestionSet.put(Constants.PRIMARY_CATEGORY, "QUML Assessment");
+        List<Map<String, Object>> sections = new ArrayList<>();
+        Map<String, Object> section = new HashMap<>();
+        section.put(Constants.CHILD_NODES, Arrays.asList("q1", "q2"));
+        sections.add(section);
+        userQuestionSet.put(Constants.CHILDREN, sections);
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(userQuestionSet));
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString()))
+                .thenReturn(new HashMap<>());
+        when(assessUtilServ.filterQuestionMapDetail(any(), any())).thenReturn(new HashMap<>());
+
+        SBApiResponse response = service.readQuestionList(requestBody, "token1", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        List<?> questions = (List<?>) response.getResult().get(Constants.QUESTIONS);
+        assertEquals(1, questions.size());
+    }
+
+    // ---------- submitAssessmentAsync: additional branches ----------
+
+    @Test
+    void submitAssessmentAsync_languageMismatch_returnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.LANGUAGE, "hi");
+        submitRequest.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
+
+        Map<String, Object> hierarchy = buildHierarchy(Constants.PRACTICE_QUESTION_SET);
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(hierarchy);
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+
+        SBApiResponse response = service.submitAssessmentAsync(submitRequest, "token1", false);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void submitAssessmentAsync_hierarchyReadFailed_returnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(new HashMap<>());
+
+        SBApiResponse response = service.submitAssessmentAsync(submitRequest, "token1", false);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.READ_ASSESSMENT_FAILED, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void submitAssessmentAsync_practiceAssessmentLevel_success() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        Map<String, Object> submitSection = new HashMap<>();
+        submitSection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> submitQuestions = new ArrayList<>();
+        Map<String, Object> q1 = new HashMap<>();
+        q1.put(Constants.IDENTIFIER, "q1");
+        submitQuestions.add(q1);
+        submitSection.put(Constants.CHILDREN, submitQuestions);
+        List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
+        sectionListFromSubmitRequest.add(submitSection);
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.COURSE_ID, "course1");
+        submitRequest.put(Constants.LANGUAGE, "en");
+        submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
+
+        Map<String, Object> hierarchySection = new HashMap<>();
+        hierarchySection.put(Constants.IDENTIFIER, "section1");
+        hierarchySection.put(Constants.OBJECT_TYPE, "Question");
+        hierarchySection.put(Constants.MINIMUM_PASS_PERCENTAGE, 40);
+        List<Map<String, Object>> hierarchySections = new ArrayList<>();
+        hierarchySections.add(hierarchySection);
+
+        Map<String, Object> hierarchy = new HashMap<>();
+        hierarchy.put(Constants.IDENTIFIER, "assess1");
+        hierarchy.put(Constants.PRIMARY_CATEGORY, Constants.PRACTICE_QUESTION_SET);
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.ASSESSMENT_LEVEL_SCORE_CUTOFF);
+        hierarchy.put(Constants.CHILDREN, hierarchySections);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(hierarchy);
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+        when(assessUtilServ.readContentRecord(anyString(), anyList())).thenReturn("course1Mapped");
+        when(contentService.readContent(anyString())).thenReturn(new HashMap<>());
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString()))
+                .thenReturn(new HashMap<>());
+
+        Map<String, Object> qumlResult = new HashMap<>();
+        qumlResult.put(Constants.RESULT, 80.0);
+        qumlResult.put(Constants.TOTAL, 1);
+        qumlResult.put(Constants.BLANK, 0);
+        qumlResult.put(Constants.CORRECT, 1);
+        qumlResult.put(Constants.INCORRECT, 0);
+        qumlResult.put(Constants.CHILDREN, new ArrayList<>());
+        when(assessUtilServ.validateQumlAssessment(anyList(), anyList(), anyMap())).thenReturn(qumlResult);
+
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any()))
+                .thenReturn(Constants.SUCCESS);
+
+        SBApiResponse response = service.submitAssessmentAsync(submitRequest, "token1", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.PRACTICE_QUESTION_SET, response.getResult().get(Constants.PRIMARY_CATEGORY));
+        verify(contentService).updateContentProgress(anyString(), anyMap(), anyString(), any());
+        verify(kafkaProducer, never()).push(anyString(), any());
+    }
+
+    @Test
+    void submitAssessmentAsync_practiceSectionLevel_success() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        Map<String, Object> submitSection = new HashMap<>();
+        submitSection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> submitQuestions = new ArrayList<>();
+        Map<String, Object> q1 = new HashMap<>();
+        q1.put(Constants.IDENTIFIER, "q1");
+        submitQuestions.add(q1);
+        submitSection.put(Constants.CHILDREN, submitQuestions);
+        List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
+        sectionListFromSubmitRequest.add(submitSection);
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.COURSE_ID, "course1");
+        submitRequest.put(Constants.LANGUAGE, "en");
+        submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
+
+        Map<String, Object> hierarchySection = new HashMap<>();
+        hierarchySection.put(Constants.IDENTIFIER, "section1");
+        hierarchySection.put(Constants.OBJECT_TYPE, "Question");
+        hierarchySection.put(Constants.MINIMUM_PASS_PERCENTAGE, 40);
+        List<Map<String, Object>> hierarchySections = new ArrayList<>();
+        hierarchySections.add(hierarchySection);
+
+        Map<String, Object> hierarchy = new HashMap<>();
+        hierarchy.put(Constants.IDENTIFIER, "assess1");
+        hierarchy.put(Constants.PRIMARY_CATEGORY, Constants.PRACTICE_QUESTION_SET);
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.SECTION_LEVEL_SCORE_CUTOFF);
+        hierarchy.put(Constants.CHILDREN, hierarchySections);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(hierarchy);
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+        when(assessUtilServ.readContentRecord(anyString(), anyList())).thenReturn("course1Mapped");
+        when(contentService.readContent(anyString())).thenReturn(new HashMap<>());
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString()))
+                .thenReturn(new HashMap<>());
+
+        Map<String, Object> qumlResult = new HashMap<>();
+        qumlResult.put(Constants.RESULT, 80.0);
+        qumlResult.put(Constants.TOTAL, 1);
+        qumlResult.put(Constants.BLANK, 0);
+        qumlResult.put(Constants.CORRECT, 1);
+        qumlResult.put(Constants.INCORRECT, 0);
+        qumlResult.put(Constants.CHILDREN, new ArrayList<>());
+        when(assessUtilServ.validateQumlAssessment(anyList(), anyList(), anyMap())).thenReturn(qumlResult);
+
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any()))
+                .thenReturn(Constants.SUCCESS);
+
+        SBApiResponse response = service.submitAssessmentAsync(submitRequest, "token1", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.PRACTICE_QUESTION_SET, response.getResult().get(Constants.PRIMARY_CATEGORY));
+        verify(contentService).updateContentProgress(anyString(), anyMap(), anyString(), any());
+    }
+
+    @Test
+    void submitAssessmentAsync_nonPracticeAssessmentLevel_writesDataAndTriggersKafka() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        Map<String, Object> submitSection = new HashMap<>();
+        submitSection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> submitQuestions = new ArrayList<>();
+        Map<String, Object> q1 = new HashMap<>();
+        q1.put(Constants.IDENTIFIER, "q1");
+        submitQuestions.add(q1);
+        submitSection.put(Constants.CHILDREN, submitQuestions);
+        List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
+        sectionListFromSubmitRequest.add(submitSection);
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.COURSE_ID, "course1");
+        submitRequest.put(Constants.BATCH_ID, "batch1");
+        submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
+
+        Map<String, Object> hierarchySection = new HashMap<>();
+        hierarchySection.put(Constants.IDENTIFIER, "section1");
+        hierarchySection.put(Constants.OBJECT_TYPE, "Question");
+        hierarchySection.put(Constants.MINIMUM_PASS_PERCENTAGE, 40);
+        List<Map<String, Object>> hierarchySections = new ArrayList<>();
+        hierarchySections.add(hierarchySection);
+
+        Map<String, Object> hierarchy = new HashMap<>();
+        hierarchy.put(Constants.IDENTIFIER, "assess1");
+        hierarchy.put(Constants.PRIMARY_CATEGORY, "QUML Assessment");
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.ASSESSMENT_LEVEL_SCORE_CUTOFF);
+        hierarchy.put(Constants.EXPECTED_DURATION, 300);
+        hierarchy.put(Constants.CHILDREN, hierarchySections);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), anyString()))
+                .thenReturn(hierarchy);
+
+        Map<String, Object> savedQuestionSet = new HashMap<>();
+        savedQuestionSet.put(Constants.START_TIME, System.currentTimeMillis());
+        List<Map<String, Object>> savedSections = new ArrayList<>();
+        Map<String, Object> savedSection = new HashMap<>();
+        savedSection.put(Constants.IDENTIFIER, "section1");
+        savedSection.put(Constants.CHILD_NODES, Arrays.asList("q1", "q2"));
+        savedSections.add(savedSection);
+        savedQuestionSet.put(Constants.CHILDREN, savedSections);
+        String savedQuestionSetJson = realMapper.writeValueAsString(savedQuestionSet);
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.START_TIME, new java.util.Date());
+        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        when(assessUtilServ.readAssessmentRecord(anyString(), anyList())).thenReturn("en");
+        when(assessUtilServ.readContentRecord(anyString(), anyList())).thenReturn("course1Mapped");
+        Map<String, Object> courseCategoryMap = new HashMap<>();
+        courseCategoryMap.put(Constants.COURSE_CATEGORY, "Course");
+        when(contentService.readContent(anyString())).thenReturn(courseCategoryMap);
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), anyString()))
+                .thenReturn(new HashMap<>());
+
+        Map<String, Object> qumlResult = new HashMap<>();
+        qumlResult.put(Constants.RESULT, 80.0);
+        qumlResult.put(Constants.TOTAL, 1);
+        qumlResult.put(Constants.BLANK, 0);
+        qumlResult.put(Constants.CORRECT, 1);
+        qumlResult.put(Constants.INCORRECT, 0);
+        qumlResult.put(Constants.CHILDREN, new ArrayList<>());
+        when(assessUtilServ.validateQumlAssessment(anyList(), anyList(), anyMap())).thenReturn(qumlResult);
+
+        when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any()))
+                .thenReturn(true);
+        when(contentService.updateContentProgress(anyString(), anyMap(), anyString(), any()))
+                .thenReturn(Constants.SUCCESS);
+
+        SBApiResponse response = service.submitAssessmentAsync(submitRequest, "token1", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(assessmentRepository).updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any());
+        verify(kafkaProducer).push(any(), any());
+    }
+
+    // ---------- handleAssessmentSubmitRequest: additional branches ----------
+
+    @Test
+    void handleAssessmentSubmitRequest_alreadySubmitted_returnsEarly() {
+        Map<String, Object> asyncRequest = new HashMap<>();
+        asyncRequest.put(Constants.USER_ID_CONSTANT, "user1");
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
+        asyncRequest.put(Constants.REQUEST, submitRequest);
+
+        Map<String, Object> hierarchy = buildHierarchy("QUML Assessment");
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.ASSESSMENT_LEVEL_SCORE_CUTOFF);
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), any()))
+                .thenReturn(hierarchy);
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.SUBMITTED);
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        service.handleAssessmentSubmitRequest(asyncRequest, false, "token1");
+
+        verify(assessmentRepository, never()).updateUserAssesmentDataToDB(
+                anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void handleAssessmentSubmitRequest_practiceCategory_skipsSectionProcessing() {
+        Map<String, Object> asyncRequest = new HashMap<>();
+        asyncRequest.put(Constants.USER_ID_CONSTANT, "user1");
+
+        Map<String, Object> submitSection = new HashMap<>();
+        submitSection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
+        sectionListFromSubmitRequest.add(submitSection);
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
+        asyncRequest.put(Constants.REQUEST, submitRequest);
+
+        Map<String, Object> hierarchySection = new HashMap<>();
+        hierarchySection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> hierarchySections = new ArrayList<>();
+        hierarchySections.add(hierarchySection);
+
+        Map<String, Object> hierarchy = new HashMap<>();
+        hierarchy.put(Constants.PRIMARY_CATEGORY, Constants.PRACTICE_QUESTION_SET);
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.ASSESSMENT_LEVEL_SCORE_CUTOFF);
+        hierarchy.put(Constants.CHILDREN, hierarchySections);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), any()))
+                .thenReturn(hierarchy);
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        service.handleAssessmentSubmitRequest(asyncRequest, false, "token1");
+
+        verify(assessUtilServ, never()).validateQumlAssessment(anyList(), anyList(), anyMap());
+    }
+
+    @Test
+    void handleAssessmentSubmitRequest_nonPracticeAssessmentLevel_writesDataAndTriggersKafka() throws Exception {
+        Map<String, Object> asyncRequest = new HashMap<>();
+        asyncRequest.put(Constants.USER_ID_CONSTANT, "user1");
+
+        Map<String, Object> submitSection = new HashMap<>();
+        submitSection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> submitQuestions = new ArrayList<>();
+        Map<String, Object> q1 = new HashMap<>();
+        q1.put(Constants.IDENTIFIER, "q1");
+        submitQuestions.add(q1);
+        submitSection.put(Constants.CHILDREN, submitQuestions);
+        List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
+        sectionListFromSubmitRequest.add(submitSection);
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
+        asyncRequest.put(Constants.REQUEST, submitRequest);
+
+        Map<String, Object> hierarchySection = new HashMap<>();
+        hierarchySection.put(Constants.IDENTIFIER, "section1");
+        hierarchySection.put(Constants.MINIMUM_PASS_PERCENTAGE, 40);
+        List<Map<String, Object>> hierarchySections = new ArrayList<>();
+        hierarchySections.add(hierarchySection);
+
+        Map<String, Object> hierarchy = new HashMap<>();
+        hierarchy.put(Constants.PRIMARY_CATEGORY, "QUML Assessment");
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.ASSESSMENT_LEVEL_SCORE_CUTOFF);
+        hierarchy.put(Constants.CHILDREN, hierarchySections);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), any()))
+                .thenReturn(hierarchy);
+
+        Map<String, Object> savedQuestionSet = new HashMap<>();
+        savedQuestionSet.put(Constants.START_TIME, System.currentTimeMillis());
+        List<Map<String, Object>> savedSections = new ArrayList<>();
+        Map<String, Object> savedSection = new HashMap<>();
+        savedSection.put(Constants.IDENTIFIER, "section1");
+        savedSection.put(Constants.CHILD_NODES, Arrays.asList("q1", "q2"));
+        savedSections.add(savedSection);
+        savedQuestionSet.put(Constants.CHILDREN, savedSections);
+        String savedQuestionSetJson = realMapper.writeValueAsString(savedQuestionSet);
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), any()))
+                .thenReturn(new HashMap<>());
+
+        Map<String, Object> qumlResult = new HashMap<>();
+        qumlResult.put(Constants.RESULT, 80.0);
+        qumlResult.put(Constants.TOTAL, 1);
+        qumlResult.put(Constants.BLANK, 0);
+        qumlResult.put(Constants.CORRECT, 1);
+        qumlResult.put(Constants.INCORRECT, 0);
+        qumlResult.put(Constants.CHILDREN, new ArrayList<>());
+        when(assessUtilServ.validateQumlAssessment(anyList(), anyList(), anyMap())).thenReturn(qumlResult);
+
+        when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any()))
+                .thenReturn(true);
+
+        service.handleAssessmentSubmitRequest(asyncRequest, false, "token1");
+
+        verify(assessmentRepository).updateUserAssesmentDataToDB(
+                anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any());
+        verify(kafkaProducer).push(any(), any());
+    }
+
+    @Test
+    void handleAssessmentSubmitRequest_nonPracticeSectionLevel_writesDataAndTriggersKafka() throws Exception {
+        Map<String, Object> asyncRequest = new HashMap<>();
+        asyncRequest.put(Constants.USER_ID_CONSTANT, "user1");
+
+        Map<String, Object> submitSection = new HashMap<>();
+        submitSection.put(Constants.IDENTIFIER, "section1");
+        List<Map<String, Object>> submitQuestions = new ArrayList<>();
+        Map<String, Object> q1 = new HashMap<>();
+        q1.put(Constants.IDENTIFIER, "q1");
+        submitQuestions.add(q1);
+        submitSection.put(Constants.CHILDREN, submitQuestions);
+        List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
+        sectionListFromSubmitRequest.add(submitSection);
+
+        Map<String, Object> submitRequest = new HashMap<>();
+        submitRequest.put(Constants.IDENTIFIER, "assess1");
+        submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
+        asyncRequest.put(Constants.REQUEST, submitRequest);
+
+        Map<String, Object> hierarchySection = new HashMap<>();
+        hierarchySection.put(Constants.IDENTIFIER, "section1");
+        hierarchySection.put(Constants.MINIMUM_PASS_PERCENTAGE, 40);
+        List<Map<String, Object>> hierarchySections = new ArrayList<>();
+        hierarchySections.add(hierarchySection);
+
+        Map<String, Object> hierarchy = new HashMap<>();
+        hierarchy.put(Constants.PRIMARY_CATEGORY, "QUML Assessment");
+        hierarchy.put(Constants.SCORE_CUTOFF_TYPE, Constants.SECTION_LEVEL_SCORE_CUTOFF);
+        hierarchy.put(Constants.CHILDREN, hierarchySections);
+
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), anyBoolean(), any()))
+                .thenReturn(hierarchy);
+
+        Map<String, Object> savedQuestionSet = new HashMap<>();
+        savedQuestionSet.put(Constants.START_TIME, System.currentTimeMillis());
+        List<Map<String, Object>> savedSections = new ArrayList<>();
+        Map<String, Object> savedSection = new HashMap<>();
+        savedSection.put(Constants.IDENTIFIER, "section1");
+        savedSection.put(Constants.CHILD_NODES, Arrays.asList("q1", "q2"));
+        savedSections.add(savedSection);
+        savedQuestionSet.put(Constants.CHILDREN, savedSections);
+        String savedQuestionSetJson = realMapper.writeValueAsString(savedQuestionSet);
+
+        List<Map<String, Object>> existingData = new ArrayList<>();
+        Map<String, Object> record = new HashMap<>();
+        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
+        existingData.add(record);
+        when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
+                .thenReturn(existingData);
+
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), anyBoolean(), any()))
+                .thenReturn(new HashMap<>());
+
+        Map<String, Object> qumlResult = new HashMap<>();
+        qumlResult.put(Constants.RESULT, 80.0);
+        qumlResult.put(Constants.TOTAL, 1);
+        qumlResult.put(Constants.BLANK, 0);
+        qumlResult.put(Constants.CORRECT, 1);
+        qumlResult.put(Constants.INCORRECT, 0);
+        qumlResult.put(Constants.CHILDREN, new ArrayList<>());
+        when(assessUtilServ.validateQumlAssessment(anyList(), anyList(), anyMap())).thenReturn(qumlResult);
+
+        when(assessmentRepository.updateUserAssesmentDataToDB(anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any()))
+                .thenReturn(true);
+
+        service.handleAssessmentSubmitRequest(asyncRequest, false, "token1");
+
+        verify(assessmentRepository).updateUserAssesmentDataToDB(
+                anyString(), anyString(), anyMap(), anyMap(), anyString(), any(), any());
+        verify(kafkaProducer).push(any(), any());
+    }
 }
