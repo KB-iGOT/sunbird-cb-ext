@@ -532,6 +532,20 @@ class UserUtilityServiceImplTest {
     }
 
     @Test
+    void getUserDetailsFromDB_nonDecryptedFieldCopiedDirectly() {
+        Map<String, Object> dbUser = new HashMap<>();
+        dbUser.put(Constants.USER_ID, "u1");
+        dbUser.put(Constants.FIRSTNAME, "John");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(Collections.singletonList(dbUser));
+
+        Map<String, Map<String, String>> userInfoMap = new HashMap<>();
+        service.getUserDetailsFromDB(Arrays.asList("u1"), Arrays.asList(Constants.FIRSTNAME), userInfoMap);
+
+        assertEquals("John", userInfoMap.get("u1").get(Constants.FIRSTNAME));
+    }
+
+    @Test
     void enrichUserInfo_decryptsMatchingFields() {
         Map<String, Map<String, String>> userInfoMap = new HashMap<>();
         Map<String, String> entry = new HashMap<>();
@@ -625,6 +639,32 @@ class UserUtilityServiceImplTest {
         ur.setTag(Collections.singletonList("t1"));
         ur.setExternalSystemId("ext1");
         ur.setExternalSystem("sys1");
+        ur.setUserAuthToken("tok123");
+
+        String out = service.createBulkUploadUser(ur);
+
+        assertEquals(Constants.OK, out);
+    }
+
+    @Test
+    void createBulkUploadUser_withAllOptionalFieldsAndRolesCoversAllProfileBranches() {
+        when(cbExtServerProperties.getLmsBulkUserCreatePath()).thenReturn("/bulk/create");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/bulk/create"), any(), anyMap()))
+                .thenReturn(okResponse(null));
+
+        UserRegistration ur = validUserRegistration();
+        ur.setGroup("GroupA");
+        ur.setPosition("Developer");
+        ur.setTag(Collections.singletonList("t1"));
+        ur.setExternalSystemId("ext1");
+        ur.setExternalSystem("sys1");
+        ur.setEmployeeId("E1");
+        ur.setPincode("123456");
+        ur.setDob("2000-01-01");
+        ur.setCategory("General");
+        ur.setDomicileMedium("English");
+        ur.setGender("Male");
+        ur.setRoles(Collections.singletonList("CUSTOM_ROLE"));
         ur.setUserAuthToken("tok123");
 
         String out = service.createBulkUploadUser(ur);
@@ -760,6 +800,37 @@ class UserUtilityServiceImplTest {
         assertEquals("u1", result.get("u1").get(Constants.USER_ID));
     }
 
+    @Test
+    void getUserDetailsFromES_withPrimaryEmailAndMobileSetsBothFields() throws Exception {
+        when(cbExtServerProperties.getSbEsUserProfileIndex()).thenReturn("idx");
+        when(cbExtServerProperties.getSbEsProfileIndexType()).thenReturn("type");
+
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put("primaryEmail", "found@b.com");
+        personalDetails.put("mobile", "9876543210");
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("personalDetails", personalDetails);
+        Map<String, Object> hitSource = new HashMap<>();
+        hitSource.put(Constants.USER_ID, "u1");
+        hitSource.put("profileDetails", profileDetails);
+
+        SearchHit hit = mock(SearchHit.class);
+        when(hit.getSourceAsMap()).thenReturn(hitSource);
+
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.iterator()).thenReturn(Collections.singletonList(hit).iterator());
+        when(searchHits.getTotalHits()).thenReturn(1L);
+
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Map<String, Map<String, Object>> result = service.getUserDetailsFromES(Arrays.asList("u1"), Arrays.asList("firstName"));
+
+        assertEquals("found@b.com", result.get("u1").get(Constants.EMAIL));
+        assertEquals("9876543210", result.get("u1").get(Constants.PHONE));
+    }
+
     // ---------- getUsersDataFromLookup ----------
 
     @Test
@@ -889,6 +960,33 @@ class UserUtilityServiceImplTest {
     }
 
     @Test
+    void customRegisterUser_successFlow() {
+        when(cbExtServerProperties.getCustomRegistrationUserEndpointUrl()).thenReturn("/custom");
+        Map<String, Object> createResult = new HashMap<>();
+        createResult.put(Constants.USER_ID, "u1");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/custom"), any(), any()))
+                .thenReturn(okResponse(createResult));
+
+        Map<String, Object> readDataResponse = new HashMap<>();
+        readDataResponse.put(Constants.USER_NAME, "john123");
+        readDataResponse.put(Constants.ROOT_ORG_ID, "org1");
+        Map<String, Object> readDataResult = new HashMap<>();
+        readDataResult.put(Constants.RESPONSE, readDataResponse);
+        Map<String, Object> readData = new HashMap<>();
+        readData.put(Constants.RESULT, readDataResult);
+        when(cbExtServerProperties.getLmsUserReadPath()).thenReturn("/read/");
+        when(outboundRequestHandlerService.fetchUsingGetWithHeadersProfile(anyString(), anyMap())).thenReturn(readData);
+
+        when(cbExtServerProperties.getLmsUserUpdatePrivatePath()).thenReturn("/update");
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), any()))
+                .thenReturn(failResponse());
+
+        boolean out = service.customRegisterUser(validUserRegistration());
+
+        assertFalse(out); // updateUser fails here, but flow executed end to end
+    }
+
+    @Test
     void customRegisterUser_apiFailureReturnsFalse() {
         when(cbExtServerProperties.getCustomRegistrationUserEndpointUrl()).thenReturn("/custom");
         when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/custom"), any(), any()))
@@ -1010,6 +1108,36 @@ class UserUtilityServiceImplTest {
     }
 
     @Test
+    void recommendContent_emptyRequestObjectReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("u1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, new HashMap<>());
+
+        SBApiResponse response = service.recommendContent("token", request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains("Request object is empty"));
+    }
+
+    @Test
+    void recommendContent_missingRecipientsOnlyReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("u1");
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.COURSE_ID, "course1");
+        requestData.put(Constants.COURSE_NAME, "Course One");
+        requestData.put(Constants.COURSE_POSTER_IMAGE_URL, "http://img");
+        requestData.put(Constants.COURSE_PROVIDER, "providerA");
+        requestData.put(Constants.PRIMARY_CATEGORY, "Course");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.recommendContent("token", request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.RECIPIENTS));
+    }
+
+    @Test
     void recommendContent_tooManyRecipientsReturnsBadRequest() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("u1");
         List<Map<String, Object>> recipients = new ArrayList<>();
@@ -1116,6 +1244,78 @@ class UserUtilityServiceImplTest {
                 eq(Collections.singletonList("u2")), eq("John"), eq("Course One"), anyMap());
     }
 
+    private void stubEmailNotificationFlow(String htmlTemplate) {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.PRIMARY_EMAIL, "found@b.com");
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> responseObj = new HashMap<>();
+        responseObj.put(Constants.CONTENT, Collections.singletonList(content));
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.RESPONSE, responseObj);
+        Map<String, Object> searchResp = new HashMap<>();
+        searchResp.put(Constants.RESPONSE_CODE, Constants.OK);
+        searchResp.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/user/search"), any(), anyMap()))
+                .thenReturn(searchResp);
+
+        when(contentService.readContentFromCache(eq("course1"), isNull())).thenReturn(Collections.emptyMap());
+
+        Map<String, Object> templateRecord = new HashMap<>();
+        templateRecord.put(Constants.TEMPLATE, htmlTemplate);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_EMAIL_TEMPLATE), anyMap(), anyList()))
+                .thenReturn(Collections.singletonList(templateRecord));
+        when(cbExtServerProperties.getRecommendContentTemplate()).thenReturn("template1");
+        when(cbExtServerProperties.getSupportEmail()).thenReturn("support@b.com");
+        when(cbExtServerProperties.getNotifyServiceHost()).thenReturn("http://notify");
+        when(cbExtServerProperties.getNotifyServicePathAsync()).thenReturn("/send");
+    }
+
+    @Test
+    void recommendContent_emailTemplateRendersSuccessfully() {
+        stubValidUserLookup();
+        when(cbExtServerProperties.getCourseLinkUrl()).thenReturn("http://course/");
+        stubEmailNotificationFlow("Hello ${user}, check out ${courseName}!");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://notify/send"), any(), isNull()))
+                .thenReturn(okResponse(null));
+
+        List<Map<String, Object>> recipients = recipientsList("u2", "a@b.com");
+        SBApiResponse response = service.recommendContent("token", recommendRequest(recipients, false));
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void recommendContent_emailTemplateRenderFailureIsCaught() {
+        stubValidUserLookup();
+        when(cbExtServerProperties.getCourseLinkUrl()).thenReturn("http://course/");
+        // Unbalanced Velocity directive forces a parse/render failure, exercised inside constructEmailTemplate's catch block
+        stubEmailNotificationFlow("#if(true) unterminated directive");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://notify/send"), any(), isNull()))
+                .thenReturn(okResponse(null));
+
+        List<Map<String, Object>> recipients = recipientsList("u2", "a@b.com");
+        SBApiResponse response = service.recommendContent("token", recommendRequest(recipients, false));
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void recommendContent_sendNotificationExceptionIsCaughtAndStillReturnsOk() {
+        stubValidUserLookup();
+        when(cbExtServerProperties.getCourseLinkUrl()).thenReturn("http://course/");
+        stubEmailNotificationFlow("Hello ${user}");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://notify/send"), any(), isNull()))
+                .thenThrow(new RuntimeException("notify service down"));
+
+        List<Map<String, Object>> recipients = recipientsList("u2", "a@b.com");
+        SBApiResponse response = service.recommendContent("token", recommendRequest(recipients, false));
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
     @Test
     void recommendContent_safeUserIdsEmptyAfterFilterSkipsTrigger() {
         stubValidUserLookup();
@@ -1199,5 +1399,89 @@ class UserUtilityServiceImplTest {
         SBApiResponse response = service.searchChatbotUser(request);
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void searchChatbotUser_phoneBranchFoundActiveUserWithPublicRoleReturnsOk() throws Exception {
+        when(cbExtServerProperties.getSbEsUserProfileIndex()).thenReturn("idx");
+        when(cbExtServerProperties.getSbEsProfileIndexType()).thenReturn("type");
+        when(cbExtServerProperties.getChatbotSearchSize()).thenReturn(1);
+
+        Map<String, Object> roleEntry = new HashMap<>();
+        roleEntry.put(Constants.ROLE, Constants.PUBLIC);
+        Map<String, Object> hitSource = new HashMap<>();
+        hitSource.put(Constants.STATUS, 1);
+        hitSource.put(Constants.MASKED_PHONE, "98******10");
+        hitSource.put(Constants.MASKED_EMAIL, "j***@b.com");
+        hitSource.put(Constants.ROLES, Collections.singletonList(roleEntry));
+
+        SearchHit hit = mock(SearchHit.class);
+        when(hit.getSourceAsMap()).thenReturn(hitSource);
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.getHits()).thenReturn(new SearchHit[]{hit});
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.MOBILE, "9876543210");
+
+        SBApiResponse response = service.searchChatbotUser(request);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        Map<String, Object> result = (Map<String, Object>) response.get(Constants.RESPONSE);
+        assertEquals(true, result.get(Constants.USER_ACTIVE));
+        assertEquals(true, result.get(Constants.ROLE_AVAILABLE));
+        assertEquals("98******10", result.get(Constants.MASKED_PHONE));
+        assertEquals("j***@b.com", result.get(Constants.MASKED_EMAIL));
+    }
+
+    @Test
+    void searchChatbotUser_emailBranchInactiveUserNoRolesReturnsOk() throws Exception {
+        when(cbExtServerProperties.getSbEsUserProfileIndex()).thenReturn("idx");
+        when(cbExtServerProperties.getSbEsProfileIndexType()).thenReturn("type");
+        when(cbExtServerProperties.getChatbotSearchSize()).thenReturn(1);
+
+        Map<String, Object> hitSource = new HashMap<>();
+        hitSource.put(Constants.STATUS, 0);
+
+        SearchHit hit = mock(SearchHit.class);
+        when(hit.getSourceAsMap()).thenReturn(hitSource);
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.getHits()).thenReturn(new SearchHit[]{hit});
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.PROFILE_DETAILS_PRIMARY_EMAIL, "a@b.com");
+
+        SBApiResponse response = service.searchChatbotUser(request);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        Map<String, Object> result = (Map<String, Object>) response.get(Constants.RESPONSE);
+        assertEquals(false, result.get(Constants.USER_ACTIVE));
+        assertEquals(false, result.get(Constants.ROLE_AVAILABLE));
+    }
+
+    @Test
+    void searchChatbotUser_noHitsReturnsNotFound() throws Exception {
+        when(cbExtServerProperties.getSbEsUserProfileIndex()).thenReturn("idx");
+        when(cbExtServerProperties.getSbEsProfileIndexType()).thenReturn("type");
+        when(cbExtServerProperties.getChatbotSearchSize()).thenReturn(1);
+
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.getHits()).thenReturn(new SearchHit[]{});
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.MOBILE, "9876543210");
+
+        SBApiResponse response = service.searchChatbotUser(request);
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getResponseCode());
+        assertEquals(Constants.USER_NOT_FOUND, response.getParams().getErrmsg());
     }
 }

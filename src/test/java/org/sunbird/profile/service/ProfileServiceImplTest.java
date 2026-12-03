@@ -1635,4 +1635,1256 @@ class ProfileServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
+
+    @Test
+    void bulkUploadBySuperAdmin_success_fullFlow() throws Exception {
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put(Constants.MINISTRY_OR_STATE_TYPE, Constants.MINISTRY);
+        orgRecord.put(Constants.MINISTRY_STATE_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_ORGANIZATION), anyMap(), eq(null), eq(1)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Map<String, Object> childOrgEntry = new HashMap<>();
+        childOrgEntry.put(Constants.ID, "childOrg1");
+        childOrgEntry.put(Constants.CHANNEL, "childChannel1");
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.CONTENT, Collections.singletonList(childOrgEntry));
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.RESPONSE, contentResponse);
+        Map<String, Object> orgSearchResponse = new HashMap<>();
+        orgSearchResponse.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://learner/orgSearch"), any(), anyMap()))
+                .thenReturn(orgSearchResponse);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv",
+                "col1,col2\nval1,val2".getBytes(StandardCharsetsUtf8()));
+        SBApiResponse response = service.bulkUploadBySuperAdmin(file, "org1", "user1", "authToken", "childOrg1", "childChannel1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESSFUL, response.getParams().getStatus());
+    }
+
+    // ================= profileUpdate: extra merge branches =================
+
+    @Test
+    void profileUpdate_mergesArrayListIntegerAndNewMapFields_andPersonalDetails() {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRST_NAME_LOWER_CASE, "John");
+        personalDetails.put(Constants.MOBILE, "9999999999");
+        personalDetails.put(Constants.PRIMARY_EMAIL, "new@test.com");
+
+        Map<String, Object> customMap = new HashMap<>();
+        customMap.put("x", "y");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("arrField", new ArrayList<>(Arrays.asList("a", "b")));
+        profileDetails.put("intField", Integer.valueOf(42));
+        profileDetails.put("customMapField", customMap);
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileUpdate_phoneNumberExists_returnsBadRequest() {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.PHONE, "9999999999");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(userUtilityService.isUserExist(Constants.PHONE, "9999999999")).thenReturn(true);
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.PHONE_NUMBER_EXIST_ERROR, response.getParams().getErrmsg());
+    }
+
+    // ================= profileUpdate: validateCadreDetails =================
+
+    @Test
+    void profileUpdate_cadreDetails_success_mainBranch() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+        cadreDetails.put(Constants.CADRE_ID, "cadreId1");
+        cadreDetails.put(Constants.CADRE_NAME, "CadreA");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        String cadreConfigJson = "{\"civilServiceType\":{\"civilServiceTypeList\":[{\"name\":\"TypeA\",\"serviceList\":"
+                + "[{\"name\":\"ServiceA\",\"cadreList\":[{\"name\":\"CadreA\",\"startBatchYear\":2000,"
+                + "\"endBatchYear\":2020,\"exculsionYearList\":[]}]}]}]}}";
+        Map<String, Object> cadreDetailRecord = new HashMap<>();
+        cadreDetailRecord.put(Constants.VALUE, cadreConfigJson);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(cadreDetailRecord));
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_success_fallbackBranch() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+        cadreDetails.put(Constants.CADRE_ID, "");
+        cadreDetails.put(Constants.CADRE_NAME, "");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        String cadreConfigJson = "{\"civilServiceType\":{\"civilServiceTypeList\":[{\"name\":\"TypeA\",\"serviceList\":"
+                + "[{\"name\":\"ServiceA\",\"cadreList\":[],\"commonBatchStartYear\":2000,\"commonBatchEndYear\":2020,"
+                + "\"commonBatchExclusionYearList\":[]}]}]}}";
+        Map<String, Object> cadreDetailRecord = new HashMap<>();
+        cadreDetailRecord.put(Constants.VALUE, cadreConfigJson);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(cadreDetailRecord));
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_recordNotFound_returnsBadRequest() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(new HashMap<>()));
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Failed to validate cadreDetails schema", response.getParams().getErrmsg());
+    }
+
+    // ================= userAdminAutoComplete: exception =================
+
+    @Test
+    void userAdminAutoComplete_exception_returnsInternalServerError() throws Exception {
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any()))
+                .thenThrow(new RuntimeException("es down"));
+
+        SBApiResponse response = service.userAdminAutoComplete("user", "root1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ================= userBasicProfileUpdate: extra branches =================
+
+    @Test
+    void userBasicProfileUpdate_createOrgSuccess_fullFlow() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        SBApiResponse orgResponse = new SBApiResponse();
+        orgResponse.setResponseCode(HttpStatus.OK);
+        orgResponse.getResult().put(Constants.ORGANIZATION_ID, "newOrg1");
+        when(extOrgService.createOrgForUserRegistration(any())).thenReturn(orgResponse);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put("placeholderKey", "placeholderVal");
+        Map<String, Object> userReadResponse = new HashMap<>();
+        userReadResponse.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userReadResponse);
+        when(userUtilityService.validateGroup("group1")).thenReturn(true);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignRole"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void userBasicProfileUpdate_createOrgFails_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        SBApiResponse orgResponse = new SBApiResponse();
+        orgResponse.setResponseCode(HttpStatus.BAD_REQUEST);
+        when(extOrgService.createOrgForUserRegistration(any())).thenReturn(orgResponse);
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userBasicProfileUpdate_exception_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(extOrgService.createOrgForUserRegistration(any())).thenThrow(new RuntimeException("org create failed"));
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals("org create failed", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void userBasicProfileUpdate_selfMigrateFails_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        inner.put(Constants.SB_ORG_ID, "org1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(patchFailResponse(Constants.CLIENT_ERROR, "bad migrate"));
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userBasicProfileUpdate_existingProfileDetailsEmpty_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        inner.put(Constants.SB_ORG_ID, "org1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString()))
+                .thenReturn(new HashMap<>());
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userBasicProfileUpdate_updateProfilePatchFails_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        inner.put(Constants.SB_ORG_ID, "org1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> userReadResponse = new HashMap<>();
+        userReadResponse.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userReadResponse);
+
+        Map<String, Object> updateFail = new HashMap<>();
+        updateFail.put(Constants.RESPONSE_CODE, Constants.CLIENT_ERROR);
+        updateFail.put(Constants.PARAMS, Collections.singletonMap("errmsg", "bad patch"));
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(updateFail);
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userBasicProfileUpdate_assignRoleFails_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        inner.put(Constants.SB_ORG_ID, "org1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> userReadResponse = new HashMap<>();
+        userReadResponse.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userReadResponse);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> assignFail = new HashMap<>();
+        assignFail.put(Constants.RESPONSE_CODE, Constants.CLIENT_ERROR);
+        assignFail.put(Constants.PARAMS, Collections.singletonMap("errmsg", "role fail"));
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignRole"), any(), anyMap()))
+                .thenReturn(assignFail);
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userBasicProfileUpdate_fullExistingProfile_designationAndPersonalDetails() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.GROUP, "group1");
+        inner.put(Constants.CHANNEL, "deptA");
+        inner.put(Constants.MAP_ID, "map1");
+        inner.put(Constants.ORGANIZATION_TYPE, "type1");
+        inner.put(Constants.ORGANIZATION_SUB_TYPE, "subtype1");
+        inner.put(Constants.SB_ORG_ID, "org1");
+        inner.put(Constants.DESIGNATION, "Director");
+        inner.put(Constants.FIRSTNAME, "UpdatedName");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+        when(userUtilityService.validateGroup("group1")).thenReturn(true);
+
+        List<String> existingRoles = new ArrayList<>(Arrays.asList("SOME_ROLE"));
+        Map<String, Object> existingProfDetail = new HashMap<>();
+        existingProfDetail.put(Constants.OSID, "p1");
+        List<Map<String, Object>> existingProfList = new ArrayList<>();
+        existingProfList.add(existingProfDetail);
+
+        Map<String, Object> existingEmpDetails = new HashMap<>();
+        existingEmpDetails.put("existingKey", "existingVal");
+
+        Map<String, Object> existingPersonalDetail = new HashMap<>();
+        existingPersonalDetail.put("someKey", "someVal");
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put(Constants.PROFESSIONAL_DETAILS, existingProfList);
+        existingProfile.put(Constants.EMPLOYMENTDETAILS, existingEmpDetails);
+        existingProfile.put(Constants.PERSONAL_DETAILS, existingPersonalDetail);
+
+        Map<String, Object> userReadResponse = new HashMap<>();
+        userReadResponse.put(Constants.ROLES, existingRoles);
+        userReadResponse.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userReadResponse);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignRole"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.userBasicProfileUpdate(request, "token");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    // ================= migrateUser: extra branches =================
+
+    @Test
+    void migrateUser_v1_employmentAndProfessionalDetails_workflowFails() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER,
+                "{\"employmentDetails\":{},\"professionalDetails\":[{\"osid\":\"prof1\"}]}");
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateDbOk = new HashMap<>();
+        updateDbOk.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateDbOk);
+
+        when(userUtilityService.assignRole(eq("root1"), eq("user1"), anyString())).thenReturn(true);
+
+        Map<String, Object> syncOk = new HashMap<>();
+        syncOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/sync"), any(), anyMap()))
+                .thenReturn(syncOk);
+
+        Map<String, Object> wfFail = new HashMap<>();
+        Map<String, Object> wfResult = new HashMap<>();
+        wfResult.put(Constants.STATUS, "FAIL");
+        wfFail.put(Constants.RESULT, wfResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://wf/pending"), any(), anyMap()))
+                .thenReturn(wfFail);
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void migrateUser_v1_userDataEmpty_returnsErrmsg() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null))).thenReturn(new ArrayList<>());
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains("Failed to get User record from DB"));
+    }
+
+    @Test
+    void migrateUser_v1_profileDetailsEmpty_returnsErrmsg() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals("ProfileDetails is null for User.", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void migrateUser_v1_updateDBFails_returnsErrmsg() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateDbFail = new HashMap<>();
+        updateDbFail.put(Constants.RESPONSE, "FAILED");
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateDbFail);
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains("Failed to update profileDetails"));
+    }
+
+    @Test
+    void migrateUser_v1_assignRoleFails_returnsErrmsg() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateDbOk = new HashMap<>();
+        updateDbOk.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateDbOk);
+
+        when(userUtilityService.assignRole(eq("root1"), eq("user1"), anyString())).thenReturn(false);
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains("Failed to assign PUBLIC role"));
+    }
+
+    @Test
+    void migrateUser_v1_syncFails_returnsErrmsg() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateDbOk = new HashMap<>();
+        updateDbOk.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateDbOk);
+
+        when(userUtilityService.assignRole(eq("root1"), eq("user1"), anyString())).thenReturn(true);
+
+        Map<String, Object> syncFail = new HashMap<>();
+        syncFail.put(Constants.RESPONSE_CODE, "FAIL");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/sync"), any(), anyMap()))
+                .thenReturn(syncFail);
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    // ================= migrateUserV2: extra branches =================
+
+    @Test
+    void migrateUserV2_targetOrgNotFound_returnsBadRequest() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.TARGET_ORG_ID_KEY, "org2");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_ORGANIZATION), anyMap(), eq(null), eq(1))).thenReturn(new ArrayList<>());
+
+        SBApiResponse response = service.migrateUserV2(request, "token", "auth");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains("Target organisation details not found"));
+    }
+
+    @Test
+    void migrateUserV2_orgNameResolution_success_fullFlow() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.TARGET_ORG_ID_KEY, "org2");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put(Constants.CHANNEL, "deptV2");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_ORGANIZATION), anyMap(), eq(null), eq(1)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrateV2"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateDbOk = new HashMap<>();
+        updateDbOk.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateDbOk);
+
+        when(userUtilityService.assignRole(eq("root1"), eq("user1"), anyString())).thenReturn(true);
+
+        Map<String, Object> syncOk = new HashMap<>();
+        syncOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/sync"), any(), anyMap()))
+                .thenReturn(syncOk);
+
+        Map<String, Object> wfOk = new HashMap<>();
+        Map<String, Object> wfResult = new HashMap<>();
+        wfResult.put(Constants.STATUS, Constants.OK);
+        wfOk.put(Constants.RESULT, wfResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://wf/pending"), any(), anyMap()))
+                .thenReturn(wfOk);
+
+        SBApiResponse response = service.migrateUserV2(request, "token", "auth");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void migrateUserV2_executeMigrateFails_returnsFailedStatus() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptV2");
+        inner.put(Constants.TARGET_ORG_ID_KEY, "org2");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateFail = new HashMap<>();
+        migrateFail.put(Constants.RESPONSE_CODE, Constants.CLIENT_ERROR);
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "bad data");
+        params.put(Constants.ERRORCODE, "ERR1");
+        migrateFail.put(Constants.PARAMS, params);
+        migrateFail.put(Constants.STATUS, Integer.valueOf(400));
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrateV2"), any(), anyMap()))
+                .thenReturn(migrateFail);
+
+        SBApiResponse response = service.migrateUserV2(request, "token", "auth");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals("bad data", response.getParams().getErrmsg());
+    }
+
+    // ================= downloadFile: success =================
+
+    @Test
+    void downloadFile_success_returnsOkWithResource() throws Exception {
+        String fileName = "testfile-" + System.nanoTime() + ".txt";
+        java.nio.file.Path tmpPath = java.nio.file.Paths.get(Constants.LOCAL_BASE_PATH + fileName);
+        java.nio.file.Files.createDirectories(tmpPath.getParent());
+        java.nio.file.Files.write(tmpPath, "hello world".getBytes(StandardCharsetsUtf8()));
+
+        when(storageService.downloadFile(fileName)).thenReturn(new SBApiResponse());
+
+        ResponseEntity<org.springframework.core.io.Resource> response = service.downloadFile(fileName);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ================= profileUpdateV3: invalid userId =================
+
+    @Test
+    void profileUpdateV3_invalidUserId_returnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(eq("userToken"), any(SBApiResponse.class)))
+                .thenReturn("user1");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user2");
+        inner.put(Constants.PROFILE_DETAILS, Collections.singletonMap("key1", "val1"));
+        Map<String, Object> request = wrapRequest(inner);
+
+        SBApiResponse response = service.profileUpdateV3(request, "userToken", "authToken", "root1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    // ================= getUserReport: decrypt + role concat =================
+
+    @Test
+    void getUserReport_withEncryptedFieldsAndMultipleRoles_coversDecryptAndRoleConcat() throws Exception {
+        when(serverConfig.getEsUserReportIncludeFields()).thenReturn(new String[]{"firstname"});
+
+        SearchHits searchHits = mock(SearchHits.class);
+        SearchHit hit = mock(SearchHit.class);
+        Map<String, Object> source = new HashMap<>();
+        source.put(Constants.USER_ID, "user1");
+        source.put(Constants.FIRSTNAME, "John");
+        source.put(Constants.ROOT_ORG_ID, "org1");
+        source.put(Constants.CHANNEL, "deptA");
+        source.put(Constants.EMAIL, "enc-email");
+        source.put(Constants.PHONE, "enc-phone");
+        List<Map<String, Object>> roles = new ArrayList<>();
+        Map<String, Object> role1 = new HashMap<>();
+        role1.put(Constants.ROLE, "ADMIN");
+        Map<String, Object> role2 = new HashMap<>();
+        role2.put(Constants.ROLE, "USER");
+        roles.add(role1);
+        roles.add(role2);
+        source.put(Constants.ROLES, roles);
+        when(hit.getSourceAsMap()).thenReturn(source);
+        when(searchHits.iterator()).thenReturn(Collections.singletonList(hit).iterator());
+        when(searchHits.getTotalHits()).thenReturn(1L);
+
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        when(decryptService.decryptString(anyString())).thenReturn("decrypted");
+
+        Workbook wb = mock(Workbook.class);
+        when(reportService.createReportWorkbook(anyList())).thenReturn(wb);
+        when(reportService.appendData(any(), anyList(), anyMap())).thenReturn(wb);
+
+        SBApiResponse response = service.getUserReport();
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ================= getUserEnrollmentReport: extOrgService enrichment =================
+
+    @Test
+    void getUserEnrollmentReport_withUnresolvedCourseOrg_andInvalidLeafNodeCount() {
+        List<Map<String, Object>> enrolmentRecords = new ArrayList<>();
+        Map<String, Integer> contentStatus = new HashMap<>();
+        contentStatus.put("do_1", 1);
+
+        Map<String, Object> inProgress = new HashMap<>();
+        inProgress.put(Constants.USER_ID, "user1");
+        inProgress.put(Constants.COURSE_ID, "course1");
+        inProgress.put(Constants.BATCH_ID, "batch1");
+        inProgress.put(Constants.STATUS, 1);
+        inProgress.put(Constants.CONTENT_STATUS, contentStatus);
+        enrolmentRecords.add(inProgress);
+
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD_COURSES),
+                eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList())).thenReturn(enrolmentRecords);
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> userInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.USER_ID, "user1");
+            info.put(Constants.ROOT_ORG_ID, "org1");
+            info.put(Constants.CHANNEL, "deptA");
+            userInfoMap.put("user1", info);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> courseInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.LEAF_NODES_COUNT, "not-a-number");
+            info.put(Constants.COURSE_ORG_ID, "orgX");
+            courseInfoMap.put("course1", info);
+            return null;
+        }).when(contentService).getLiveContentDetails(anyList(), anyList(), anyMap());
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, String> orgInfoMap = invocation.getArgument(1);
+            orgInfoMap.put("orgX", "OrgXName");
+            return null;
+        }).when(extOrgService).getOrgDetailsFromDB(anyList(), anyMap());
+
+        SBApiResponse response = service.getUserEnrollmentReport();
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        org.mockito.Mockito.verify(extOrgService).getOrgDetailsFromDB(anyList(), anyMap());
+    }
+
+    // ================= profileMDOAdminUpdate: extra branches =================
+
+    @Test
+    void profileMDOAdminUpdate_professionalDetailsReplace_whenExistingEmpty_setsVerifiedStatus() throws Exception {
+        Map<String, Object> newProfDetail = new HashMap<>();
+        newProfDetail.put(Constants.DESIGNATION, "Director");
+        newProfDetail.put(Constants.GROUP, "group1");
+        List<Map<String, Object>> newProfList = new ArrayList<>();
+        newProfList.add(newProfDetail);
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFESSIONAL_DETAILS, newProfList);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_mergesExistingProfessionalDetails_autoVerifiesStatus() throws Exception {
+        Map<String, Object> updatedProfDetail = new HashMap<>();
+        updatedProfDetail.put(Constants.DESIGNATION, "Director");
+        updatedProfDetail.put(Constants.GROUP, "group1");
+        List<Map<String, Object>> updatedProfList = new ArrayList<>();
+        updatedProfList.add(updatedProfDetail);
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFESSIONAL_DETAILS, updatedProfList);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+        when(userUtilityService.validateGroup("group1")).thenReturn(true);
+
+        Map<String, Object> existingProfDetail = new HashMap<>();
+        existingProfDetail.put(Constants.OSID, "p1");
+        List<Map<String, Object>> existingProfList = new ArrayList<>();
+        existingProfList.add(existingProfDetail);
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put(Constants.PROFESSIONAL_DETAILS, existingProfList);
+        existingProfile.put(Constants.PROFILE_STATUS, Constants.NOT_VERIFIED);
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_invalidGroupInProfessionalDetails_returnsBadRequest() throws Exception {
+        Map<String, Object> updatedProfDetail = new HashMap<>();
+        updatedProfDetail.put(Constants.GROUP, "badgroup");
+        List<Map<String, Object>> updatedProfList = new ArrayList<>();
+        updatedProfList.add(updatedProfDetail);
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFESSIONAL_DETAILS, updatedProfList);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+        when(userUtilityService.validateGroup("badgroup")).thenReturn(false);
+
+        Map<String, Object> existingProfDetail = new HashMap<>();
+        existingProfDetail.put(Constants.OSID, "p1");
+        List<Map<String, Object>> existingProfList = new ArrayList<>();
+        existingProfList.add(existingProfDetail);
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put(Constants.PROFESSIONAL_DETAILS, existingProfList);
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.INVALID_GROUP_MESSAGE));
+    }
+
+    @Test
+    void profileMDOAdminUpdate_notMyUser_rejectFails_returnsInternalServerError() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFILE_STATUS, Constants.NOT_MY_USER);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(wfStatusEntityRepository.findProfileApprovalRequests(anyString(), anyString(), anyString()))
+                .thenThrow(new RuntimeException("db error"));
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_notMyUser_rejectSucceeds_updatesTimestamp() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFILE_STATUS, Constants.NOT_MY_USER);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put(Constants.UPDATE_AS_NOT_MY_USER, "oldTimestamp");
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(wfStatusEntityRepository.findProfileApprovalRequests(anyString(), anyString(), anyString()))
+                .thenReturn(new ArrayList<>());
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_notVerifiedStatus_setsGroupAndDesignationNotVerified() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFILE_STATUS, Constants.NOT_VERIFIED);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put(Constants.UPDATE_AS_NOT_MY_USER, "oldTimestamp");
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_profilePreference_allowedValue_updatesSuccessfully() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFILE_PREFERENCE, Integer.valueOf(2));
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+        when(serverConfig.getProfilePreferenceValue()).thenReturn("1,2,3");
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_numberFieldNotProfilePreference_returnsBadRequest() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("customNumberField", Integer.valueOf(5));
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.INVALID_PROFILE_DETAILS_FIELD));
+    }
+
+    @Test
+    void profileMDOAdminUpdate_mapFieldMerge_existingAndNewKey() throws Exception {
+        Map<String, Object> customMapAUpdate = new HashMap<>();
+        customMapAUpdate.put("innerKey", "newVal");
+
+        Map<String, Object> customMapBNew = new HashMap<>();
+        customMapBNew.put("otherKey", "val2");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("customMapA", customMapAUpdate);
+        profileDetails.put("customMapB", customMapBNew);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> existingCustomMapA = new HashMap<>();
+        existingCustomMapA.put("innerKey", "oldVal");
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put("customMapA", existingCustomMapA);
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_booleanField_updatesExistingProfile() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("customBoolField", Boolean.TRUE);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_updateResponseClientError_returnsBadRequestWithMessage() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.ABOUT_ME, "updated about me");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchFailResponse(Constants.CLIENT_ERROR, "Bad data supplied"));
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_updateResponseServerError_returnsInternalServerError() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.ABOUT_ME, "updated about me");
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchFailResponse("SERVER_ERROR", "internal failure"));
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_personalDetailsValidationFails_additionalValidation_returnsBadRequest() throws Exception {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRSTNAME, "");
+        personalDetails.put(Constants.PRIMARY_EMAIL, "test@test.com");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Firstname is empty.", response.getParams().getErrmsg());
+    }
 }

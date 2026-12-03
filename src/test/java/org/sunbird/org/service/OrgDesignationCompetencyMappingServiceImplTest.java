@@ -852,4 +852,450 @@ class OrgDesignationCompetencyMappingServiceImplTest {
                 .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
         assertTrue(sawFailed);
     }
+
+    // ================= additional coverage: reflection helper =================
+
+    private Object invokePrivate(String methodName, Class<?>[] paramTypes, Object... args) throws Exception {
+        java.lang.reflect.Method method = OrgDesignationCompetencyMappingServiceImpl.class.getDeclaredMethod(methodName, paramTypes);
+        method.setAccessible(true);
+        return method.invoke(service, args);
+    }
+
+    private List<Map<String, Object>> masterCompetencyCategoriesWithEmptyAreaAssociations() {
+        Map<String, Object> themeTerm = new HashMap<>();
+        themeTerm.put(Constants.IDENTIFIER, "themeId1");
+        themeTerm.put(Constants.NAME, "Theme1");
+        themeTerm.put(Constants.ASSOCIATIONS, Collections.singletonList(new HashMap<>()));
+
+        Map<String, Object> themeCategory = new HashMap<>();
+        themeCategory.put("code", "theme");
+        themeCategory.put(Constants.TERMS, Collections.singletonList(themeTerm));
+
+        Map<String, Object> areaTerm = new HashMap<>();
+        areaTerm.put(Constants.NAME, "Area1");
+        areaTerm.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        Map<String, Object> areaCategory = new HashMap<>();
+        areaCategory.put("code", "competencyarea");
+        areaCategory.put(Constants.TERMS, Collections.singletonList(areaTerm));
+
+        List<Map<String, Object>> categories = new ArrayList<>();
+        categories.add(areaCategory);
+        categories.add(themeCategory);
+        return categories;
+    }
+
+    // ================= getCodeValue =================
+
+    @Test
+    void getCodeValue_extractsTrailingSegmentAfterUnderscore() throws Exception {
+        String result = (String) invokePrivate("getCodeValue", new Class<?>[]{String.class}, "do_12345_code123");
+        assertEquals("code123", result);
+    }
+
+    @Test
+    void getCodeValue_noUnderscore_returnsWholeValue() throws Exception {
+        String result = (String) invokePrivate("getCodeValue", new Class<?>[]{String.class}, "plainvalue");
+        assertEquals("plainvalue", result);
+    }
+
+    // ================= validateCompetencyHierarchy =================
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateCompetencyHierarchy_areaMismatch_returnsFalseWithMessage() throws Exception {
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.COMPETENCY_AREA_NAME, "WrongArea");
+        infoMap.put(Constants.COMPETENCY_THEME_NAME, "Theme1");
+        infoMap.put(Constants.COMPETENCY_SUB_THEME_NAME, "SubTheme1");
+
+        Map<String, Object> result = (Map<String, Object>) invokePrivate(
+                "validateCompetencyHierarchy", new Class<?>[]{Map.class, List.class},
+                infoMap, masterCompetencyCategories());
+
+        assertFalse((boolean) result.get(Constants.STATUS));
+        assertTrue(((String) result.get(Constants.ERROR_MESSAGE)).contains("competency Area is not proper"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateCompetencyHierarchy_themeMismatch_returnsFalseWithMessage() throws Exception {
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.COMPETENCY_AREA_NAME, "Area1");
+        infoMap.put(Constants.COMPETENCY_THEME_NAME, "WrongTheme");
+        infoMap.put(Constants.COMPETENCY_SUB_THEME_NAME, "SubTheme1");
+
+        Map<String, Object> result = (Map<String, Object>) invokePrivate(
+                "validateCompetencyHierarchy", new Class<?>[]{Map.class, List.class},
+                infoMap, masterCompetencyCategories());
+
+        assertFalse((boolean) result.get(Constants.STATUS));
+        assertTrue(((String) result.get(Constants.ERROR_MESSAGE)).contains("theme is not proper"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateCompetencyHierarchy_emptyAreaAssociations_returnsFalseWithMessage() throws Exception {
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.COMPETENCY_AREA_NAME, "Area1");
+        infoMap.put(Constants.COMPETENCY_THEME_NAME, "Theme1");
+        infoMap.put(Constants.COMPETENCY_SUB_THEME_NAME, "SubTheme1");
+
+        Map<String, Object> result = (Map<String, Object>) invokePrivate(
+                "validateCompetencyHierarchy", new Class<?>[]{Map.class, List.class},
+                infoMap, masterCompetencyCategoriesWithEmptyAreaAssociations());
+
+        assertFalse((boolean) result.get(Constants.STATUS));
+        assertTrue(((String) result.get(Constants.ERROR_MESSAGE)).contains("theme associations not proper"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void validateCompetencyHierarchy_subThemeMismatch_returnsFalseWithMessage() throws Exception {
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.COMPETENCY_AREA_NAME, "Area1");
+        infoMap.put(Constants.COMPETENCY_THEME_NAME, "Theme1");
+        infoMap.put(Constants.COMPETENCY_SUB_THEME_NAME, "WrongSubTheme");
+
+        Map<String, Object> result = (Map<String, Object>) invokePrivate(
+                "validateCompetencyHierarchy", new Class<?>[]{Map.class, List.class},
+                infoMap, masterCompetencyCategories());
+
+        assertFalse((boolean) result.get(Constants.STATUS));
+        assertTrue(((String) result.get(Constants.ERROR_MESSAGE)).contains("subTheme is not proper"));
+    }
+
+    // ================= addUpdateDesignationCompetencyMapping =================
+
+    private void stubGenericTermSuccessWithMutableNodeIds() {
+        doAnswer(invocation -> {
+            Map<String, Object> result = new HashMap<>();
+            result.put("node_id", new ArrayList<>(Collections.singletonList("abc_code123")));
+            Map<String, Object> response = new HashMap<>();
+            response.put(Constants.RESPONSE_CODE, Constants.OK);
+            response.put(Constants.RESULT, result);
+            return response;
+        }).when(outboundRequestHandler).fetchResultUsingPost(anyString(), any(), any());
+        doAnswer(invocation -> {
+            Map<String, Object> result = new HashMap<>();
+            result.put("node_id", new ArrayList<>(Collections.singletonList("abc_code123")));
+            Map<String, Object> response = new HashMap<>();
+            response.put(Constants.RESPONSE_CODE, Constants.OK);
+            response.put(Constants.RESULT, result);
+            return response;
+        }).when(outboundRequestHandler).fetchResultUsingPatch(anyString(), any(), any());
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_createNewThemeAndSubTheme_success() throws Exception {
+        stubGenericTermSuccessWithMutableNodeIds();
+
+        Map<String, Object> searchCompetencyTheme = new HashMap<>();
+        searchCompetencyTheme.put(Constants.IDENTIFIER, "themeId1");
+        searchCompetencyTheme.put(Constants.CODE, "themeCode1");
+        searchCompetencyTheme.put(Constants.INDEX, 1);
+        searchCompetencyTheme.put(Constants.CATEGORY, Constants.COMPETENCY);
+        searchCompetencyTheme.put(Constants.NAME, "Theme1");
+
+        Map<String, Object> competencyArea = new HashMap<>();
+        competencyArea.put(Constants.NAME, "Area1");
+        competencyArea.put(Constants.ASSOCIATIONS, Collections.singletonList(new HashMap<>()));
+
+        Map<String, Object> searchCompetencySubTheme = new HashMap<>();
+        searchCompetencySubTheme.put(Constants.IDENTIFIER, "subThemeId1");
+        searchCompetencySubTheme.put(Constants.CODE, "subThemeCode1");
+        searchCompetencySubTheme.put(Constants.INDEX, 1);
+        searchCompetencySubTheme.put(Constants.CATEGORY, Constants.SUBTHEME);
+        searchCompetencySubTheme.put(Constants.NAME, "SubTheme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_THEMES, searchCompetencyTheme);
+        infoMap.put(Constants.COMPETENCY_AREA, competencyArea);
+        infoMap.put(Constants.SEARCH_COMPETENCY_SUB_THEMES, searchCompetencySubTheme);
+
+        Map<String, Object> existingAssoc = new HashMap<>();
+        existingAssoc.put(Constants.IDENTIFIER, "existingAssoc1");
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, Collections.singletonList(existingAssoc));
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, true, null, "org1");
+
+        assertTrue(invalidErrList.isEmpty());
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_existingThemeWithPreviousSubThemeAssociations_success() throws Exception {
+        stubGenericTermSuccessWithMutableNodeIds();
+
+        Map<String, Object> searchCompetencySubTheme = new HashMap<>();
+        searchCompetencySubTheme.put(Constants.IDENTIFIER, "subThemeId1");
+        searchCompetencySubTheme.put(Constants.CODE, "subThemeCode1");
+        searchCompetencySubTheme.put(Constants.NAME, "SubTheme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_SUB_THEMES, searchCompetencySubTheme);
+
+        Map<String, Object> existingSubThemeAssoc = new HashMap<>();
+        existingSubThemeAssoc.put(Constants.IDENTIFIER, "existingSubThemeAssoc1");
+        Map<String, Object> competencyTheme = new HashMap<>();
+        competencyTheme.put(Constants.CODE, "themeCode1");
+        competencyTheme.put(Constants.ASSOCIATIONS, Collections.singletonList(existingSubThemeAssoc));
+
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, false, competencyTheme, "org1");
+
+        assertTrue(invalidErrList.isEmpty());
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_publishFails_addsError() throws Exception {
+        Map<String, Object> genericResult = new HashMap<>();
+        genericResult.put("node_id", Collections.singletonList("abc_code123"));
+        Map<String, Object> successResponse = new HashMap<>();
+        successResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        successResponse.put(Constants.RESULT, genericResult);
+
+        Map<String, Object> publishFailResponse = new HashMap<>();
+        publishFailResponse.put(Constants.RESPONSE_CODE, "FAILED");
+
+        doAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+            if (url.contains("/framework/publish")) {
+                return publishFailResponse;
+            }
+            return successResponse;
+        }).when(outboundRequestHandler).fetchResultUsingPost(anyString(), any(), any());
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(successResponse);
+
+        Map<String, Object> searchCompetencySubTheme = new HashMap<>();
+        searchCompetencySubTheme.put(Constants.IDENTIFIER, "subThemeId1");
+        searchCompetencySubTheme.put(Constants.NAME, "SubTheme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_SUB_THEMES, searchCompetencySubTheme);
+
+        Map<String, Object> competencyTheme = new HashMap<>();
+        competencyTheme.put(Constants.CODE, "themeCode1");
+
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, false, competencyTheme, "org1");
+
+        assertTrue(invalidErrList.contains("Issue while publish the framework."));
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_subThemeAssociationUpdateFails_addsError() throws Exception {
+        Map<String, Object> genericResult = new HashMap<>();
+        genericResult.put("node_id", Collections.singletonList("abc_code123"));
+        Map<String, Object> createSuccessResponse = new HashMap<>();
+        createSuccessResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        createSuccessResponse.put(Constants.RESULT, genericResult);
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(createSuccessResponse);
+
+        Map<String, Object> patchFailResponse = new HashMap<>();
+        patchFailResponse.put(Constants.RESPONSE_CODE, "FAILED");
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(patchFailResponse);
+
+        Map<String, Object> searchCompetencySubTheme = new HashMap<>();
+        searchCompetencySubTheme.put(Constants.IDENTIFIER, "subThemeId1");
+        searchCompetencySubTheme.put(Constants.NAME, "SubTheme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_SUB_THEMES, searchCompetencySubTheme);
+
+        Map<String, Object> competencyTheme = new HashMap<>();
+        competencyTheme.put(Constants.CODE, "themeCode1");
+
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, false, competencyTheme, "org1");
+
+        assertTrue(invalidErrList.contains("Issue while adding the associations to the framework for theme."));
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_emptySubThemeNodeIds_addsError() throws Exception {
+        Map<String, Object> emptyNodeIdResult = new HashMap<>();
+        emptyNodeIdResult.put("node_id", new ArrayList<String>());
+        Map<String, Object> createResponse = new HashMap<>();
+        createResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        createResponse.put(Constants.RESULT, emptyNodeIdResult);
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(createResponse);
+
+        Map<String, Object> searchCompetencySubTheme = new HashMap<>();
+        searchCompetencySubTheme.put(Constants.IDENTIFIER, "subThemeId1");
+        searchCompetencySubTheme.put(Constants.NAME, "SubTheme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_SUB_THEMES, searchCompetencySubTheme);
+
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, false, null, "org1");
+
+        assertTrue(invalidErrList.contains("Issue while adding the subTheme to the framework for competency theme."));
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_subThemeCreationFails_addsError() throws Exception {
+        Map<String, Object> failResponse = new HashMap<>();
+        failResponse.put(Constants.RESPONSE_CODE, "FAILED");
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(failResponse);
+
+        Map<String, Object> searchCompetencySubTheme = new HashMap<>();
+        searchCompetencySubTheme.put(Constants.IDENTIFIER, "subThemeId1");
+        searchCompetencySubTheme.put(Constants.NAME, "SubTheme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_SUB_THEMES, searchCompetencySubTheme);
+
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, false, null, "org1");
+
+        assertTrue(invalidErrList.contains("Issue while adding the subTheme to the framework for competency theme."));
+    }
+
+    @Test
+    void addUpdateDesignationCompetencyMapping_missingCompetencyAreaThrowsAndIsCaught() throws Exception {
+        Map<String, Object> searchCompetencyTheme = new HashMap<>();
+        searchCompetencyTheme.put(Constants.IDENTIFIER, "themeId1");
+        searchCompetencyTheme.put(Constants.NAME, "Theme1");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.SEARCH_COMPETENCY_THEMES, searchCompetencyTheme);
+        // Intentionally NOT setting Constants.COMPETENCY_AREA to trigger an NPE inside
+        // competencyThemeTermObject(), exercising the catch block.
+
+        Map<String, Object> designationObject = new HashMap<>();
+        designationObject.put(Constants.CODE, "designationCode1");
+        designationObject.put(Constants.ASSOCIATIONS, new ArrayList<>());
+
+        List<String> invalidErrList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationCompetencyMapping",
+                new Class<?>[]{String.class, Map.class, Map.class, List.class, boolean.class, Map.class, String.class},
+                "fwk123", infoMap, designationObject, invalidErrList, true, null, "org1");
+
+        assertTrue(invalidErrList.contains("Issue while adding the subTheme to the framework for competency theme."));
+    }
+
+    // ================= validateUserOrgId (via downloadFile) =================
+
+    @Test
+    void downloadFile_userInfoMapEmptyReturnsUnauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        // userUtilityService.getUserDetailsFromDB is intentionally left unstubbed so the
+        // userInfoMap stays empty, exercising validateUserOrgId's "return false" branch.
+
+        ResponseEntity<Resource> response = service.downloadFile("report.xlsx", "rootOrg1", "token");
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    // ================= processBulkUpload: cell validation branches =================
+
+    @Test
+    void initiateCompetencyDesignationBulkUploadProcess_allColumnsInvalidTypeResultsInFailure() throws Exception {
+        stubFrameworkCalls(orgFrameworkCategories(false));
+        String fileName = "invalid-type-" + System.nanoTime() + ".xlsx";
+        byte[] bytes;
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Designation");
+            header.createCell(1).setCellValue("Competency Area");
+            header.createCell(2).setCellValue("Competency Theme");
+            header.createCell(3).setCellValue("Competency SubTheme");
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue(1.0);
+            row.createCell(1).setCellValue(2.0);
+            row.createCell(2).setCellValue(3.0);
+            row.createCell(3).setCellValue(4.0);
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            workbook.write(bos);
+            bytes = bos.toByteArray();
+        }
+        writeLocalFile(fileName, bytes);
+        String message = kafkaMessageJson(fileName, "fwk123", "rootOrg1");
+
+        service.initiateCompetencyDesignationBulkUploadProcess(message);
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateCompetencyDesignationBulkUploadProcess_missingAreaThemeSubThemeCells() throws Exception {
+        stubFrameworkCalls(orgFrameworkCategories(false));
+        String fileName = "missing-area-theme-subtheme-" + System.nanoTime() + ".xlsx";
+        byte[] bytes = buildCompetencyXlsx(Collections.singletonList(
+                new String[]{"Designation1", null, null, null}));
+        writeLocalFile(fileName, bytes);
+        String message = kafkaMessageJson(fileName, "fwk123", "rootOrg1");
+
+        service.initiateCompetencyDesignationBulkUploadProcess(message);
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateCompetencyDesignationBulkUploadProcess_progressThresholdTriggersInterimUpdate() throws Exception {
+        when(serverProperties.getBulkUploadThresholdValue()).thenReturn(1);
+        stubFrameworkCalls(orgFrameworkCategories(false));
+        stubGenericTermSuccess();
+        String fileName = "threshold-trigger-" + System.nanoTime() + ".xlsx";
+        byte[] bytes = buildCompetencyXlsx(Collections.singletonList(
+                new String[]{"Designation1", "Area1", "Theme1", "SubTheme1"}));
+        writeLocalFile(fileName, bytes);
+        String message = kafkaMessageJson(fileName, "fwk123", "rootOrg1");
+
+        service.initiateCompetencyDesignationBulkUploadProcess(message);
+
+        verify(cassandraOperation, atLeastOnce()).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
 }

@@ -153,4 +153,18 @@ class PdfGenerationServiceTest {
         assertNotNull(result);
         assertEquals(0, result.length);
     }
+
+    // ---------- getUserRoleActivities / getWaObject (private, invoked via reflection) ----------
+
+    @Test
+    void getUserRoleActivitiesThrowsInternalErrorForInvalidStatusViaReflection() throws Exception {
+        WorkAllocation wa = workAllocation();
+        java.lang.reflect.Method method = PdfGenerationService.class
+                .getDeclaredMethod("getUserRoleActivities", WorkAllocation.class, String.class);
+        method.setAccessible(true);
+        java.lang.reflect.InvocationTargetException ex = assertThrows(
+                java.lang.reflect.InvocationTargetException.class,
+                () -> method.invoke(service, wa, "Unknown-Status"));
+        assertTrue(ex.getCause() instanceof org.apache.xalan.xsltc.compiler.util.InternalError);
+    }
 }

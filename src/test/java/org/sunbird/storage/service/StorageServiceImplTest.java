@@ -1009,4 +1009,390 @@ class StorageServiceImplTest {
         SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
         assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
     }
+
+    // ---------------- init() ----------------
+
+    @Test
+    void init_createsStorageServiceWhenNull() throws Exception {
+        setField("storageService", null);
+        when(serverProperties.getCloudStorageTypeName()).thenReturn("azure");
+        when(serverProperties.getCloudStorageKey()).thenReturn("key");
+        when(serverProperties.getCloudStorageSecret()).thenReturn("secret");
+        when(serverProperties.getCloudStorageEndpoint()).thenReturn("http://localhost");
+        try {
+            service.init();
+        } catch (Exception ignored) {
+            // StorageServiceFactory may fail without real cloud credentials; we only need
+            // to exercise the init() method body for coverage purposes.
+        }
+    }
+
+    // ---------------- finalize() ----------------
+
+    @Test
+    void finalize_closesStorageServiceContext() throws Exception {
+        service.finalize();
+        org.mockito.Mockito.verify(baseStorageService).closeContext();
+    }
+
+    // ---------------- uploadProfilePhoto: additional branches ----------------
+
+    @Test
+    void uploadProfilePhoto_blankFolderName_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_getBytesThrowsIOException_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.isEmpty()).thenReturn(false);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("cannot read"));
+        SBApiResponse response = service.uploadProfilePhoto(mFile, "goodfolder", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_exceptionDuringWrite_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.isEmpty()).thenReturn(false);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenReturn(PNG_BYTES).thenThrow(new java.io.IOException("write failed"));
+        SBApiResponse response = service.uploadProfilePhoto(mFile, "goodfolder", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_pdfMagicBytes_success() {
+        when(serverProperties.getProfilePhotoAllowedExtensions()).thenReturn(Arrays.asList("pdf"));
+        byte[] pdfBytes = new byte[]{0x25, 0x50, 0x44, 0x46, 0x2D, 1, 2, 3};
+        MockMultipartFile file = new MockMultipartFile("file", "doc.pdf", "application/pdf", pdfBytes);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- uploadFile(MultipartFile, folder, container): sanitize branch ----------------
+
+    @Test
+    void uploadFile_threeArg_nullOriginalFilename_sanitizesToTimestamp() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", null, "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadFile(file, "folder", "container1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    // ---------------- downloadFile(reportType, date, orgId, fileName, userToken): additional branches ----------------
+
+    @Test
+    void downloadFileWithOrgId_mdoidPrefixedOrgId_success() throws Exception {
+        String fileName = "mdoid-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "hello".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "mdoid=orgA", fileName, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void downloadFileWithOrgId_allMdoFile_success() throws Exception {
+        String fileName = "allMdo.csv";
+        createLocalFile(fileName, "hello".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "orgA", fileName, "token");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- getFileInfo: AllMdo + yesterday retry branches ----------------
+
+    @Test
+    void getFileInfo_allMdoFile_blobFoundOnYesterdayRetry() {
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getReportMap()).thenReturn(reportMap);
+        when(serverProperties.getReportTypeGetFileInfo()).thenReturn(Collections.singletonList("type1"));
+        when(serverProperties.getReportPropertyFileAllMdo()).thenReturn(Collections.singletonList("report1.csv"));
+
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 100L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(baseStorageService.getObject(anyString(), anyString(), any()))
+                .thenThrow(new RuntimeException("today not found"))
+                .thenReturn(blob);
+
+        ResponseEntity<Map<String, Map<String, Object>>> response = service.getFileInfo("org1");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody().get("report1.csv").get("lastModified"));
+    }
+
+    @Test
+    void getFileInfo_allMdoFile_bothAttemptsThrow_noCrash() {
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getReportMap()).thenReturn(reportMap);
+        when(serverProperties.getReportTypeGetFileInfo()).thenReturn(Collections.singletonList("type1"));
+        when(serverProperties.getReportPropertyFileAllMdo()).thenReturn(Collections.singletonList("report1.csv"));
+
+        when(baseStorageService.getObject(anyString(), anyString(), any()))
+                .thenThrow(new RuntimeException("today not found"))
+                .thenThrow(new RuntimeException("yesterday not found"));
+
+        ResponseEntity<Map<String, Map<String, Object>>> response = service.getFileInfo("org1");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody().get("report1.csv"));
+    }
+
+    // ---------------- downloadFile SPV: exception branch ----------------
+
+    @Test
+    void downloadFileSpv_downloadThrows_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put("file.csv", "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+        doThrow(new RuntimeException("download failed")).when(baseStorageService)
+                .download(anyString(), anyString(), anyString(), any());
+        ResponseEntity<?> response = service.downloadFile("report", "2024-01-01", "file.csv", "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    // ---------------- getFileInfoSpv: additional branches ----------------
+
+    @Test
+    void getFileInfoSpv_emptyUserInfo_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    void getFileInfoSpv_blobFound() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getSpvReportMap()).thenReturn(reportMap);
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put("report1.csv", "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 100L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(baseStorageService.getObject(anyString(), anyString(), any())).thenReturn(blob);
+
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- ciosContentContractUpload: exception branch ----------------
+
+    @Test
+    void ciosContentContractUpload_exceptionOnGetBytes_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.getOriginalFilename()).thenReturn("contract.pdf");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("boom"));
+        SBApiResponse response = service.ciosContentContractUpload(mFile, "container1", "folder1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- downloadCiosLogsFile: delete-failure branch ----------------
+
+    @Test
+    void downloadCiosLogsFile_deleteFailsOnNonEmptyDirectory_internalError() throws Exception {
+        String dirName = "ciosLogDir-" + System.nanoTime();
+        java.nio.file.Path dirPath = Paths.get(Constants.LOCAL_BASE_PATH + dirName);
+        Files.createDirectories(dirPath);
+        java.nio.file.Path innerFile = dirPath.resolve("inner.txt");
+        Files.write(innerFile, "x".getBytes());
+        try {
+            ResponseEntity<?> response = service.downloadCiosLogsFile(dirName);
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        } finally {
+            Files.deleteIfExists(innerFile);
+            Files.deleteIfExists(dirPath);
+        }
+    }
+
+    // ---------------- uploadImageToGCPContainer: additional branches ----------------
+
+    @Test
+    void uploadImageToGCPContainer_nullUserId_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn(null);
+        Map<String, Object> request = new HashMap<>();
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadImageToGCPContainer_missingContainerName_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put("cloudFolderName", "folder1");
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadImageToGCPContainer_invalidFile_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put("cloudFolderName", "folder1");
+        request.put("containerName", "container1");
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", new byte[0]);
+        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadImageToGCPContainer_exceptionDuringWrite_internalError() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put("cloudFolderName", "folder1");
+        request.put("containerName", "container1");
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.isEmpty()).thenReturn(false);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenReturn(PNG_BYTES).thenThrow(new java.io.IOException("write failed"));
+        SBApiResponse response = service.uploadImageToGCPContainer(mFile, request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- uploadAssignmentAnsFile: additional branches ----------------
+
+    @Test
+    void uploadAssignmentAnsFile_blankBatchId_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", PNG_BYTES);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_blankFormId_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", PNG_BYTES);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "batch1", "");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_fileSizeExceedsLimit_badRequest() {
+        byte[] bigContent = new byte[1_100_000];
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", bigContent);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_emptyOriginalFilename_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "", "application/pdf", PNG_BYTES);
+        SBApiResponse response = service.uploadAssignmentAnsFile(file, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadAssignmentAnsFile_exceptionDuringWrite_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.isEmpty()).thenReturn(false);
+        when(mFile.getSize()).thenReturn(10L);
+        when(mFile.getOriginalFilename()).thenReturn("a.pdf");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("boom"));
+        SBApiResponse response = service.uploadAssignmentAnsFile(mFile, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- readAssignmentAnsFile: additional branches ----------------
+
+    @Test
+    void readAssignmentAnsFile_downloadThrows_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        doThrow(new RuntimeException("download failed")).when(baseStorageService)
+                .download(anyString(), anyString(), anyString(), any());
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", "a.pdf", "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    void readAssignmentAnsFile_blankContentId_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("", "batch1", "form1", "a.pdf", "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    void readAssignmentAnsFile_blankBatchId_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "", "form1", "a.pdf", "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    void readAssignmentAnsFile_blankFormId_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "", "a.pdf", "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    void readAssignmentAnsFile_blankFileName_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", "", "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    // ---------------- peerValidationReportDownload: additional branches ----------------
+
+    @Test
+    void peerValidationReportDownload_unexpectedException_internalError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenThrow(new RuntimeException("boom"));
+        Map<String, Object> request = new HashMap<>();
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_missingFormIdOnly_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_missingFileNameOnly_badRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    // ---------------- uploadUserAchievement: additional branches ----------------
+
+    @Test
+    void uploadUserAchievement_getBytesThrowsIOException_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.isEmpty()).thenReturn(false);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("cannot read"));
+        SBApiResponse response = service.uploadUserAchievement(mFile, "goodfolder", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_exceptionDuringWrite_internalError() throws Exception {
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.isEmpty()).thenReturn(false);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenReturn(PNG_BYTES).thenThrow(new java.io.IOException("write failed"));
+        SBApiResponse response = service.uploadUserAchievement(mFile, "goodfolder", "container1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
 }

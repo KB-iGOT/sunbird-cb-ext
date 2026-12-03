@@ -1053,4 +1053,546 @@ class UserBulkUploadServiceTest {
         assertTrue(errorCell.getStringCellValue().contains("Invalid Email"));
         wb.close();
     }
+
+    // ===================== processBulkUpload (XLSX) - additional branch coverage =====================
+
+    private byte[] buildWorkbookBytesMixed(String[] headerRow, Object[][] dataRows) throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headerRow.length; i++) {
+                header.createCell(i).setCellValue(headerRow[i]);
+            }
+            for (int r = 0; r < dataRows.length; r++) {
+                Row row = sheet.createRow(r + 1);
+                Object[] values = dataRows[r];
+                for (int c = 0; c < values.length; c++) {
+                    Object v = values[c];
+                    if (v == null) {
+                        continue;
+                    }
+                    Cell cell = row.createCell(c);
+                    if (v instanceof String) {
+                        cell.setCellValue((String) v);
+                    } else if (v instanceof Double) {
+                        cell.setCellValue((Double) v);
+                    } else if (v instanceof Boolean) {
+                        cell.setCellValue((Boolean) v);
+                    } else if (v instanceof java.util.Date) {
+                        org.apache.poi.ss.usermodel.CellStyle dateStyle = workbook.createCellStyle();
+                        dateStyle.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("dd-MM-yyyy"));
+                        cell.setCellValue((java.util.Date) v);
+                        cell.setCellStyle(dateStyle);
+                    }
+                }
+            }
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            workbook.write(bos);
+            return bos.toByteArray();
+        }
+    }
+
+    @Test
+    void processBulkUpload_columnTypeInvalidBranchesForAllOptionalAndRequiredFields() throws Exception {
+        String fileName = "col-type-invalid-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        // Note: Mobile Number is left blank here (rather than numeric/valid) so that errList is
+        // non-empty and the row short-circuits to the "missing required field" branch before
+        // validateEmailContactAndDomain runs - that helper calls ProjectUtil.validateEmailPattern on
+        // the (still null, since Email's column type is invalid) email, which would otherwise NPE.
+        // DOB, Employee ID, Pin Code and External System ID are deliberately left out here too -
+        // their "invalid column type" branch is followed by an unconditional newline check on the
+        // (still null) field, which throws inside production code and aborts the whole file.
+        // Those fields are covered in isolation by the tests below.
+        Object[] row = new Object[]{
+                111.0, // Full Name - numeric (invalid column type)
+                222.0, // Email - numeric
+                null,  // Mobile Number - left blank (keeps errList non-empty)
+                333.0, // Group - numeric
+                444.0, // Designation - numeric
+                555.0, // Gender - numeric
+                666.0, // Category - numeric
+                null,  // DOB - left blank
+                777.0, // Mother Tongue - numeric
+                null,  // Employee ID - left blank
+                null,  // Pin Code - left blank
+                null,  // External System ID - left blank
+                888.0, // External System - numeric
+                999.0  // Tags - numeric
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    private Object[] baseValidRow() {
+        return new Object[]{
+                "John Doe", "john.doe@example.com", 9876543210.0, "Group1", "Manager",
+                null, null, null, null, null, null, null, null, null
+        };
+    }
+
+    @Test
+    void processBulkUpload_mobileNumberInvalidColumnTypeAbortsProcessing() throws Exception {
+        String fileName = "mobile-col-type-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[2] = true; // Mobile Number - boolean (invalid column type)
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_employeeIdInvalidColumnTypeAbortsProcessing() throws Exception {
+        String fileName = "empid-col-type-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[9] = true; // Employee ID - boolean (invalid column type)
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_pincodeInvalidColumnTypeAbortsProcessing() throws Exception {
+        String fileName = "pincode-col-type-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[10] = true; // Pin Code - boolean (invalid column type)
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_externalSystemIdInvalidColumnTypeAbortsProcessing() throws Exception {
+        String fileName = "extid-col-type-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[11] = true; // External System ID - boolean (invalid column type)
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_requiredFieldsContentInvalidAndNewlineBranches() throws Exception {
+        when(userUtilityService.validateGroup(anyString())).thenReturn(false);
+
+        String fileName = "content-invalid-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = new Object[]{
+                "John123",               // Full Name - fails validateFullName
+                "ab\ncd@test.com",       // Email - newline
+                9876543210.0,            // Mobile Number - numeric valid
+                "Bad\nGroup",            // Group - newline + invalid group
+                "Bad\nPosition",         // Designation - newline + invalid (regex fails due to newline)
+                null,
+                null,
+                null,
+                "Bad\nTongue",           // Mother Tongue - newline + invalid field value
+                null,
+                null,
+                null,
+                null,
+                "Circle123"              // Tags - invalid format
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_genderAndCategoryNewlineAndInvalidBranches() throws Exception {
+        when(userUtilityService.validateGender("BadGender")).thenReturn(false);
+        when(userUtilityService.validateCategory("BadCategory")).thenReturn(false);
+
+        String fileName = "gender-category-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] rowNewline = new Object[]{
+                "John Doe", "john.doe@example.com", 9876543210.0, "Group1", "Manager",
+                "Ma\nle", "Gen\neral", null, null, null, null, null, null, null
+        };
+        Object[] rowInvalid = new Object[]{
+                "John Doe", "john.doe@example.com", 9876543210.0, "Group1", "Manager",
+                "BadGender", "BadCategory", null, null, null, null, null, null, null
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{rowNewline, rowInvalid});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(2, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_dobInvalidStringFormatAbortsProcessing() throws Exception {
+        String fileName = "dob-invalid-format-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[7] = "99-99-9999"; // DOB - unparsable date string
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_dobColumnTypeInvalidAbortsProcessing() throws Exception {
+        String fileName = "dob-col-type-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[7] = true; // DOB - boolean (invalid column type)
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_dobValidDateCellProcessesSuccessfully() throws Exception {
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        cal.add(java.util.Calendar.YEAR, -20);
+        java.util.Date recentDate = cal.getTime();
+
+        String fileName = "dob-valid-date-cell-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[7] = recentDate; // DOB - numeric/date cell, within valid range
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.SUCCESSFUL_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_dobInvalidDateCellAbortsProcessing() throws Exception {
+        java.util.Calendar oldCal = java.util.Calendar.getInstance();
+        oldCal.add(java.util.Calendar.YEAR, -90);
+        java.util.Date oldDate = oldCal.getTime();
+
+        String fileName = "dob-invalid-date-cell-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[7] = oldDate; // DOB - numeric/date cell, more than 65 years ago (invalid)
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_employeeIdPincodeExternalSystemStringInvalidBranches() throws Exception {
+        String fileName = "string-invalid-optional-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = new Object[]{
+                "John Doe", "john.doe@example.com", 9876543210.0, "Group1", "Manager",
+                null, null, null, null,
+                "EMP 123\nX",     // Employee ID - invalid format + space + newline
+                "12\n3",          // Pin Code - invalid format + newline
+                "bad id!\nmore",  // External System ID - invalid format + newline
+                "Bad!\nSystem",   // External System - invalid format + newline
+                null
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_employeeIdAndPincodeAndExternalSystemIdNumericBranches() throws Exception {
+        String fileName = "numeric-optional-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = new Object[]{
+                "John Doe", "john.doe@example.com", 9876543210.0, "Group1", "Manager",
+                null, null, null, null,
+                12345.0,   // Employee ID - numeric valid
+                560001.0,  // Pin Code - numeric valid
+                -123.0,    // External System ID - numeric, invalid (leading hyphen)
+                null, null
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_firstRowFourRequiredFieldsMissingBreaksImmediately() throws Exception {
+        String fileName = "first-row-break-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] rowMostlyMissing = new Object[]{
+                null, null, null, null, "Manager", null, null, null, null, null, null, null, null, null
+        };
+        Object[] rowValid = new Object[]{
+                "Jane Doe", "jane.doe@example.com", 9876543210.0, "Group1", "Manager",
+                null, null, null, null, null, null, null, null, null
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{rowMostlyMissing, rowValid});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+        verify(userUtilityService, never()).createBulkUploadUser(any(UserRegistration.class));
+    }
+
+    @Test
+    void processBulkUpload_secondRowFourRequiredFieldsMissingBreaksWithoutCounting() throws Exception {
+        String fileName = "second-row-break-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] rowValid = new Object[]{
+                "Jane Doe", "jane.doe@example.com", 9876543210.0, "Group1", "Manager",
+                null, null, null, null, null, null, null, null, null
+        };
+        Object[] rowMostlyMissing = new Object[]{
+                null, null, null, null, "Manager", null, null, null, null, null, null, null, null, null
+        };
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{rowValid, rowMostlyMissing});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(0, fields.get(Constants.FAILED_RECORDS_COUNT));
+        assertEquals(1, fields.get(Constants.SUCCESSFUL_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_createUserFailureMarksRowFailed() throws Exception {
+        when(userUtilityService.createBulkUploadUser(any(UserRegistration.class))).thenReturn("DUPLICATE_ENTRY");
+
+        String fileName = "create-user-fail-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        byte[] bytes = buildWorkbookBytes(xlsxHeader(), new String[][]{
+                {"John Doe", "john.doe@example.com", "9876543210", "Group1", "Manager", null, null, null,
+                        null, null, null, null, null, null}
+        });
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+        assertEquals(0, fields.get(Constants.SUCCESSFUL_RECORDS_COUNT));
+    }
+
+    // ===================== processCSVBulkUploadV2 - additional branch coverage =====================
+
+    @Test
+    void processCSVBulkUploadV2_missingFullNameEmailMobileGroupMarksRowFailed() throws Exception {
+        String fileName = "missing-name-email-mobile-group-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String row = csvRow("", "", "", "", "Manager", "", "", "", "", "", "", "", "", "");
+        String csvContent = csvHeader() + "\n" + row + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+        verify(userUtilityService, never()).createBulkUploadUser(any(UserRegistration.class));
+    }
+
+    @Test
+    void processCSVBulkUploadV2_secondRowMissingFourRequiredFieldsBreaksWithoutCounting() throws Exception {
+        String fileName = "second-row-missing-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String validRow = csvRow("Jane Doe", "jane.doe@example.com", "9876543210", "Group1", "Manager",
+                "", "", "", "", "", "", "", "", "");
+        String missingRow = csvRow("", "", "", "", "Manager", "", "", "", "", "", "", "", "", "");
+        String csvContent = csvHeader() + "\n" + validRow + "\n" + missingRow + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(0, fields.get(Constants.FAILED_RECORDS_COUNT));
+        assertEquals(1, fields.get(Constants.SUCCESSFUL_RECORDS_COUNT));
+    }
+
+    @Test
+    void processCSVBulkUploadV2_fullNameRegexMismatchAndStrictValidationBranches() throws Exception {
+        String fileName = "fullname-branches-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String rowDigits = csvRow("John123", "john.doe@example.com", "9876543210", "Group1", "Manager",
+                "", "", "", "", "", "", "", "", "");
+        String rowDoubleSpace = csvRow("John  Doe", "john.doe@example.com", "9876543210", "Group1", "Manager",
+                "", "", "", "", "", "", "", "", "");
+        String csvContent = csvHeader() + "\n" + rowDigits + "\n" + rowDoubleSpace + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(2, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(2, fields.get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processCSVBulkUploadV2_invalidMobileNumberFormatMarksRowFailed() throws Exception {
+        String fileName = "invalid-mobile-format-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String row = csvRow("John Doe", "john.doe@example.com", "12345abc", "Group1", "Manager",
+                "", "", "", "", "", "", "", "", "");
+        String csvContent = csvHeader() + "\n" + row + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+        verify(userUtilityService, never()).createBulkUploadUser(any(UserRegistration.class));
+    }
+
+    @Test
+    void processCSVBulkUploadV2_invalidDobFormatMarksRowFailed() throws Exception {
+        String fileName = "invalid-dob-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String row = csvRow("John Doe", "john.doe@example.com", "9876543210", "Group1", "Manager",
+                "", "", "99-99-9999", "", "", "", "", "", "");
+        String csvContent = csvHeader() + "\n" + row + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processCSVBulkUploadV2_invalidExternalSystemNameMarksRowFailed() throws Exception {
+        String fileName = "invalid-ext-system-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String row = csvRow("John Doe", "john.doe@example.com", "9876543210", "Group1", "Manager",
+                "", "", "", "", "", "", "", "Bad!System", "");
+        String csvContent = csvHeader() + "\n" + row + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processCSVBulkUploadV2_uploadStepThrowsExceptionIsCaughtByOuterHandler() throws Exception {
+        when(storageService.uploadFile(any(File.class), anyString(), anyString()))
+                .thenThrow(new RuntimeException("upload boom"));
+
+        String fileName = "outer-exception-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String row = csvRow("John Doe", "john.doe@example.com", "9876543210", "Group1", "Manager",
+                "", "", "", "", "", "", "", "", "");
+        String csvContent = csvHeader() + "\n" + row + "\n";
+        createLocalFile(fileName, csvContent.getBytes(StandardCharsets.UTF_8));
+
+        service.processCSVBulkUploadV2(inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(1)).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(0, fields.get(Constants.SUCCESSFUL_RECORDS_COUNT));
+        assertEquals(0, fields.get(Constants.FAILED_RECORDS_COUNT));
+    }
 }

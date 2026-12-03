@@ -307,4 +307,48 @@ class Base64UtilTest {
         String expected = Base64Util.encodeToString(new byte[]{5, 6, 7}, Base64Util.NO_WRAP);
         assertEquals(expected, new String(actual, StandardCharsets.US_ASCII));
     }
+
+    // ---------- additional branch coverage ----------
+
+    @Test
+    void encodeWithNoPaddingAndExactMultipleOfThreeLengthOmitsPaddingBytes() {
+        byte[] input = {1, 2, 3};
+        byte[] encoded = Base64Util.encode(input, Base64Util.NO_PADDING | Base64Util.NO_WRAP);
+        assertEquals(4, encoded.length);
+        byte[] decoded = Base64Util.decode(encoded, Base64Util.NO_PADDING | Base64Util.NO_WRAP);
+        assertArrayEquals(input, decoded);
+    }
+
+    @Test
+    void decodeThrowsWhenEqualsAppearsAfterOnlyOneDataChar() {
+        assertThrows(IllegalArgumentException.class, () -> Base64Util.decode("A=", Base64Util.DEFAULT));
+    }
+
+    @Test
+    void decodeThrowsWhenDataFollowsSinglePaddingChar() {
+        assertThrows(IllegalArgumentException.class, () -> Base64Util.decode("AB=C", Base64Util.DEFAULT));
+    }
+
+    @Test
+    void encoderProcessInsertsNewlineExactlyWhenTailCombineCompletesLineGroup() {
+        // Drive the encoder's internal line counter (LINE_GROUPS = 19) down to 1 via a
+        // first call producing exactly 18 full tuples (54 bytes) plus a 1-byte tail,
+        // then complete that tail in a second call so the newline is emitted from
+        // *within* the tail-combine branch rather than the main loop.
+        byte[] output = new byte[300];
+        Base64Util.Encoder encoder = new Base64Util.Encoder(Base64Util.DEFAULT, output);
+        byte[] firstChunk = new byte[55];
+        for (int i = 0; i < firstChunk.length; i++) {
+            firstChunk[i] = (byte) i;
+        }
+        assertTrue(encoder.process(firstChunk, 0, firstChunk.length, false));
+        assertEquals(1, encoder.tailLen);
+
+        byte[] secondChunk = {100, 101};
+        assertTrue(encoder.process(secondChunk, 0, secondChunk.length, true));
+
+        byte[] actual = Arrays.copyOf(output, encoder.op);
+        String resultStr = new String(actual, StandardCharsets.US_ASCII);
+        assertTrue(resultStr.contains("\n"));
+    }
 }

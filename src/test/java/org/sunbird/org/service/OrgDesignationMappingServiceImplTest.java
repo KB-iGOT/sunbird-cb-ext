@@ -7,6 +7,7 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
@@ -36,6 +37,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -663,5 +666,524 @@ class OrgDesignationMappingServiceImplTest {
 
             assertDoesNotThrow(() -> service.setUpDropdowns(workbook, yourWorkspaceSheet, designationMasterSheet));
         }
+    }
+
+    // ================= additional coverage: reflection helper =================
+
+    private Object invokePrivate(String methodName, Class<?>[] paramTypes, Object... args) throws Exception {
+        java.lang.reflect.Method method = OrgDesignationMappingServiceImpl.class.getDeclaredMethod(methodName, paramTypes);
+        method.setAccessible(true);
+        return method.invoke(service, args);
+    }
+
+    // ================= getSampleFileForOrgDesignationMapping: ES scroll + clearScroll =================
+
+    @Test
+    void getSampleFile_cacheMissScrollContinuesAndClearScrollFails() throws Exception {
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn(null);
+
+        org.elasticsearch.search.SearchHit hit1 = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHit.class);
+        Map<String, Object> source1 = new HashMap<>();
+        source1.put(Constants.STATUS, "Active");
+        source1.put(Constants.DESIGNATION, "Manager");
+        when(hit1.getSourceAsMap()).thenReturn(source1);
+
+        org.elasticsearch.search.SearchHit hit2 = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHit.class);
+        Map<String, Object> source2 = new HashMap<>();
+        source2.put(Constants.STATUS, "Active");
+        source2.put(Constants.DESIGNATION, "Director");
+        when(hit2.getSourceAsMap()).thenReturn(source2);
+
+        org.elasticsearch.search.SearchHits firstHits = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHits.class);
+        when(firstHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{hit1});
+        when(firstHits.getTotalHits()).thenReturn(2L);
+
+        org.elasticsearch.search.SearchHits secondHits = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHits.class);
+        when(secondHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{hit2});
+
+        org.elasticsearch.search.SearchHits emptyHits = org.mockito.Mockito.mock(org.elasticsearch.search.SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{});
+
+        org.elasticsearch.action.search.SearchResponse firstResponse = org.mockito.Mockito.mock(org.elasticsearch.action.search.SearchResponse.class);
+        when(firstResponse.getScrollId()).thenReturn("scroll-1");
+        when(firstResponse.getHits()).thenReturn(firstHits);
+
+        org.elasticsearch.action.search.SearchResponse secondResponse = org.mockito.Mockito.mock(org.elasticsearch.action.search.SearchResponse.class);
+        when(secondResponse.getScrollId()).thenReturn("scroll-2");
+        when(secondResponse.getHits()).thenReturn(secondHits);
+
+        org.elasticsearch.action.search.SearchResponse thirdResponse = org.mockito.Mockito.mock(org.elasticsearch.action.search.SearchResponse.class);
+        when(thirdResponse.getScrollId()).thenReturn("scroll-3");
+        when(thirdResponse.getHits()).thenReturn(emptyHits);
+
+        when(esClient.search(org.mockito.ArgumentMatchers.any(org.elasticsearch.action.search.SearchRequest.class),
+                org.mockito.ArgumentMatchers.eq(org.elasticsearch.client.RequestOptions.DEFAULT))).thenReturn(firstResponse);
+        when(esClient.scroll(org.mockito.ArgumentMatchers.any(org.elasticsearch.action.search.SearchScrollRequest.class),
+                org.mockito.ArgumentMatchers.eq(org.elasticsearch.client.RequestOptions.DEFAULT)))
+                .thenReturn(secondResponse)
+                .thenReturn(thirdResponse);
+        when(esClient.clearScroll(org.mockito.ArgumentMatchers.any(org.elasticsearch.action.search.ClearScrollRequest.class),
+                org.mockito.ArgumentMatchers.eq(org.elasticsearch.client.RequestOptions.DEFAULT)))
+                .thenThrow(new RuntimeException("clear scroll failed"));
+
+        ResponseEntity<?> response = service.getSampleFileForOrgDesignationMapping("org1", "token", "fwk1");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        verify(redisCache).putCache(org.mockito.ArgumentMatchers.eq(Constants.DESIGNATION_MASTER_DATA), anyList(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void getSampleFile_cacheHitWithMalformedJsonReturnsInternalServerError() {
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("not-valid-json{");
+
+        ResponseEntity<?> response = service.getSampleFileForOrgDesignationMapping("org1", "token", "fwk1");
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    // ================= processBulkUpload: getOrgAddedDesignation / getDesignationObject =================
+
+    @Test
+    void initiateBulkUpload_designationAlreadyPresentInOrgFramework_associationIdentifierUsedDirectly() throws Exception {
+        String fileName = "designation-present-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+        stubUserOrgMatch("org1", "spvChannel");
+
+        Map<String, Object> orgTerm = new HashMap<>();
+        orgTerm.put(Constants.STATUS, Constants.LIVE);
+        orgTerm.put(Constants.CODE, "orgCode1");
+        orgTerm.put(Constants.ASSOCIATIONS, new ArrayList<Map<String, Object>>());
+        orgTerm.put(Constants.IDENTIFIER, "orgTermId1");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, Arrays.asList(orgTerm));
+
+        Map<String, Object> designationTerm = new HashMap<>();
+        designationTerm.put(Constants.NAME, "Manager");
+        designationTerm.put(Constants.IDENTIFIER, "desigTermId1");
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, Arrays.asList(designationTerm));
+
+        List<Map<String, Object>> categories = Arrays.asList(orgCategory, designationCategory);
+        Map<String, Object> frameworkObject = new HashMap<>();
+        frameworkObject.put(Constants.CATEGORIES, categories);
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.FRAMEWORK, frameworkObject);
+        Map<String, Object> termFrameworkCompetencies = new HashMap<>();
+        termFrameworkCompetencies.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap())).thenReturn(termFrameworkCompetencies);
+
+        Map<String, Object> genericResponse = new HashMap<>();
+        genericResponse.put(Constants.RESPONSE_CODE, "OK");
+        genericResponse.put(Constants.RESULT, java.util.Collections.singletonMap("updated", "true"));
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(genericResponse);
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(genericResponse);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+        tempUploadFile.getParentFile().mkdirs();
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Designation");
+            Row dataRow = sheet.createRow(1);
+            dataRow.createCell(0).setCellValue("Manager");
+            try (FileOutputStream fos = new FileOutputStream(tempUploadFile)) {
+                workbook.write(fos);
+            }
+        }
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        verify(storageService).uploadFile(any(File.class), anyString(), anyString());
+    }
+
+    @Test
+    void initiateBulkUpload_orgAssociationsNonEmpty_newDesignationAppendedAndPublished() throws Exception {
+        String fileName = "org-associations-nonempty-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+        stubUserOrgMatch("org1", "spvChannel");
+
+        Map<String, Object> existingOrgAssoc = new HashMap<>();
+        existingOrgAssoc.put(Constants.NAME, "Director");
+        existingOrgAssoc.put(Constants.IDENTIFIER, "existingDesigAssoc1");
+
+        Map<String, Object> orgTerm = new HashMap<>();
+        orgTerm.put(Constants.STATUS, Constants.LIVE);
+        orgTerm.put(Constants.CODE, "orgCode1");
+        orgTerm.put(Constants.ASSOCIATIONS, Arrays.asList(existingOrgAssoc));
+        orgTerm.put(Constants.IDENTIFIER, "orgTermId1");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, Arrays.asList(orgTerm));
+
+        Map<String, Object> designationTerm = new HashMap<>();
+        designationTerm.put(Constants.NAME, "Manager");
+        designationTerm.put(Constants.IDENTIFIER, "desigTermId1");
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, Arrays.asList(designationTerm));
+
+        List<Map<String, Object>> categories = Arrays.asList(orgCategory, designationCategory);
+        Map<String, Object> frameworkObject = new HashMap<>();
+        frameworkObject.put(Constants.CATEGORIES, categories);
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.FRAMEWORK, frameworkObject);
+        Map<String, Object> termFrameworkCompetencies = new HashMap<>();
+        termFrameworkCompetencies.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap())).thenReturn(termFrameworkCompetencies);
+
+        Map<String, Object> genericResponse = new HashMap<>();
+        genericResponse.put(Constants.RESPONSE_CODE, "OK");
+        genericResponse.put(Constants.RESULT, java.util.Collections.singletonMap("updated", "true"));
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(genericResponse);
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(genericResponse);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+        tempUploadFile.getParentFile().mkdirs();
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Designation");
+            Row dataRow = sheet.createRow(1);
+            dataRow.createCell(0).setCellValue("Manager");
+            try (FileOutputStream fos = new FileOutputStream(tempUploadFile)) {
+                workbook.write(fos);
+            }
+        }
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        verify(storageService).uploadFile(any(File.class), anyString(), anyString());
+    }
+
+    @Test
+    void initiateBulkUpload_associationPublishFails_marksAllRowsFailed() throws Exception {
+        String fileName = "association-publish-fails-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+        stubUserOrgMatch("org1", "spvChannel");
+
+        Map<String, Object> orgTerm = new HashMap<>();
+        orgTerm.put(Constants.STATUS, Constants.LIVE);
+        orgTerm.put(Constants.CODE, "orgCode1");
+        orgTerm.put(Constants.ASSOCIATIONS, new ArrayList<Map<String, Object>>());
+        orgTerm.put(Constants.IDENTIFIER, "orgTermId1");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, Arrays.asList(orgTerm));
+
+        Map<String, Object> designationTerm = new HashMap<>();
+        designationTerm.put(Constants.NAME, "Manager");
+        designationTerm.put(Constants.IDENTIFIER, "desigTermId1");
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, Arrays.asList(designationTerm));
+
+        List<Map<String, Object>> categories = Arrays.asList(orgCategory, designationCategory);
+        Map<String, Object> frameworkObject = new HashMap<>();
+        frameworkObject.put(Constants.CATEGORIES, categories);
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.FRAMEWORK, frameworkObject);
+        Map<String, Object> termFrameworkCompetencies = new HashMap<>();
+        termFrameworkCompetencies.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap())).thenReturn(termFrameworkCompetencies);
+
+        Map<String, Object> patchFailResponse = new HashMap<>();
+        patchFailResponse.put(Constants.RESPONSE_CODE, "FAILED");
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(patchFailResponse);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+        tempUploadFile.getParentFile().mkdirs();
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Designation");
+            Row dataRow = sheet.createRow(1);
+            dataRow.createCell(0).setCellValue("Manager");
+            try (FileOutputStream fos = new FileOutputStream(tempUploadFile)) {
+                workbook.write(fos);
+            }
+        }
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateBulkUpload_frameworkLookupThrowsHitsOuterCatch() throws Exception {
+        String fileName = "framework-lookup-throws-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap()))
+                .thenThrow(new RuntimeException("km lookup failed"));
+
+        tempUploadFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+        tempUploadFile.getParentFile().mkdirs();
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Designation");
+            Row dataRow = sheet.createRow(1);
+            dataRow.createCell(0).setCellValue("Manager");
+            try (FileOutputStream fos = new FileOutputStream(tempUploadFile)) {
+                workbook.write(fos);
+            }
+        }
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    // ================= addAssociationAndPublish (reflection) =================
+
+    @Test
+    void addAssociationAndPublish_publishFails_addsError() throws Exception {
+        Map<String, Object> updateSuccessResponse = new HashMap<>();
+        updateSuccessResponse.put(Constants.RESPONSE_CODE, "OK");
+        updateSuccessResponse.put(Constants.RESULT, java.util.Collections.singletonMap("updated", "true"));
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(updateSuccessResponse);
+
+        Map<String, Object> publishFailResponse = new HashMap<>();
+        publishFailResponse.put(Constants.RESPONSE_CODE, "FAILED");
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(publishFailResponse);
+
+        Map<String, Object> assoc = new HashMap<>();
+        assoc.put(Constants.IDENTIFIER, "assoc1");
+        List<Map<String, Object>> associationList = new ArrayList<>(Arrays.asList(assoc));
+        List<String> errList = new ArrayList<>();
+
+        invokePrivate("addAssociationAndPublish",
+                new Class<?>[]{String.class, List.class, List.class, String.class, String.class},
+                "fwk1", associationList, errList, "org1", "orgCode1");
+
+        assertTrue(errList.contains("Issue while publish the framework."));
+    }
+
+    @Test
+    void addAssociationAndPublish_exceptionIsCaughtAndAddsError() throws Exception {
+        when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any()))
+                .thenThrow(new RuntimeException("patch failed"));
+
+        Map<String, Object> assoc = new HashMap<>();
+        assoc.put(Constants.IDENTIFIER, "assoc1");
+        List<Map<String, Object>> associationList = new ArrayList<>(Arrays.asList(assoc));
+        List<String> errList = new ArrayList<>();
+
+        invokePrivate("addAssociationAndPublish",
+                new Class<?>[]{String.class, List.class, List.class, String.class, String.class},
+                "fwk1", associationList, errList, "org1", "orgCode1");
+
+        assertTrue(errList.contains("Issue while publish or adding the associations to the framework."));
+    }
+
+    // ================= addUpdateDesignationMapping (reflection) =================
+
+    @Test
+    void addUpdateDesignationMapping_createsNewTerm_whenAssociationIdentifierEmpty() throws Exception {
+        Map<String, Object> postResponse = new HashMap<>();
+        postResponse.put(Constants.RESPONSE_CODE, "OK");
+        Map<String, Object> result = new HashMap<>();
+        result.put("node_id", new ArrayList<>(Arrays.asList("newNode1")));
+        postResponse.put(Constants.RESULT, result);
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(postResponse);
+
+        Map<String, Object> designationMap = new HashMap<>();
+        designationMap.put(Constants.DESIGNATION, "Manager");
+        designationMap.put(Constants.DESCRIPTION, "desc1");
+        designationMap.put(Constants.ID, "id-1");
+
+        Map<String, Object> orgObject = new HashMap<>();
+        orgObject.put(Constants.CODE, "orgCode1");
+
+        Map<String, String> userObject = new HashMap<>();
+        userObject.put(Constants.USER_ID, "user1");
+        userObject.put(Constants.FIRSTNAME, "John");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.DESIGNATION, designationMap);
+        infoMap.put(Constants.ORGANISATION, orgObject);
+        infoMap.put(Constants.USER, userObject);
+
+        List<String> invalidErrList = new ArrayList<>();
+        List<String> associationsIdentifierList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationMapping",
+                new Class<?>[]{String.class, Map.class, List.class, String.class, List.class},
+                "fwk1", infoMap, invalidErrList, null, associationsIdentifierList);
+
+        assertTrue(invalidErrList.isEmpty());
+        assertTrue(associationsIdentifierList.contains("newNode1"));
+    }
+
+    @Test
+    void addUpdateDesignationMapping_termCreationFails_doesNotAddAssociation() throws Exception {
+        Map<String, Object> failResponse = new HashMap<>();
+        failResponse.put(Constants.RESPONSE_CODE, "FAILED");
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), any(), any())).thenReturn(failResponse);
+
+        Map<String, Object> designationMap = new HashMap<>();
+        designationMap.put(Constants.DESIGNATION, "Manager");
+        designationMap.put(Constants.DESCRIPTION, "desc1");
+        designationMap.put(Constants.ID, "id-1");
+
+        Map<String, Object> orgObject = new HashMap<>();
+        orgObject.put(Constants.CODE, "orgCode1");
+
+        Map<String, String> userObject = new HashMap<>();
+        userObject.put(Constants.USER_ID, "user1");
+        userObject.put(Constants.FIRSTNAME, "John");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.DESIGNATION, designationMap);
+        infoMap.put(Constants.ORGANISATION, orgObject);
+        infoMap.put(Constants.USER, userObject);
+
+        List<String> invalidErrList = new ArrayList<>();
+        List<String> associationsIdentifierList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationMapping",
+                new Class<?>[]{String.class, Map.class, List.class, String.class, List.class},
+                "fwk1", infoMap, invalidErrList, "", associationsIdentifierList);
+
+        assertTrue(associationsIdentifierList.isEmpty());
+    }
+
+    @Test
+    void addUpdateDesignationMapping_missingUserInfoThrowsAndIsCaught() throws Exception {
+        Map<String, Object> designationMap = new HashMap<>();
+        designationMap.put(Constants.DESIGNATION, "Manager");
+
+        Map<String, Object> infoMap = new HashMap<>();
+        infoMap.put(Constants.DESIGNATION, designationMap);
+        // Intentionally omit Constants.ORGANISATION and Constants.USER to trigger an NPE
+        // inside designationTermObject(), exercising addUpdateDesignationMapping's catch block.
+
+        List<String> invalidErrList = new ArrayList<>();
+        List<String> associationsIdentifierList = new ArrayList<>();
+
+        invokePrivate("addUpdateDesignationMapping",
+                new Class<?>[]{String.class, Map.class, List.class, String.class, List.class},
+                "fwk1", infoMap, invalidErrList, null, associationsIdentifierList);
+
+        assertTrue(invalidErrList.contains("Issue while creating the term object for designation."));
+    }
+
+    // ================= downloadFile: cleanup warning + unauthorized (empty userInfoMap) =================
+
+    @Test
+    void downloadFile_cleanupFailureLogsWarningAndReturnsInternalServerError() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        stubUserOrgMatch("rootOrg1", "spvChannel");
+
+        String fileName = "cleanup-fail-dir-" + System.nanoTime();
+        java.nio.file.Path dirPath = java.nio.file.Paths.get(Constants.LOCAL_BASE_PATH, fileName);
+        java.nio.file.Files.createDirectories(dirPath);
+        java.nio.file.Path nestedFile = dirPath.resolve("nested.txt");
+        java.nio.file.Files.write(nestedFile, "x".getBytes());
+
+        try {
+            ResponseEntity<org.springframework.core.io.Resource> response =
+                    service.downloadFile(fileName, "rootOrg1", "token");
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        } finally {
+            java.nio.file.Files.deleteIfExists(nestedFile);
+            java.nio.file.Files.deleteIfExists(dirPath);
+        }
+    }
+
+    @Test
+    void downloadFile_userInfoMapEmptyReturnsUnauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        // userUtilityService.getUserDetailsFromDB is intentionally left unstubbed so the
+        // userInfoMap stays empty, exercising validateUserOrgId's "return false" branch.
+
+        ResponseEntity<org.springframework.core.io.Resource> response =
+                service.downloadFile("report.xlsx", "rootOrg1", "token");
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    // ================= setErrorDetails / uploadTheUpdatedFile / populateDataFromFrameworkTerm (reflection) =================
+
+    @Test
+    void setErrorDetails_appendsFailureMessageToCells() throws Exception {
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row row = sheet.createRow(0);
+            org.apache.poi.ss.usermodel.Cell statusCell = row.createCell(1);
+            org.apache.poi.ss.usermodel.Cell errorCell = row.createCell(2);
+
+            StringBuffer buffer = new StringBuffer();
+            List<String> errList = new ArrayList<>(Arrays.asList("Designation"));
+
+            invokePrivate("setErrorDetails",
+                    new Class<?>[]{StringBuffer.class, List.class, org.apache.poi.ss.usermodel.Cell.class, org.apache.poi.ss.usermodel.Cell.class},
+                    buffer, errList, statusCell, errorCell);
+
+            assertEquals(Constants.FAILED_UPPERCASE, statusCell.getStringCellValue());
+            assertTrue(errorCell.getStringCellValue().contains("Designation"));
+        }
+    }
+
+    @Test
+    void uploadTheUpdatedFile_uploadFails_returnsFailedStatus() throws Exception {
+        SBApiResponse failedUpload = new SBApiResponse();
+        failedUpload.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        failedUpload.getParams().setErrmsg("storage down");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(failedUpload);
+
+        String fileName = "upload-fail-" + System.nanoTime() + ".xlsx";
+        tempUploadFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+        tempUploadFile.getParentFile().mkdirs();
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            workbook.createSheet("Sheet1");
+            String result = (String) invokePrivate("uploadTheUpdatedFile",
+                    new Class<?>[]{File.class, XSSFWorkbook.class}, tempUploadFile, workbook);
+            assertEquals(Constants.FAILED_UPPERCASE, result);
+        }
+    }
+
+    @Test
+    void populateDataFromFrameworkTerm_emptyResponseReturnsNull() throws Exception {
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap())).thenReturn(new HashMap<>());
+
+        Object result = invokePrivate("populateDataFromFrameworkTerm", new Class<?>[]{String.class}, "fwk1");
+
+        assertEquals(null, result);
     }
 }
