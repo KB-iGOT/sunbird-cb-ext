@@ -799,4 +799,178 @@ class UserMigrationServiceImplTest {
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
     }
+
+    // ---------- downloadBulkTransferSampleFile - token org descendant hierarchy ----------
+
+    private void stubBulkTransferSheetConfig() {
+        when(serverConfig.getBulkTransferUserReferenceSheetName()).thenReturn("Reference");
+        when(serverConfig.getBulkTransferUserMasterDataSheetName()).thenReturn("Master");
+        when(serverConfig.getBulkTransferUserReferenceHeaders()).thenReturn(new String[]{"Col1", "Col2"});
+        when(serverConfig.getBulkTransferUserMasterDataHeaders()).thenReturn(new String[]{"Col1"});
+        when(serverConfig.getBulkUserTransferMaxRows()).thenReturn(2);
+        when(serverConfig.getBulkTransferUserFileName()).thenReturn("sample.xlsx");
+    }
+
+    @Test
+    void downloadBulkTransferSampleFile_tokenOrgDescendantHierarchyFound() throws Exception {
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put("orgType", "spv");
+        when(serverConfig.getOrgTypeFieldName()).thenReturn("orgType");
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.DATABASE), eq(Constants.ORGANISATION), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put(Constants.USER_ROLES_KEY, Collections.singletonList("ADMIN"));
+        payload.put(Constants.ORG, "org2");
+        when(accessTokenValidator.extractTokenPayload(anyString())).thenReturn(payload);
+        when(serverConfig.getBulkTransferAuthorizedRoles()).thenReturn(Collections.singletonList("ADMIN"));
+        stubBulkTransferSheetConfig();
+
+        when(redisCacheMgr.getCache(anyString())).thenReturn(null);
+        when(outboundRequestHandlerService.fetchUsingGetWithHeaders(anyString(), anyMap())).thenReturn(buildFrameworkResponse());
+
+        ResponseEntity<?> response = service.downloadBulkTransferSampleFile("org1", "token", "orgX_org_hierarchy");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+    }
+
+    @Test
+    void downloadBulkTransferSampleFile_tokenOrgNotFoundInFrameworkReturnsEmptyHierarchy() throws Exception {
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put("orgType", "spv");
+        when(serverConfig.getOrgTypeFieldName()).thenReturn("orgType");
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.DATABASE), eq(Constants.ORGANISATION), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put(Constants.USER_ROLES_KEY, Collections.singletonList("ADMIN"));
+        payload.put(Constants.ORG, "orgNotPresent");
+        when(accessTokenValidator.extractTokenPayload(anyString())).thenReturn(payload);
+        when(serverConfig.getBulkTransferAuthorizedRoles()).thenReturn(Collections.singletonList("ADMIN"));
+        stubBulkTransferSheetConfig();
+
+        when(redisCacheMgr.getCache(anyString())).thenReturn(null);
+        when(outboundRequestHandlerService.fetchUsingGetWithHeaders(anyString(), anyMap())).thenReturn(buildFrameworkResponse());
+
+        ResponseEntity<?> response = service.downloadBulkTransferSampleFile("org1", "token", "orgX_org_hierarchy");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------- migrateUsers - profileUpdateAfterNMUMigration branch coverage ----------
+
+    @Test
+    void migrateUsers_profileDetailsEmptyStringCausesInternalServerError() {
+        Map<String, Object> u = user("user1", "otherOrg");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
+                .thenReturn(searchPage(Collections.singletonList(u)))
+                .thenReturn(searchPage(Collections.emptyList()));
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), anyMap(), isNull()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "");
+        userRecord.put(Constants.ROOT_ORG_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        SBApiResponse response = service.migrateUsers();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(1, response.getResult().get("totalUsersProcessed"));
+    }
+
+    @Test
+    void migrateUsers_malformedProfileDetailsJsonCausesInternalServerError() {
+        Map<String, Object> u = user("user1", "otherOrg");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
+                .thenReturn(searchPage(Collections.singletonList(u)))
+                .thenReturn(searchPage(Collections.emptyList()));
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), anyMap(), isNull()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "not-a-valid-json");
+        userRecord.put(Constants.ROOT_ORG_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        SBApiResponse response = service.migrateUsers();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(1, response.getResult().get("totalUsersProcessed"));
+    }
+
+    @Test
+    void migrateUsers_updateDBFailureTriggersPatchFailedBranch() {
+        Map<String, Object> u = user("user1", "otherOrg");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
+                .thenReturn(searchPage(Collections.singletonList(u)))
+                .thenReturn(searchPage(Collections.emptyList()));
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), anyMap(), isNull()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userRecord.put(Constants.ROOT_ORG_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateFail = new HashMap<>();
+        updateFail.put(Constants.RESPONSE, "FAILED");
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateFail);
+
+        SBApiResponse response = service.migrateUsers();
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(1, response.getResult().get("usersFailedToMigrate"));
+        assertEquals(0, response.getResult().get("usersMigratedSuccessfully"));
+    }
+
+    @Test
+    void migrateUsers_successWithExistingEmploymentAndProfessionalDetails() {
+        Map<String, Object> u = user("user1", "otherOrg");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
+                .thenReturn(searchPage(Collections.singletonList(u)))
+                .thenReturn(searchPage(Collections.emptyList()));
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), anyMap(), isNull()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER,
+                "{\"employmentDetails\":{\"existingKey\":\"existingVal\"},\"professionalDetails\":[{\"id\":\"old\"}]}");
+        userRecord.put(Constants.ROOT_ORG_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        Map<String, Object> updateOk = new HashMap<>();
+        updateOk.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateOk);
+
+        Map<String, Object> assignRoleOk = new HashMap<>();
+        assignRoleOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignRole"), anyMap(), isNull()))
+                .thenReturn(assignRoleOk);
+
+        SBApiResponse response = service.migrateUsers();
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(1, response.getResult().get("usersMigratedSuccessfully"));
+        assertEquals(0, response.getResult().get("usersFailedToMigrate"));
+    }
 }

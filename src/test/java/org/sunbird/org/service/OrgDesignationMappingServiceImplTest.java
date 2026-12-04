@@ -1171,4 +1171,217 @@ class OrgDesignationMappingServiceImplTest {
 
         assertEquals(null, result);
     }
+
+    // ================= additional branch coverage =================
+
+    @Test
+    void getDesignationObject_emptyMasterList_returnsNull() throws Exception {
+        Object result = invokePrivate("getDesignationObject",
+                new Class<?>[]{List.class, String.class}, new ArrayList<Map<String, Object>>(), "Manager");
+
+        assertEquals(null, result);
+    }
+
+    private Map<String, Object> buildFrameworkLookupResponse(Map<String, Object> orgCategory, Map<String, Object> designationCategory) {
+        List<Map<String, Object>> categories = Arrays.asList(orgCategory, designationCategory);
+        Map<String, Object> frameworkObject = new HashMap<>();
+        frameworkObject.put(Constants.CATEGORIES, categories);
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.FRAMEWORK, frameworkObject);
+        Map<String, Object> termFrameworkCompetencies = new HashMap<>();
+        termFrameworkCompetencies.put(Constants.RESULT, resultMap);
+        return termFrameworkCompetencies;
+    }
+
+    private File writeDesignationSheet(String fileName, String cellValue, boolean numericCell) throws Exception {
+        File file = new File(Constants.LOCAL_BASE_PATH + fileName);
+        file.getParentFile().mkdirs();
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Designation");
+            if (cellValue != null) {
+                Row dataRow = sheet.createRow(1);
+                if (numericCell) {
+                    dataRow.createCell(0).setCellValue(Double.parseDouble(cellValue));
+                } else {
+                    dataRow.createCell(0).setCellValue(cellValue);
+                }
+            }
+            try (FileOutputStream fos = new FileOutputStream(file)) {
+                workbook.write(fos);
+            }
+        }
+        return file;
+    }
+
+    @Test
+    void initiateBulkUpload_invalidDesignation_notInOrgOrMasterList_marksRowFailed() throws Exception {
+        String fileName = "invalid-designation-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, new ArrayList<Map<String, Object>>());
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, new ArrayList<Map<String, Object>>());
+
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap()))
+                .thenReturn(buildFrameworkLookupResponse(orgCategory, designationCategory));
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = writeDesignationSheet(fileName, "UnknownDesignation", false);
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateBulkUpload_nonStringDesignationCell_marksRowFailed() throws Exception {
+        String fileName = "non-string-cell-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, new ArrayList<Map<String, Object>>());
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, new ArrayList<Map<String, Object>>());
+
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap()))
+                .thenReturn(buildFrameworkLookupResponse(orgCategory, designationCategory));
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = writeDesignationSheet(fileName, "123", true);
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateBulkUpload_orgFrameworkTermNotLive_marksRowFailed() throws Exception {
+        String fileName = "org-term-not-live-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA))
+                .thenReturn("[{\"designation\":\"Manager\",\"id\":\"id-1\",\"description\":\"desc1\"}]");
+
+        Map<String, Object> orgTerm = new HashMap<>();
+        orgTerm.put(Constants.STATUS, "Draft");
+        orgTerm.put(Constants.CODE, "orgCode1");
+        orgTerm.put(Constants.ASSOCIATIONS, new ArrayList<Map<String, Object>>());
+        orgTerm.put(Constants.IDENTIFIER, "orgTermId1");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, Arrays.asList(orgTerm));
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, new ArrayList<Map<String, Object>>());
+
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap()))
+                .thenReturn(buildFrameworkLookupResponse(orgCategory, designationCategory));
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = writeDesignationSheet(fileName, "Manager", false);
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateBulkUpload_designationMatchedButOrgFrameworkTermsEmpty_marksRowFailed() throws Exception {
+        String fileName = "org-terms-empty-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+
+        Map<String, Object> orgCategory = new HashMap<>();
+        orgCategory.put("code", Constants.ORG);
+        orgCategory.put(Constants.TERMS, new ArrayList<Map<String, Object>>());
+
+        Map<String, Object> designationTerm = new HashMap<>();
+        designationTerm.put(Constants.NAME, "Manager");
+        designationTerm.put(Constants.IDENTIFIER, "desigTermId1");
+
+        Map<String, Object> designationCategory = new HashMap<>();
+        designationCategory.put("code", Constants.DESIGNATION);
+        designationCategory.put(Constants.TERMS, Arrays.asList(designationTerm));
+
+        when(outboundRequestHandler.fetchUsingGetWithHeaders(anyString(), anyMap()))
+                .thenReturn(buildFrameworkLookupResponse(orgCategory, designationCategory));
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = writeDesignationSheet(fileName, "Manager", false);
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
+
+    @Test
+    void initiateBulkUpload_emptySheetWithNoDataRows_marksEmptyFileFailed() throws Exception {
+        String fileName = "empty-sheet-" + System.nanoTime() + ".xlsx";
+        Map<String, String> inputDataMap = buildValidKafkaInputMap(fileName);
+        String value = new ObjectMapper().writeValueAsString(inputDataMap);
+
+        when(redisCache.getCache(Constants.DESIGNATION_MASTER_DATA)).thenReturn("[]");
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        tempUploadFile = writeDesignationSheet(fileName, null, false);
+
+        assertDoesNotThrow(() -> service.initiateOrgDesignationBulkUploadProcess(value));
+
+        ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, org.mockito.Mockito.atLeastOnce()).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        boolean sawFailed = captor.getAllValues().stream()
+                .anyMatch(m -> Constants.FAILED_UPPERCASE.equalsIgnoreCase((String) m.get(Constants.STATUS)));
+        assertTrue(sawFailed);
+    }
 }

@@ -35,8 +35,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -50,6 +52,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -754,5 +757,299 @@ class UserMigrationBulkConsumerTest {
             assertEquals(true, blankResult);
             assertEquals(false, dataResult);
         }
+    }
+
+    // ================= additional coverage: async dispatch, uncovered branches =================
+
+    @Test
+    void processBulkUserTransferMessage_nonBlankValueDispatchesAsyncProcessing() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        String fileName = stubDownload(null);
+        String msg = message("REG-40", "org1", fileName, "token", "fw1");
+
+        consumer.processBulkUserTransferMessage(new ConsumerRecord<>("topic", 0, 0L, "key", msg));
+
+        verify(cassandraOperation, timeout(5000).times(2)).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+
+        Field bufferField = UserMigrationBulkConsumer.class.getDeclaredField("messageBuffer");
+        bufferField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> buffer = (List<String>) bufferField.get(consumer);
+        int attempts = 0;
+        while (!buffer.isEmpty() && attempts++ < 50) {
+            Thread.sleep(50);
+        }
+        assertTrue(buffer.isEmpty());
+    }
+
+    @Test
+    void processBulkUserTransferMessageV2_nonBlankValueDispatchesAsyncProcessing() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        String fileName = stubDownload(null);
+        String msg = message("REG-41", "org1", fileName, "token", "fw1");
+
+        consumer.processBulkUserTransferMessageV2(new ConsumerRecord<>("topic", 0, 0L, "key", msg));
+
+        verify(cassandraOperation, timeout(5000).times(2)).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+
+        Field bufferField = UserMigrationBulkConsumer.class.getDeclaredField("messageBuffer");
+        bufferField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> buffer = (List<String>) bufferField.get(consumer);
+        int attempts = 0;
+        while (!buffer.isEmpty() && attempts++ < 50) {
+            Thread.sleep(50);
+        }
+        assertTrue(buffer.isEmpty());
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_malformedJsonDoesNotUpdateStatus() {
+        consumer.initiateBulkUserTransferProcess("not-json");
+
+        verify(cassandraOperation, never()).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_malformedJsonDoesNotUpdateStatus() {
+        consumer.initiateBulkUserTransferProcessV2("not-json");
+
+        verify(cassandraOperation, never()).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_uploadFailureStillCompletesWhenNoFailedRows() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        stubUserSearch("org1", "u1", true);
+
+        SBApiResponse migrateResp = new SBApiResponse();
+        migrateResp.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(migrateResp);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        stubUploadCapture(false);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-42", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.COMPLETED, finalUpdate.get(Constants.STATUS));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_userTransferThrowsExceptionMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        stubUserSearch("org1", "u1", true);
+
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenThrow(new RuntimeException("migrate api down"));
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-43", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_TRANSFER_FAILED, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_userFoundButRootOrgMismatchMarksUserNotFound() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        // user is found by the search API but belongs to a different root org than the one queried
+        stubUserSearch("orgSomethingElse", "u1", true);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-44", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_NOT_FOUND_IN_CURRENT_ORG, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_searchApiReturnsNullMarksUserNotFound() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), any(), isNull())).thenReturn(null);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-45", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_NOT_FOUND_IN_CURRENT_ORG, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_searchApiThrowsExceptionMarksUserNotFound() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), any(), isNull()))
+                .thenThrow(new RuntimeException("search api down"));
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-46", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_NOT_FOUND_IN_CURRENT_ORG, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_noRestrictionRoleCassandraLookupThrowsMarksTransferNotAllowed() throws Exception {
+        // target org is absent from the framework-derived maps entirely
+        Map<String, Object> currentTerm = new HashMap<>();
+        currentTerm.put("name", "Current Org");
+        Map<String, Object> additionalProps = new HashMap<>();
+        additionalProps.put("orgId", "org1");
+        currentTerm.put("additionalProperties", additionalProps);
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Collections.singletonList(currentTerm));
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> fwData = new HashMap<>();
+        fwData.put("result", result);
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(fwData);
+
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
+                .thenThrow(new RuntimeException("cassandra down"));
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-47", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.TRANSFER_NOT_ALLOWED, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_forwardPathRoleTargetChannelUnresolvableMarksTargetOrgNotFound() throws Exception {
+        // target org is a hierarchy descendant (forward path check passes) but has no channel/name
+        // in the framework and no cassandra fallback record either
+        Map<String, Object> targetTerm = new HashMap<>();
+        Map<String, Object> targetProps = new HashMap<>();
+        targetProps.put("orgId", "org2");
+        targetTerm.put("additionalProperties", targetProps);
+
+        Map<String, Object> currentTerm = new HashMap<>();
+        currentTerm.put("name", "Current Org");
+        Map<String, Object> currentProps = new HashMap<>();
+        currentProps.put("orgId", "org1");
+        currentTerm.put("additionalProperties", currentProps);
+        currentTerm.put("associations", Collections.singletonList(targetTerm));
+
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Arrays.asList(currentTerm, targetTerm));
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> fwData = new HashMap<>();
+        fwData.put("result", result);
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(fwData);
+
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn(Constants.MDO_ADMIN);
+        stubRoles(Constants.MDO_ADMIN);
+        stubUserSearch("org1", "u1", true);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
+                .thenReturn(Collections.emptyList());
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-48", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.TARGET_ORG_NOT_FOUND, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_userTransferThrowsExceptionMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+        stubUserSearch("org1", "u1", true);
+
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenThrow(new RuntimeException("migrate api down"));
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-49", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_TRANSFER_FAILED, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void parseConfiguredRoles_filtersBlankEntriesAndTrimsValues() throws Exception {
+        Object rolesObj = invokePrivate("parseConfiguredRoles", new Class[]{String.class}, " ROLE_A , , ROLE_B ,");
+        @SuppressWarnings("unchecked")
+        List<String> roles = (List<String>) rolesObj;
+        assertEquals(Arrays.asList("ROLE_A", "ROLE_B"), roles);
+
+        Object emptyRolesObj = invokePrivate("parseConfiguredRoles", new Class[]{String.class}, "");
+        assertTrue(((List<String>) emptyRolesObj).isEmpty());
+    }
+
+    @Test
+    void isInSameHierarchyPathAndIsAncestor_reflectionCoverage() throws Exception {
+        Map<String, Set<String>> hierarchyMap = new HashMap<>();
+        hierarchyMap.put("org1", new HashSet<>(Arrays.asList("org2", "org3")));
+        hierarchyMap.put("org2", Collections.emptySet());
+
+        Object sameHierarchyTrue = invokePrivate("isInSameHierarchyPath",
+                new Class[]{String.class, String.class, Map.class}, "org1", "org2", hierarchyMap);
+        assertEquals(true, sameHierarchyTrue);
+
+        Object sameHierarchyFalse = invokePrivate("isInSameHierarchyPath",
+                new Class[]{String.class, String.class, Map.class}, "org1", "org4", hierarchyMap);
+        assertEquals(false, sameHierarchyFalse);
+
+        Map<String, Set<String>> ancestorMap = new HashMap<>();
+        ancestorMap.put("orgX", new HashSet<>(Collections.singletonList("orgY")));
+        Object ancestorTrue = invokePrivate("isAncestor",
+                new Class[]{String.class, String.class, Map.class}, "orgX", "orgY", ancestorMap);
+        assertEquals(true, ancestorTrue);
     }
 }

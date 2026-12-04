@@ -246,6 +246,116 @@ class MandatoryContentServiceImplTest {
     }
 
     @Test
+    void getUserProgress_emptyBatchIdReturnsFailed() {
+        SunbirdApiRequest request = buildUserProgressRequest("course1", "", Collections.singletonList("userA"));
+
+        Map<String, Object> result = service.getUserProgress(request, "token", "rootOrg1", "channel1");
+
+        assertEquals(Constants.FAILED, result.get(Constants.STATUS));
+        assertEquals("check your request params", result.get(Constants.MESSAGE));
+    }
+
+    private Map<String, Object> contentResponseWithZeroCount() {
+        Map<String, Object> contentResponse = new HashMap<>();
+        Map<String, Object> contentResult = new HashMap<>();
+        contentResult.put(Constants.COUNT, 0);
+        contentResponse.put(Constants.RESULT, contentResult);
+        return contentResponse;
+    }
+
+    @Test
+    void getUserProgress_zeroCourseCountKeepsLeafCountZero() {
+        SunbirdApiRequest request = buildUserProgressRequest("course1", "batch1", Collections.singletonList("userA"));
+        when(contentService.searchLiveContent(anyString(), anyString(), anyString())).thenReturn(contentResponseWithZeroCount());
+
+        List<Map<String, Object>> enrolmentList = new ArrayList<>();
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.USER_ID_CONSTANT, "userA");
+        enrolment.put(Constants.PROGRESS, 0);
+        enrolmentList.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD_COURSES), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList(), anyInt()))
+                .thenReturn(enrolmentList);
+        when(userUtilService.getUsersDataFromUserIds(anyList(), anyList(), anyString())).thenReturn(new HashMap<>());
+
+        Map<String, Object> result = service.getUserProgress(request, "token", "rootOrg1", "channel1");
+
+        assertEquals(Constants.SUCCESSFUL, result.get(Constants.STATUS));
+        List<Map<String, Object>> resultList = (List<Map<String, Object>>) result.get(Constants.RESULT);
+        assertEquals(0, resultList.get(0).get(Constants.COMPLETION_PERCENTAGE));
+    }
+
+    // ---------- appendUserDetails branches (via getUserProgress) ----------
+
+    private Map<String, Object> userDetailWithProfile(String email, String designation, String designationOther) {
+        Map<String, Object> userDetail = new HashMap<>();
+        userDetail.put("firstName", "John");
+        userDetail.put("channel", "channelA");
+        Map<String, Object> profileDetails = new HashMap<>();
+        if (email != null) {
+            Map<String, Object> personalDetails = new HashMap<>();
+            personalDetails.put(Constants.PRIMARY_EMAIL, email);
+            profileDetails.put("personalDetails", personalDetails);
+        }
+        if (designation != null || designationOther != null) {
+            Map<String, Object> professionalDetail = new HashMap<>();
+            professionalDetail.put("designation", designation);
+            professionalDetail.put("designationOther", designationOther);
+            profileDetails.put("professionalDetails", Collections.singletonList(professionalDetail));
+        }
+        userDetail.put("profileDetails", profileDetails);
+        return userDetail;
+    }
+
+    private Map<String, Object> runGetUserProgressWithUserDetail(Map<String, Object> userDetail) {
+        SunbirdApiRequest request = buildUserProgressRequest("course1", "batch1", Collections.singletonList("userA"));
+        when(contentService.searchLiveContent(anyString(), anyString(), anyString())).thenReturn(contentResponseWithLeafCount(10));
+
+        List<Map<String, Object>> enrolmentList = new ArrayList<>();
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.USER_ID_CONSTANT, "userA");
+        enrolment.put(Constants.PROGRESS, 5);
+        enrolmentList.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD_COURSES), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList(), anyInt()))
+                .thenReturn(enrolmentList);
+
+        Map<String, Object> userMap = new HashMap<>();
+        userMap.put("userA", userDetail);
+        when(userUtilService.getUsersDataFromUserIds(anyList(), anyList(), anyString())).thenReturn(userMap);
+
+        return service.getUserProgress(request, "token", "rootOrg1", "channel1");
+    }
+
+    @Test
+    void appendUserDetails_emailAndDesignationAreSet() {
+        Map<String, Object> result = runGetUserProgressWithUserDetail(userDetailWithProfile("john@example.com", "Engineer", null));
+
+        List<Map<String, Object>> resultList = (List<Map<String, Object>>) result.get(Constants.RESULT);
+        assertEquals("john@example.com", resultList.get(0).get(Constants.EMAIL));
+        assertEquals("Engineer", resultList.get(0).get(Constants.DESIGNATION));
+    }
+
+    @Test
+    void appendUserDetails_designationOtherUsedWhenDesignationBlank() {
+        Map<String, Object> result = runGetUserProgressWithUserDetail(userDetailWithProfile(null, null, "Specialist"));
+
+        List<Map<String, Object>> resultList = (List<Map<String, Object>>) result.get(Constants.RESULT);
+        assertEquals("Specialist", resultList.get(0).get(Constants.DESIGNATION));
+    }
+
+    @Test
+    void appendUserDetails_noDesignationDataSetsEmptyDesignation() {
+        Map<String, Object> userDetail = new HashMap<>();
+        userDetail.put("firstName", "John");
+        userDetail.put("channel", "channelA");
+        userDetail.put("profileDetails", new HashMap<>());
+
+        Map<String, Object> result = runGetUserProgressWithUserDetail(userDetail);
+
+        List<Map<String, Object>> resultList = (List<Map<String, Object>>) result.get(Constants.RESULT);
+        assertEquals("", resultList.get(0).get(Constants.DESIGNATION));
+    }
+
+    @Test
     void getUserProgress_exceptionReturnsFailed() {
         SunbirdApiRequest request = buildUserProgressRequest("course1", "batch1", Collections.singletonList("userA"));
         when(contentService.searchLiveContent(anyString(), anyString(), anyString())).thenThrow(new RuntimeException("content service down"));
@@ -266,6 +376,17 @@ class MandatoryContentServiceImplTest {
         Map<String, Object> request = new HashMap<>();
         request.put(Constants.REQUEST, inner);
         return request;
+    }
+
+    @Test
+    void getUserProgressV2_emptyRequestBodyReturnsBadRequest() {
+        Map<String, Object> request = new HashMap<>();
+
+        SBApiResponse response = service.getUserProgressV2(request, "token", "rootOrg1", "channel1");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals("Invalid Request Body.", response.getParams().getErrmsg());
     }
 
     @Test

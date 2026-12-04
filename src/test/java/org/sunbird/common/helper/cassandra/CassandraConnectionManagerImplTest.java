@@ -19,6 +19,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -190,5 +191,75 @@ class CassandraConnectionManagerImplTest {
         // Should not throw despite the session failing to close.
         assertDoesNotThrow(() -> new CassandraConnectionManagerImpl.ResourceCleanUp().run());
         verify(session).close();
+    }
+
+    // ---------- registerShutDownHook (static) ----------
+
+    @Test
+    void registerShutDownHookRegistersWithoutError() {
+        assertDoesNotThrow(CassandraConnectionManagerImpl::registerShutDownHook);
+    }
+
+    // ---------- createCassandraConnection with valid pooling properties ----------
+
+    private static Properties getConfigProp() throws Exception {
+        Field field = PropertiesCache.class.getDeclaredField("configProp");
+        field.setAccessible(true);
+        return (Properties) field.get(PropertiesCache.getInstance());
+    }
+
+    @Test
+    void createCassandraConnectionBuildsClusterThenWrapsConnectionFailure() throws Exception {
+        Properties configProp = getConfigProp();
+        Map<String, String> toRestore = new ConcurrentHashMap<>();
+        String[] keys = {
+                Constants.CORE_CONNECTIONS_PER_HOST_FOR_LOCAL,
+                Constants.MAX_CONNECTIONS_PER_HOST_FOR_LOCAl,
+                Constants.CORE_CONNECTIONS_PER_HOST_FOR_REMOTE,
+                Constants.MAX_CONNECTIONS_PER_HOST_FOR_REMOTE,
+                Constants.MAX_REQUEST_PER_CONNECTION,
+                Constants.HEARTBEAT_INTERVAL,
+                Constants.POOL_TIMEOUT,
+                Constants.CASSANDRA_CONFIG_HOST
+        };
+        for (String key : keys) {
+            Object existing = configProp.getProperty(key);
+            if (existing != null) {
+                toRestore.put(key, (String) existing);
+            }
+        }
+        try {
+            PropertiesCache.getInstance().saveConfigProperty(Constants.CORE_CONNECTIONS_PER_HOST_FOR_LOCAL, "1");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.MAX_CONNECTIONS_PER_HOST_FOR_LOCAl, "2");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.CORE_CONNECTIONS_PER_HOST_FOR_REMOTE, "1");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.MAX_CONNECTIONS_PER_HOST_FOR_REMOTE, "2");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.MAX_REQUEST_PER_CONNECTION, "10");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.HEARTBEAT_INTERVAL, "30");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.POOL_TIMEOUT, "5000");
+            PropertiesCache.getInstance().saveConfigProperty(Constants.CASSANDRA_CONFIG_HOST, "127.0.0.1");
+
+            Method method = CassandraConnectionManagerImpl.class.getDeclaredMethod("createCassandraConnection");
+            method.setAccessible(true);
+            InvocationTargetException thrown = assertThrows(InvocationTargetException.class, () -> method.invoke(manager));
+            assertTrue(thrown.getCause() instanceof ProjectCommonException);
+        } finally {
+            for (String key : keys) {
+                if (toRestore.containsKey(key)) {
+                    configProp.setProperty(key, toRestore.get(key));
+                } else {
+                    configProp.remove(key);
+                }
+            }
+        }
+    }
+
+    // ---------- addPostConstruct ----------
+
+    @Test
+    void addPostConstructPropagatesInitializationFailure() throws Exception {
+        Method method = CassandraConnectionManagerImpl.class.getDeclaredMethod("addPostConstruct");
+        method.setAccessible(true);
+        InvocationTargetException thrown = assertThrows(InvocationTargetException.class, () -> method.invoke(manager));
+        assertTrue(thrown.getCause() instanceof ProjectCommonException);
     }
 }

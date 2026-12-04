@@ -439,6 +439,52 @@ class CatalogServiceImplTest {
     }
 
     @Test
+    void createSubSector_blankNameInSubSector_returnsBadRequest() {
+        List<Map<String, Object>> subSectors = new ArrayList<>();
+        Map<String, Object> sub = new HashMap<>();
+        sub.put(Constants.NAME, "");
+        subSectors.add(sub);
+        Map<String, Object> request = validSubSectorRequest(subSectors);
+
+        SBApiResponse response = service.createSubSector(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void createSubSector_existingChildrenNoMatch_addsNewSubSector() {
+        List<Map<String, Object>> subSectors = new ArrayList<>();
+        Map<String, Object> sub = new HashMap<>();
+        sub.put(Constants.NAME, "sub1");
+        subSectors.add(sub);
+        Map<String, Object> request = validSubSectorRequest(subSectors);
+
+        Map<String, Object> okResp = new HashMap<>();
+        okResp.put(Constants.RESPONSE_CODE, Constants.OK);
+        Map<String, Object> resultMap = new HashMap<>();
+        Map<String, Object> sectorInput = new HashMap<>();
+        sectorInput.put(Constants.IDENTIFIER, "sector1");
+        sectorInput.put(Constants.NAME, "Sector1");
+        List<Map<String, Object>> existingChildren = new ArrayList<>();
+        Map<String, Object> existingChild = new HashMap<>();
+        existingChild.put(Constants.NAME, "other");
+        existingChild.put(Constants.IDENTIFIER, "existingSubId");
+        existingChildren.add(existingChild);
+        sectorInput.put(Constants.CHILDREN, existingChildren);
+        resultMap.put(Constants.TERM, sectorInput);
+        okResp.put(Constants.RESULT, resultMap);
+
+        when(outboundRequestHandlerServiceImpl.fetchResult(anyString())).thenReturn(okResp);
+
+        Map<String, Object> createResp = new HashMap<>();
+        createResp.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerServiceImpl.fetchResultUsingPost(anyString(), any(), eq(null))).thenReturn(createResp);
+
+        SBApiResponse response = service.createSubSector(request);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
     void createSubSector_readSectorFails_internalServerError() {
         List<Map<String, Object>> subSectors = new ArrayList<>();
         Map<String, Object> sub = new HashMap<>();

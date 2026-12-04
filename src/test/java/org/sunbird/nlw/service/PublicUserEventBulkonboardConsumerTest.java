@@ -399,6 +399,49 @@ class PublicUserEventBulkonboardConsumerTest {
         verify(cassandraOperation, times(2)).updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(BULKONBOARD_TABLE), anyMap(), anyMap());
     }
 
+    @Test
+    void initiate_missingEmailColumn_outerCatchMarksFailedStatus() throws Exception {
+        String fileName = writeLocalFile("no-email-column-" + System.nanoTime() + ".csv", "WrongColumn\nsomevalue\n");
+        String json = inputJson(fileName, "false", "false");
+
+        consumer.initiatePublicUserEventBulkOnboardProcess(json);
+
+        // IN_PROGRESS update, the catch(IOException) update, and the final unconditional update.
+        verify(cassandraOperation, times(3)).updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(BULKONBOARD_TABLE), anyMap(), anyMap());
+    }
+
+    @Test
+    void initiate_noCsvDataRows_noEventBatchFound_marksOverallFailed() throws Exception {
+        String fileName = writeLocalFile("no-rows-" + System.nanoTime() + ".csv", "Email\n");
+        when(cassandraOperation.getRecordsByProperties(
+                eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(Constants.EVENT_BATCH_TABLE_NAME), anyMap(), isNull()))
+                .thenReturn(new ArrayList<>());
+
+        String json = inputJson(fileName, "false", "false");
+        consumer.initiatePublicUserEventBulkOnboardProcess(json);
+
+        verify(cassandraOperation, times(2)).updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(BULKONBOARD_TABLE), anyMap(), anyMap());
+    }
+
+    @Test
+    void initiate_invalidEventBatchTimeFormat_throwsRuntimeException() throws Exception {
+        String email = "invalidtime@example.com";
+        String fileName = writeLocalFile("invalid-time-" + System.nanoTime() + ".csv", "Email\n" + email + "\n");
+        Map<String, Object> eventBatch = new HashMap<>();
+        eventBatch.put(Constants.START_DATE_COLUMN, new Date());
+        eventBatch.put(Constants.END_DATE_COLUMN, new Date());
+        eventBatch.put(Constants.BATCH_ATTRIBUTES_COLUMN,
+                "{\"startTime\":\"not-a-time\",\"endTime\":\"23:59:00+00:00\",\"duration\":10}");
+        when(cassandraOperation.getRecordsByProperties(
+                eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(Constants.EVENT_BATCH_TABLE_NAME), anyMap(), isNull()))
+                .thenReturn(Arrays.asList(eventBatch));
+
+        String json = inputJson(fileName, "false", "false");
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> consumer.initiatePublicUserEventBulkOnboardProcess(json));
+    }
+
     // ---------- updateNLWUserBulkOnboardStatus (public, direct) ----------
 
     @Test

@@ -274,6 +274,111 @@ class BPReportsServiceImplTest {
     }
 
     @Test
+    void generateBPReport_emptyRequestReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+
+        SBApiResponse response = service.generateBPReport(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.INVALID_REQUEST, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateBPReport_missingBatchIdReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.ORG_ID, "org1");
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.generateBPReport(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.BATCH_ID_MISSING, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateBPReport_missingOrgIdReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.generateBPReport(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.ORG_ID_KEY_MISSING, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateBPReport_missingReportRequesterReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.ORG_ID, "org1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.generateBPReport(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.REPORT_REQUESTER_MISSING, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateBPReport_noExistingReport_insertSuccessWithSurveyId() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSameOrgUser("user1", "org1");
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
+                .thenReturn(new ArrayList<>());
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap())).thenReturn(insertResponse);
+
+        Map<String, Object> requestBody = validGenerateRequest();
+        ((Map<String, Object>) requestBody.get(Constants.REQUEST)).put(Constants.SURVEY_ID, "survey1");
+
+        SBApiResponse response = service.generateBPReport(requestBody, "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(kafkaProducer).push(anyString(), any());
+    }
+
+    @Test
+    void generateBPReport_existingReportNotInProgress_updateSuccessWithSurveyId() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSameOrgUser("user1", "org1");
+
+        List<Map<String, Object>> existing = new ArrayList<>();
+        Map<String, Object> existingRecord = new HashMap<>();
+        existingRecord.put(Constants.STATUS, Constants.FAILED_UPPERCASE);
+        existing.add(existingRecord);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
+                .thenReturn(existing);
+
+        Map<String, Object> updateResponse = new HashMap<>();
+        updateResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap())).thenReturn(updateResponse);
+
+        Map<String, Object> requestBody = validGenerateRequest();
+        ((Map<String, Object>) requestBody.get(Constants.REQUEST)).put(Constants.SURVEY_ID, "survey1");
+
+        SBApiResponse response = service.generateBPReport(requestBody, "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(kafkaProducer).push(anyString(), any());
+    }
+
+    @Test
     void generateBPReport_unexpectedExceptionReturnsInternalServerError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenThrow(new RuntimeException("token service down"));
 
@@ -350,6 +455,71 @@ class BPReportsServiceImplTest {
     }
 
     @Test
+    void getBPReportStatus_missingCourseIdReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.ORG_ID, "org1");
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.getBPReportStatus(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.COURSE_ID_MISSING, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void getBPReportStatus_missingOrgIdReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.getBPReportStatus(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.ORG_ID_KEY_MISSING, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void getBPReportStatus_missingReportRequesterReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.ORG_ID, "org1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.getBPReportStatus(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.REPORT_REQUESTER_MISSING, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void getBPReportStatus_invalidReportRequesterReturnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.ORG_ID, "org1");
+        request.put(Constants.REPORT_REQUESTER, "SOME_RANDOM_ROLE");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.getBPReportStatus(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.REPORT_REQUESTER_ERR_MSG, response.getParams().getErrmsg());
+    }
+
+    @Test
     void getBPReportStatus_exceptionReturnsInternalServerError() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenThrow(new RuntimeException("token service down"));
 
@@ -383,6 +553,26 @@ class BPReportsServiceImplTest {
     void downloadBPReport_successReturnsFileContent() throws Exception {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         String fileName = "report-" + System.nanoTime() + ".xlsx";
+        File file = new File(Constants.LOCAL_BASE_PATH + fileName);
+        file.getParentFile().mkdirs();
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write("dummy content".getBytes());
+        }
+
+        try {
+            ResponseEntity<Resource> response = service.downloadBPReport("token", "org1", "course1", "batch1", fileName);
+
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+            assertNotNull(response.getBody());
+        } finally {
+            assertFalse(file.exists());
+        }
+    }
+
+    @Test
+    void downloadBPReport_csvFileReturnsFileContent() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        String fileName = "report-" + System.nanoTime() + ".csv";
         File file = new File(Constants.LOCAL_BASE_PATH + fileName);
         file.getParentFile().mkdirs();
         try (OutputStream out = new FileOutputStream(file)) {

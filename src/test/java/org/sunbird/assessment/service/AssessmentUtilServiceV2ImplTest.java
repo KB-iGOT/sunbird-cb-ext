@@ -1005,6 +1005,155 @@ class AssessmentUtilServiceV2ImplTest {
         assertEquals("course1", result);
     }
 
+    // ---------- validateQumlAssessmentV3 - additional branch coverage ----------
+
+    @Test
+    void validateQumlAssessmentV3_mtfQuestionTypeCorrectAnswer() {
+        Map<String, Object> questionSetDetailsMap = buildQuestionSetDetailsMap(
+                Constants.QUESTION_WEIGHTAGE, null, 10, new HashMap<>(), "0%");
+        Map<String, Object> sectionScheme = (Map<String, Object>) questionSetDetailsMap.get(Constants.QUESTION_SECTION_SCHEME);
+        sectionScheme.put("EASY", 5);
+
+        Map<String, Object> answerKey = buildMtfAnswerKeyQuestion("q1");
+        answerKey.put(Constants.QUESTION_LEVEL, "EASY");
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", answerKey);
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildMtfUserQuestion("q1"));
+
+        Map<String, Object> result = service.validateQumlAssessmentV3(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.CORRECT));
+    }
+
+    @Test
+    void validateQumlAssessmentV3_ftbQuestionTypeCorrectAnswer() {
+        Map<String, Object> questionSetDetailsMap = buildQuestionSetDetailsMap(
+                Constants.QUESTION_WEIGHTAGE, null, 10, new HashMap<>(), "0%");
+        Map<String, Object> sectionScheme = (Map<String, Object>) questionSetDetailsMap.get(Constants.QUESTION_SECTION_SCHEME);
+        sectionScheme.put("EASY", 5);
+
+        Map<String, Object> answerKey = buildFtbAnswerKeyQuestion("q1", "blue");
+        answerKey.put(Constants.QUESTION_LEVEL, "EASY");
+        answerKey.put(Constants.IDENTIFIER, "q1");
+        Map<String, Object> editorState = (Map<String, Object>) answerKey.get(Constants.EDITOR_STATE);
+        List<Map<String, Object>> options = (List<Map<String, Object>>) editorState.get(Constants.OPTIONS);
+        options.get(0).put("position", "1");
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", answerKey);
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        Map<String, Object> userQ = new HashMap<>();
+        userQ.put(Constants.IDENTIFIER, "q1");
+        userQ.put(Constants.QUESTION_TYPE, Constants.FTB);
+        Map<String, Object> userEditorState = new HashMap<>();
+        List<Map<String, Object>> userOptions = new ArrayList<>();
+        Map<String, Object> userOption = new HashMap<>();
+        userOption.put(Constants.INDEX, "0");
+        userOption.put(Constants.SELECTED_ANSWER, "blue");
+        userOptions.add(userOption);
+        userEditorState.put(Constants.OPTIONS, userOptions);
+        userQ.put(Constants.EDITOR_STATE, userEditorState);
+        userQuestionList.add(userQ);
+
+        Map<String, Object> result = service.validateQumlAssessmentV3(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.CORRECT));
+    }
+
+    @Test
+    void validateQumlAssessmentV3_optionWeightageSuccess() {
+        Map<String, Object> questionSetDetailsMap = buildQuestionSetDetailsMap(
+                Constants.OPTION_WEIGHTAGE, 0, 10, null, null);
+
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", buildOptionWeightageAnswerKeyQuestion("q1", "0", 5));
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildOptionWeightageUserQuestion("q1", "0"));
+
+        Map<String, Object> result = service.validateQumlAssessmentV3(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(5.0, result.get(Constants.SECTION_MARKS));
+        assertEquals(Constants.PASS, result.get(Constants.SECTION_RESULT));
+    }
+
+    // ---------- readAssessmentRecord - additional branch coverage ----------
+
+    @Test
+    void readAssessmentRecord_contentNotAMapReturnsEmptyString() {
+        Map<String, Object> resultWrapper = new HashMap<>();
+        resultWrapper.put(Constants.CONTENT, "not-a-map");
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.RESULT, resultWrapper);
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(response);
+
+        String result = service.readAssessmentRecord("assess1", Arrays.asList(Constants.LANGUAGE));
+
+        assertEquals("", result);
+    }
+
+    @Test
+    void readAssessmentRecord_languageNotAListReturnsEmptyString() {
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.LANGUAGE, "en");
+        Map<String, Object> resultWrapper = new HashMap<>();
+        resultWrapper.put(Constants.CONTENT, content);
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.RESULT, resultWrapper);
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(response);
+
+        String result = service.readAssessmentRecord("assess1", Arrays.asList(Constants.LANGUAGE));
+
+        assertEquals("", result);
+    }
+
+    // ---------- readContentRecord - additional branch coverage ----------
+
+    @Test
+    void readContentRecord_languageMapNotAMapLogsErrorAndReturnsNull() {
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.LANGUAGE_MAP_V1, "not-a-map");
+        when(contentService.readContentFromCache(anyString(), any())).thenReturn(response);
+
+        String result = service.readContentRecord("course1", Arrays.asList(Constants.LANGUAGE_MAP_V1));
+
+        assertEquals("course1", result);
+    }
+
+    // ---------- filterQuestionMapDetailV2 - additional branch coverage ----------
+
+    @Test
+    void filterQuestionMapDetailV2_includesRhsChoicesForMtf() {
+        Map<String, Object> questionMapResponse = new HashMap<>();
+        questionMapResponse.put(Constants.IDENTIFIER, "q1");
+        questionMapResponse.put(Constants.PRIMARY_CATEGORY, Constants.MTF_QUESTION);
+        questionMapResponse.put(Constants.RHS_CHOICES, new ArrayList<>(Arrays.asList("a", "b")));
+
+        Map<String, Object> result = service.filterQuestionMapDetailV2(questionMapResponse, "Course Assessment");
+
+        assertTrue(result.containsKey(Constants.RHS_CHOICES));
+    }
+
+    // ---------- filterQuestionMapDetail - additional branch coverage ----------
+
+    @Test
+    void filterQuestionMapDetail_ftbQuestionExcludesChoices() {
+        Map<String, Object> questionMapResponse = new HashMap<>();
+        questionMapResponse.put(Constants.IDENTIFIER, "q1");
+        questionMapResponse.put(Constants.PRIMARY_CATEGORY, Constants.FTB_QUESTION);
+        Map<String, Object> choices = new HashMap<>();
+        List<Map<String, Object>> options = new ArrayList<>();
+        options.add(new HashMap<>());
+        choices.put(Constants.OPTIONS, options);
+        questionMapResponse.put(Constants.CHOICES, choices);
+
+        Map<String, Object> result = service.filterQuestionMapDetail(questionMapResponse, "Course Assessment");
+
+        assertFalse(result.containsKey(Constants.CHOICES));
+    }
+
     // ---------- shuffleOptions ----------
 
     @Test

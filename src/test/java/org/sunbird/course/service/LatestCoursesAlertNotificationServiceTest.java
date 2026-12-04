@@ -286,6 +286,51 @@ class LatestCoursesAlertNotificationServiceTest {
 	}
 
 	@Test
+	void testFetchResultUsingPost_parsesHttpClientErrorExceptionBody() {
+		String errorBody = "{\"errCode\":\"BAD_REQUEST\",\"errMsg\":\"invalid request\"}";
+		org.springframework.web.client.HttpClientErrorException clientError =
+				new org.springframework.web.client.HttpClientErrorException(
+						org.springframework.http.HttpStatus.BAD_REQUEST, "Bad Request",
+						errorBody.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+						java.nio.charset.StandardCharsets.UTF_8);
+
+		try (MockedConstruction<RestTemplate> mocked = Mockito.mockConstruction(RestTemplate.class,
+				(mock, context) -> when(mock.postForObject(anyString(), any(), eq(Map.class)))
+						.thenThrow(clientError))) {
+			Map<String, Object> result = LatestCoursesAlertNotificationService.fetchResultUsingPost(
+					"http://test-url", new HashMap<>(), new HashMap<>());
+
+			assertNotNull(result);
+			assertEquals("BAD_REQUEST", result.get("errCode"));
+			assertEquals("invalid request", result.get("errMsg"));
+		}
+	}
+
+	@Test
+	void testFetchEmailIdsFromUserES_whenResponseCodeNotOk_sendsEmptyNotification() {
+		when(serverProperties.getLatestCoursesAlertSearchUserFields()).thenReturn(Arrays.asList("profiledetails"));
+		when(serverProperties.getSbUrl()).thenReturn("http://sb");
+		when(serverProperties.getUserSearchEndPoint()).thenReturn("/search");
+		when(serverProperties.getSbApiKey()).thenReturn("apikey");
+		when(serverProperties.getSenderEmailAddress()).thenReturn("sender@test.com");
+		when(serverProperties.getNotificationServiceHost()).thenReturn("http://notify");
+		when(serverProperties.getNotificationEventEndpoint()).thenReturn("/event");
+		when(serverProperties.getLatestCoursesAlertEmailSubject()).thenReturn("New Courses");
+
+		Map<String, Object> responseMap = new HashMap<>();
+		responseMap.put("responseCode", "CLIENT_ERROR");
+
+		try (MockedConstruction<RestTemplate> mocked = Mockito.mockConstruction(RestTemplate.class,
+				(mock, context) -> when(mock.postForObject(anyString(), any(), eq(Map.class)))
+						.thenReturn(responseMap))) {
+			Boolean result = service.fetchEmailIdsFromUserES(new ArrayList<>(), new HashMap<>());
+			assertTrue(result);
+			verify(notificationUtil, timeout(2000)).sendNotification(eq(new ArrayList<>()), anyMap(), anyString(),
+					anyString(), eq(Constants.NEW_COURSES), eq("New Courses"));
+		}
+	}
+
+	@Test
 	void testFetchEmailIdsFromUserES_whenRestCallThrows_returnsFalse() {
 		when(serverProperties.getLatestCoursesAlertSearchUserFields()).thenReturn(Arrays.asList("profiledetails"));
 		when(serverProperties.getSbUrl()).thenReturn("http://sb");

@@ -686,4 +686,118 @@ class InsightsServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
+
+    @Test
+    void landingPageMatrix_redisCacheMissLeavesNullValueWithoutException() throws Exception {
+        Map<String, String> mapping = new HashMap<>();
+        mapping.put("label1", "redisKey1");
+        when(serverPropsMock.getLandingPageInsightsRedisKeyMapping()).thenReturn(mapper.writeValueAsString(mapping));
+        when(redisCacheMgr.getCacheFromDataRedish(eq("redisKey1"), anyInt())).thenReturn(null);
+
+        SBApiResponse response = service.landingPageMatrix();
+
+        Map<String, Object> data = (Map<String, Object>) response.getResult().get(Constants.DATA);
+        assertTrue(data.containsKey("label1"));
+        assertNull(data.get("label1"));
+    }
+
+    // ---------- additional branch coverage via reflection ----------
+
+    private Object invokePrivate(String methodName, Class<?>[] paramTypes, Object... args) throws Exception {
+        java.lang.reflect.Method method = InsightsServiceImpl.class.getDeclaredMethod(methodName, paramTypes);
+        method.setAccessible(true);
+        return method.invoke(service, args);
+    }
+
+    @Test
+    void validateUserInfo_missingDesignation_returnsDesignationMissing() throws Exception {
+        SBApiResponse response = new SBApiResponse();
+
+        Object result = invokePrivate("validateUserInfo",
+                new Class<?>[]{String.class, SBApiResponse.class, String.class}, "org1", response, null);
+
+        assertEquals("Designation is Missing", result);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void getCourseRecommendationsByDesignation_emptyProfessionalDetailsListReturnsEarly() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.ROOT_ORG_ID, "org1");
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("professionalDetails", new ArrayList<>());
+        userData.put(Constants.PROFILE_DETAILS, profileDetails);
+        when(userUtilityService.getUsersReadData("user1", null, null)).thenReturn(userData);
+
+        SBApiResponse response = service.getCourseRecommendationsByDesignation("token");
+
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void getCourseRecommendationsByDesignation_professionalDetailsNotAnArrayReturnsEarly() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.ROOT_ORG_ID, "org1");
+        Map<String, Object> profileDetails = new HashMap<>();
+        // A single-field object (not a JSON array) so size() != 0 but indexed get(0) yields null.
+        profileDetails.put("professionalDetails", Collections.singletonMap("foo", "bar"));
+        userData.put(Constants.PROFILE_DETAILS, profileDetails);
+        when(userUtilityService.getUsersReadData("user1", null, null)).thenReturn(userData);
+
+        SBApiResponse response = service.getCourseRecommendationsByDesignation("token");
+
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void getCourseRecommendationsByDesignation_missingDesignationFieldReturnsEarly() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> userData = userDataWithDesignation(null, "org1");
+        when(userUtilityService.getUsersReadData("user1", null, null)).thenReturn(userData);
+
+        SBApiResponse response = service.getCourseRecommendationsByDesignation("token");
+
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void readInsightsForOrganisation_emptyOrganizationsListReturnsBadRequest() {
+        Map<String, Object> filter = new HashMap<>();
+        filter.put(Constants.ORGANISATIONS, new ArrayList<>());
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FILTERS, filter);
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.readInsightsForOrganisation(requestBody, "u1");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals("Organization is Required", response.get(Constants.MESSAGE));
+    }
+
+    @Test
+    void insights_userInsightsRedisMalformedJson_fallsBackToPostgres() throws Exception {
+        when(redisCacheMgr.hget(anyString(), anyInt(), any(String[].class))).thenReturn(new ArrayList<>());
+        when(redisCacheMgr.getCacheFromUserInsightsRedis(anyString(), anyInt())).thenReturn("{not-valid-json");
+
+        LearnerStatsEntity entity = new LearnerStatsEntity();
+        entity.setUserId("u1");
+        entity.setTotalClaps(1);
+        when(learnerStatsRepository.findById("u1")).thenReturn(Optional.of(entity));
+
+        Map<String, Object> body = buildInsightsRequestBody(new ArrayList<>());
+
+        SBApiResponse response = service.insights(body, "u1", Constants.W4);
+
+        Map<String, Object> responseMap = (Map<String, Object>) response.getResult().get(Constants.RESPONSE);
+        Map<String, Object> claps = (Map<String, Object>) responseMap.get(Constants.WEEKLY_CLAPS);
+        assertEquals("u1", claps.get(Constants.USER_ID));
+    }
 }

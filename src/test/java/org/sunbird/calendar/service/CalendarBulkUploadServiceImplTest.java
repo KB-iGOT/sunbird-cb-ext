@@ -551,6 +551,126 @@ class CalendarBulkUploadServiceImplTest {
         assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getValue().get(Constants.STATUS));
     }
 
+    @Test
+    void processBulkUpload_invalidColumnTypes_coversTypeMismatchBranches() throws Exception {
+        String fileName = "calendar-invalidtypes-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            sheet.createRow(0); // header
+            Row row = sheet.createRow(1);
+            // Columns expecting STRING values are given NUMERIC values instead.
+            row.createCell(0).setCellValue(1.0);
+            row.createCell(1).setCellValue(2.0);
+            row.createCell(2).setCellValue(3.0);
+            row.createCell(3).setCellValue(4.0);
+            // Columns expecting NUMERIC (date/time) values are given STRING values instead.
+            row.createCell(4).setCellValue("not-a-date");
+            row.createCell(5).setCellValue("not-a-date");
+            row.createCell(6).setCellValue("not-a-time");
+            row.createCell(7).setCellValue("not-a-time");
+            row.createCell(8).setCellValue(5.0);
+            saveWorkbook(workbook, fileName);
+        }
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_endDateBeforeStartDate_addsValidationMessage() throws Exception {
+        String fileName = "calendar-dateorder-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            sheet.createRow(0); // header
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("Training A");
+            row.createCell(1).setCellValue("http://link");
+            row.createCell(2).setCellValue("Description A");
+            row.createCell(3).setCellValue("Webinar");
+            setDateCell(row, 4, daysFromNow(5));
+            setDateCell(row, 5, daysFromNow(1)); // end before start
+            row.createCell(6).setCellValue(0.3);
+            row.createCell(7).setCellValue(0.6);
+            row.createCell(8).setCellValue("Venue A");
+            saveWorkbook(workbook, fileName);
+        }
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void processBulkUpload_blankRowAfterValidRow_breaksWithoutExtraFailure() throws Exception {
+        String fileName = "calendar-breaksecond-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            sheet.createRow(0); // header
+            Row validRow = sheet.createRow(1);
+            validRow.createCell(0).setCellValue("Training A");
+            validRow.createCell(1).setCellValue("http://link");
+            validRow.createCell(2).setCellValue("Description A");
+            validRow.createCell(3).setCellValue("Webinar");
+            setDateCell(validRow, 4, daysFromNow(1));
+            setDateCell(validRow, 5, daysFromNow(2));
+            validRow.createCell(6).setCellValue(0.3);
+            validRow.createCell(7).setCellValue(0.6);
+            validRow.createCell(8).setCellValue("Venue A");
+
+            Row blankRow = sheet.createRow(2);
+            // leave cells 0-3 blank; fill 4-8 with valid values so errList.size() == 4 exactly
+            setDateCell(blankRow, 4, daysFromNow(1));
+            setDateCell(blankRow, 5, daysFromNow(2));
+            blankRow.createCell(6).setCellValue(0.3);
+            blankRow.createCell(7).setCellValue(0.5);
+            blankRow.createCell(8).setCellValue("Venue B");
+            saveWorkbook(workbook, fileName);
+        }
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        searchResult.put(Constants.COUNT, Integer.valueOf(0));
+        when(eventUtilityService.compositeSearchForEvent(anyMap(), anyString())).thenReturn(searchResult);
+        Map<String, Object> createdEvent = new HashMap<>();
+        createdEvent.put(Constants.IDENTIFIER, "event1");
+        when(eventUtilityService.createEvent(anyMap(), anyString())).thenReturn(createdEvent);
+        Map<String, Object> publishedEvent = new HashMap<>();
+        publishedEvent.put(Constants.IDENTIFIER, "event1");
+        when(eventUtilityService.publishEvent(anyMap(), anyString())).thenReturn(publishedEvent);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        // Only the first (valid) row should have been counted; the blank second row breaks the loop.
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.SUCCESSFUL_RECORDS_COUNT));
+        assertEquals(0, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
     // ---------- helpers ----------
 
     private HashMap<String, String> baseInputMap(String fileName) {

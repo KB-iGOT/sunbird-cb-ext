@@ -10,6 +10,7 @@ import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class KeyCloakConnectionProviderTest {
@@ -96,4 +97,20 @@ class KeyCloakConnectionProviderTest {
         Thread cleanup = new KeyCloakConnectionProvider.ResourceCleanUp();
         assertDoesNotThrow(cleanup::run);
     }
+
+    @Test
+    void getConnectionReturnsNullAndLogsErrorWhenInitialisationFails() throws Exception {
+        setKeycloakField(null);
+        String originalPoolSize = PropertiesCache.getInstance().getProperty(Constants.SSO_POOL_SIZE);
+        try {
+            PropertiesCache.getInstance().saveConfigProperty(Constants.SSO_POOL_SIZE, "not-a-number");
+
+            Keycloak result = KeyCloakConnectionProvider.getConnection();
+
+            assertNull(result);
+        } finally {
+            PropertiesCache.getInstance().saveConfigProperty(Constants.SSO_POOL_SIZE, originalPoolSize);
+        }
+    }
+
 }

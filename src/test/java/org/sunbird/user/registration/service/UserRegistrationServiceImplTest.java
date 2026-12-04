@@ -113,6 +113,42 @@ class UserRegistrationServiceImplTest {
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
 
+    @Test
+    void registerUser_invalidEmailReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("Invalid email format");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid email format", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void registerUser_invalidPhonePatternReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        info.setPhone("123");
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid phone number", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void registerUser_invalidGroupReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        info.setGroup("NotAllowedGroup");
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertNotNull(response.getParams().getErrmsg());
+        assertEquals(true, response.getParams().getErrmsg().startsWith("Invalid Group"));
+    }
+
     // ---------- getUserRegistrationDetails ----------
 
     @Test
@@ -258,6 +294,60 @@ class UserRegistrationServiceImplTest {
         when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
         when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
                 .thenThrow(new RuntimeException("otp service down"));
+
+        SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void generateOTP_clientErrorReturnsBadRequest() {
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "client error");
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put(Constants.RESPONSE_CODE, Constants.CLIENT_ERROR);
+        apiResponse.put(Constants.PARAMS, params);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/otp/generate"), anyMap(), anyMap()))
+                .thenReturn(apiResponse);
+
+        SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void generateOTP_serverErrorReturnsBadRequest() {
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "server error");
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put(Constants.RESPONSE_CODE, Constants.SERVER_ERROR);
+        apiResponse.put(Constants.PARAMS, params);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/otp/generate"), anyMap(), anyMap()))
+                .thenReturn(apiResponse);
+
+        SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void generateOTP_unknownResponseCodeDefaultsToBadRequest() {
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOTPGeneratePath()).thenReturn("/otp/generate");
+
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "unknown error");
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put(Constants.RESPONSE_CODE, "SOME_UNKNOWN_CODE");
+        apiResponse.put(Constants.PARAMS, params);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/otp/generate"), anyMap(), anyMap()))
+                .thenReturn(apiResponse);
 
         SBApiResponse response = service.generateOTP(otpRequest("9876543210", "sms"));
 
@@ -512,5 +602,126 @@ class UserRegistrationServiceImplTest {
         Object result = invokeValidateRegistrationDates(info);
 
         assertEquals("Registration Time Period is expired", result);
+    }
+
+    // ---------- getRegistrationObject (private, invoked via reflection) ----------
+
+    private Object invokeGetRegistrationObject(UserRegistrationInfo info) throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("getRegistrationObject", UserRegistrationInfo.class);
+        method.setAccessible(true);
+        return method.invoke(service, info);
+    }
+
+    @Test
+    void getRegistrationObject_newRegistrationGeneratesCodeAndSetsCreatedOn() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        info.setPosition("Manager");
+        info.setMapId("map1");
+        when(serverProperties.getUserRegCodePrefix()).thenReturn("REG");
+
+        org.sunbird.user.registration.model.UserRegistration result =
+                (org.sunbird.user.registration.model.UserRegistration) invokeGetRegistrationObject(info);
+
+        assertNotNull(result.getRegistrationCode());
+        assertEquals(true, result.getRegistrationCode().startsWith("REG-map1-"));
+        assertEquals("Manager", result.getPosition());
+        assertEquals("CREATED", result.getStatus());
+    }
+
+    @Test
+    void getRegistrationObject_existingRegistrationCodeSetsUpdatedOn() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        info.setRegistrationCode("EXISTING-CODE");
+
+        org.sunbird.user.registration.model.UserRegistration result =
+                (org.sunbird.user.registration.model.UserRegistration) invokeGetRegistrationObject(info);
+
+        assertEquals(true, result.getUpdatedOn() > 0);
+    }
+
+    // ---------- queryBuilder (private, invoked via reflection) ----------
+
+    @Test
+    void queryBuilder_buildsSearchSourceBuilderFromMap() throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("queryBuilder", Map.class);
+        method.setAccessible(true);
+        Map<String, Object> mustMatch = new HashMap<>();
+        mustMatch.put(Constants.EMAIL, "a@b.com");
+
+        Object result = method.invoke(service, mustMatch);
+
+        assertNotNull(result);
+    }
+
+    // ---------- updateValues (private, invoked via reflection) ----------
+
+    @Test
+    void updateValues_copiesFieldsFromRegistrationInfo() throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("updateValues", org.sunbird.user.registration.model.UserRegistration.class,
+                        UserRegistrationInfo.class);
+        method.setAccessible(true);
+
+        org.sunbird.user.registration.model.UserRegistration userReg =
+                new org.sunbird.user.registration.model.UserRegistration();
+        UserRegistrationInfo info = validRegInfo();
+        info.setOrganisationType("Private");
+        info.setOrganisationSubType("Corporate");
+        info.setSbRootOrgId("rootOrg1");
+
+        method.invoke(service, userReg, info);
+
+        assertEquals("Org One", userReg.getOrgName());
+        assertEquals("Org One", userReg.getChannel());
+        assertEquals("Private", userReg.getOrganisationType());
+        assertEquals("Corporate", userReg.getOrganisationSubType());
+        assertEquals("rootOrg1", userReg.getSbRootOrgId());
+        assertEquals("org1", userReg.getSbOrgId());
+    }
+
+    // ---------- isPreApprovedDomain (private, invoked via reflection) ----------
+
+    @Test
+    void isPreApprovedDomain_delegatesToUserUtilityService() throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("isPreApprovedDomain", String.class);
+        method.setAccessible(true);
+        when(userUtilityService.isApprovedDomains(eq("example.com"), anyString())).thenReturn(true);
+
+        Object result = method.invoke(service, "john@example.com");
+
+        assertEquals(true, result);
+    }
+
+    // ---------- isApprovedDomains (private, invoked via reflection) ----------
+
+    @Test
+    void isApprovedDomains_returnsTrueWhenRecordsFound() throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("isApprovedDomains", String.class, String.class);
+        method.setAccessible(true);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.CONTEXT_NAME, "example.com");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_MASTER_DATA), anyMap(), any())).thenReturn(Collections.singletonList(recordMap));
+
+        Object result = method.invoke(service, "example.com", Constants.USER_REGISTRATION_DOMAIN);
+
+        assertEquals(true, result);
+    }
+
+    @Test
+    void isApprovedDomains_returnsFalseWhenNoRecordsFound() throws Exception {
+        java.lang.reflect.Method method = UserRegistrationServiceImpl.class
+                .getDeclaredMethod("isApprovedDomains", String.class, String.class);
+        method.setAccessible(true);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_MASTER_DATA), anyMap(), any())).thenReturn(Collections.emptyList());
+
+        Object result = method.invoke(service, "example.com", Constants.USER_REGISTRATION_DOMAIN);
+
+        assertEquals(false, result);
     }
 }

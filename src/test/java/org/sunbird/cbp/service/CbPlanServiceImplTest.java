@@ -1434,4 +1434,252 @@ class CbPlanServiceImplTest {
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
+
+    // ================= additional coverage for remaining branches =================
+
+    @Test
+    void updateCbPlan_liveWithAllowedFieldsOnly_updateSuccess() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> existing = new HashMap<>();
+        existing.put(Constants.CREATED_BY, "user1");
+        existing.put(Constants.STATUS, Constants.LIVE);
+        existing.put(Constants.CB_PUBLISHED_BY, "user1");
+        existing.put(Constants.IS_APAR, Boolean.FALSE);
+        List<Map<String, Object>> found = new ArrayList<>();
+        found.add(existing);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(found);
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap())).thenReturn(mapSuccess());
+
+        Map<String, Object> req = new HashMap<>();
+        req.put(Constants.ID, UUID.randomUUID().toString());
+        req.put(Constants.NAME, "Updated Live Name");
+        req.put(Constants.IS_APAR, Boolean.TRUE);
+
+        SBApiResponse response = service.updateCbPlan(request(req), "org1", "token", new ArrayList<>());
+
+        assertEquals(Constants.UPDATED, response.getResult().get(Constants.STATUS));
+    }
+
+    @Test
+    void readCbPlan_draftStatus_success() throws Exception {
+        Map<String, Object> existing = new HashMap<>();
+        existing.put(Constants.STATUS, Constants.DRAFT);
+        existing.put(Constants.DRAFT_DATA, new ObjectMapper().writeValueAsString(validCbPlanDtoMap()));
+        existing.put(Constants.CREATED_BY, "user1");
+        List<Map<String, Object>> found = new ArrayList<>();
+        found.add(existing);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(found);
+
+        Map<String, String> userInfo = new HashMap<>();
+        userInfo.put(Constants.FIRSTNAME, "John");
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> out = invocation.getArgument(2);
+            out.put("user1", userInfo);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        when(contentService.readContentFromCache(anyString(), any())).thenReturn(new HashMap<>());
+
+        SBApiResponse response = service.readCbPlan(UUID.randomUUID().toString(), "org1", "token");
+
+        assertNotNull(response.getResult().get(Constants.CONTENT));
+    }
+
+    @Test
+    void getCBPlanListForUserOld_isAparPresentAndRcContentNotVisible_clearsContentDetails() throws Exception {
+        Map<String, Object> profileDetailsMap = new HashMap<>();
+        profileDetailsMap.put(Constants.PROFILE_STATUS, "NOT_VERIFIED");
+
+        Map<String, Object> userDetails = new HashMap<>();
+        userDetails.put(Constants.PROFILE_DETAILS_KEY, new ObjectMapper().writeValueAsString(profileDetailsMap));
+        List<Map<String, Object>> userResult = new ArrayList<>();
+        userResult.add(userDetails);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), org.mockito.ArgumentMatchers.eq(Constants.USER), anyMap(), anyList()))
+                .thenReturn(userResult);
+
+        Map<String, Object> activePlan = new HashMap<>();
+        activePlan.put(Constants.CB_IS_ACTIVE, true);
+        activePlan.put(Constants.CB_PLAN_ID_KEY, "plan1");
+        activePlan.put(Constants.CB_ASSIGNMENT_TYPE, Constants.CB_ALL_USERS_TYPE);
+        activePlan.put(Constants.END_DATE, new Date());
+        activePlan.put(Constants.IS_APAR, Boolean.TRUE);
+        activePlan.put(Constants.CB_CONTENT_LIST, Collections.singletonList("c1_rc"));
+
+        List<Map<String, Object>> lookupResult = new ArrayList<>();
+        lookupResult.add(activePlan);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), org.mockito.ArgumentMatchers.eq(Constants.TABLE_CB_PLAN_LOOKUP), anyMap(), anyList()))
+                .thenReturn(lookupResult);
+
+        Map<String, Object> rcContent = new HashMap<>();
+        rcContent.put(Constants.NAME, "RcCourse");
+        when(contentService.readContentFromCache(org.mockito.ArgumentMatchers.eq("c1_rc"), any())).thenReturn(rcContent);
+
+        SBApiResponse response = service.getCBPlanListForUser_old("org1", "user1", true);
+
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void getCBPlanListForUserOld_malformedProfileDetails_returnsInternalServerError() {
+        Map<String, Object> userDetails = new HashMap<>();
+        userDetails.put(Constants.PROFILE_DETAILS_KEY, "not-valid-json");
+        List<Map<String, Object>> userResult = new ArrayList<>();
+        userResult.add(userDetails);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), org.mockito.ArgumentMatchers.eq(Constants.USER), anyMap(), anyList()))
+                .thenReturn(userResult);
+
+        SBApiResponse response = service.getCBPlanListForUser_old("org1", "user1", true);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void listCbPlan_enrichUserInfo_parsesProfileDetailsForDesignation() throws Exception {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.STATUS, Constants.LIVE);
+        Map<String, Object> searchBody = new HashMap<>();
+        searchBody.put(Constants.FILTERS, filters);
+
+        Map<String, Object> liveCustom = new HashMap<>();
+        liveCustom.put(Constants.STATUS, Constants.LIVE);
+        liveCustom.put(Constants.CB_ASSIGNMENT_TYPE, Constants.CB_CUSTOM_TYPE);
+        liveCustom.put(Constants.CB_ASSIGNMENT_TYPE_INFO, Collections.singletonList("user1"));
+        liveCustom.put(Constants.CB_CONTENT_LIST, Collections.emptyList());
+        liveCustom.put(Constants.CREATED_BY, "user2");
+        liveCustom.put(Constants.UPDATED_AT, new Date());
+
+        List<Map<String, Object>> cbPlanList = new ArrayList<>();
+        cbPlanList.add(liveCustom);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(cbPlanList);
+
+        Map<String, Object> profileDetailsMap = new HashMap<>();
+        List<Map<String, Object>> professionalDetails = new ArrayList<>();
+        Map<String, Object> prof = new HashMap<>();
+        prof.put(Constants.DESIGNATION, "Director");
+        professionalDetails.add(prof);
+        profileDetailsMap.put(Constants.PROFESSIONAL_DETAILS, professionalDetails);
+        String validProfileJson = new ObjectMapper().writeValueAsString(profileDetailsMap);
+
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> out = invocation.getArgument(2);
+            List<String> ids = invocation.getArgument(0);
+            for (String id : ids) {
+                Map<String, String> info = new HashMap<>();
+                info.put(Constants.FIRSTNAME, "John-" + id);
+                if ("user2".equals(id)) {
+                    info.put(Constants.PROFILE_DETAILS_KEY, "not-valid-json");
+                } else {
+                    info.put(Constants.PROFILE_DETAILS_KEY, validProfileJson);
+                }
+                out.put(id, info);
+            }
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        SBApiResponse response = service.listCbPlan(request(searchBody), "org1", "token");
+
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void listCbPlan_nonRetireStatusMismatch_isSkipped() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.STATUS, Constants.LIVE);
+        Map<String, Object> searchBody = new HashMap<>();
+        searchBody.put(Constants.FILTERS, filters);
+
+        Map<String, Object> draftButFilterIsLive = new HashMap<>();
+        draftButFilterIsLive.put(Constants.STATUS, Constants.DRAFT);
+        draftButFilterIsLive.put(Constants.DRAFT_DATA, "{}");
+
+        List<Map<String, Object>> cbPlanList = new ArrayList<>();
+        cbPlanList.add(draftButFilterIsLive);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(cbPlanList);
+
+        SBApiResponse response = service.listCbPlan(request(searchBody), "org1", "token");
+
+        assertEquals(0, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void publishCbPlan_lookupUpdateFails_stillReturnsUpdatedStatus() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        Map<String, Object> dtoMap = new HashMap<>();
+        dtoMap.put(Constants.NAME, "Plan1");
+        dtoMap.put(Constants.CB_CONTENT_TYPE, "course");
+        dtoMap.put(Constants.CB_CONTENT_LIST, Arrays.asList("c1"));
+        dtoMap.put(Constants.CB_ASSIGNMENT_TYPE, Constants.CB_CUSTOM_TYPE);
+        dtoMap.put(Constants.CB_ASSIGNMENT_TYPE_INFO, Arrays.asList("userX"));
+        dtoMap.put(Constants.END_DATE, "2099-12-31");
+        dtoMap.put(Constants.IS_APAR, Boolean.TRUE);
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put(Constants.CREATED_BY, "user1");
+        existing.put(Constants.STATUS, Constants.DRAFT);
+        existing.put(Constants.DRAFT_DATA, new ObjectMapper().writeValueAsString(dtoMap));
+        List<Map<String, Object>> found = new ArrayList<>();
+        found.add(existing);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(found);
+        when(cassandraOperation.updateRecord(org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_CB_PLAN), anyMap(), anyMap())).thenReturn(mapSuccess());
+        when(cassandraOperation.updateRecord(org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_CB_PLAN_LOOKUP), anyMap(), anyMap())).thenReturn(mapFailure());
+
+        Map<String, Object> lookupUserX = new HashMap<>();
+        lookupUserX.put(Constants.CB_ASSIGNMENT_TYPE_INFO_KEY, "userX");
+        lookupUserX.put(Constants.CB_IS_ACTIVE, true);
+        lookupUserX.put(Constants.END_DATE, new Date(0));
+        lookupUserX.put(Constants.IS_APAR, Boolean.FALSE);
+        List<Map<String, Object>> lookupRows = new ArrayList<>();
+        lookupRows.add(lookupUserX);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(lookupRows);
+
+        Map<String, Object> req = new HashMap<>();
+        req.put(Constants.ID, UUID.randomUUID().toString());
+
+        SBApiResponse response = service.publishCbPlan(request(req), "org1", "token", new ArrayList<>());
+
+        assertEquals(Constants.UPDATED, response.getResult().get(Constants.STATUS));
+    }
+
+    @Test
+    void getCBPlanListForUser_rcContentNonEmptyButNotVisible_dropsContentDetails() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString(), any())).thenReturn("user1");
+
+        Map<String, Object> userDetails = new HashMap<>();
+        userDetails.put(Constants.PROFILE_DETAILS_KEY, null);
+        List<Map<String, Object>> userResult = new ArrayList<>();
+        userResult.add(userDetails);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), org.mockito.ArgumentMatchers.eq(Constants.USER), anyMap(), anyList()))
+                .thenReturn(userResult);
+
+        Map<String, Object> aparPlan = new HashMap<>();
+        aparPlan.put(Constants.CB_IS_ACTIVE, true);
+        aparPlan.put(Constants.IS_APAR, true);
+        aparPlan.put(Constants.CB_CONTENT_LIST, Collections.singletonList("c1_rc"));
+        aparPlan.put(Constants.END_DATE, new Date());
+
+        List<Map<String, Object>> lookupResult = new ArrayList<>();
+        lookupResult.add(aparPlan);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), org.mockito.ArgumentMatchers.eq(Constants.TABLE_CB_PLAN_LOOKUP), anyMap(), anyList()))
+                .thenReturn(lookupResult);
+
+        // Non-empty content map but without SECURE_SETTINGS, so it's not "visible" and gets dropped.
+        Map<String, Object> rcContentNonEmptyNoSecureSettings = new HashMap<>();
+        rcContentNonEmptyNoSecureSettings.put(Constants.NAME, "RcCourseName");
+        when(contentService.readContentFromCache(org.mockito.ArgumentMatchers.eq("c1_rc"), any()))
+                .thenReturn(rcContentNonEmptyNoSecureSettings);
+
+        SBApiResponse response = service.getCBPlanListForUser("org1", "user1", true);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+    }
 }

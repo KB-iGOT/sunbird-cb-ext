@@ -183,6 +183,103 @@ class AllocationServiceTest {
         assertNotNull(response);
     }
 
+    @Test
+    void addWorkAllocation_existingRoleWithNewChildNode_fetchesUpdatedRole() {
+        WorkAllocationDTO dto = draftDto();
+        RoleCompetency rc = new RoleCompetency();
+        Role role = new Role();
+        role.setId("role1");
+        role.setName("Role1");
+        ChildNode newChild = new ChildNode();
+        newChild.setId("");
+        newChild.setName("Child1");
+        role.setChildNodes(Collections.singletonList(newChild));
+        rc.setRoleDetails(role);
+        rc.setCompetencyDetails(new ArrayList<>());
+        List<RoleCompetency> rcList = new ArrayList<>();
+        rcList.add(rc);
+        dto.setRoleCompetencyList(rcList);
+
+        FracResponse fracResponse = new FracResponse();
+        FracStatusInfo statusInfo = new FracStatusInfo();
+        statusInfo.setStatusCode(200);
+        fracResponse.setStatusInfo(statusInfo);
+        ResponseData responseData = new ResponseData();
+        responseData.setId("role1");
+        responseData.setName("Role1");
+        ChildNode childResponse = new ChildNode();
+        childResponse.setId("newchild1");
+        childResponse.setName("Child1");
+        responseData.setChildren(Collections.singletonList(childResponse));
+        fracResponse.setResponseData(responseData);
+        when(restTemplate.postForObject(anyString(), any(), eq(FracResponse.class))).thenReturn(fracResponse);
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("token", "user1", dto);
+
+        assertNotNull(response);
+        assertEquals(1, rc.getRoleDetails().getChildNodes().size());
+        assertEquals("newchild1", rc.getRoleDetails().getChildNodes().get(0).getId());
+    }
+
+    @Test
+    void addWorkAllocation_existingRoleWithExistingChildNode_keepsChildNodes() {
+        WorkAllocationDTO dto = draftDto();
+        RoleCompetency rc = new RoleCompetency();
+        Role role = new Role();
+        role.setId("role1");
+        role.setName("Role1");
+        ChildNode existingChild = new ChildNode();
+        existingChild.setId("child1");
+        existingChild.setName("Child1");
+        role.setChildNodes(Collections.singletonList(existingChild));
+        rc.setRoleDetails(role);
+        rc.setCompetencyDetails(new ArrayList<>());
+        List<RoleCompetency> rcList = new ArrayList<>();
+        rcList.add(rc);
+        dto.setRoleCompetencyList(rcList);
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("token", "user1", dto);
+
+        assertNotNull(response);
+        assertEquals(1, rc.getRoleDetails().getChildNodes().size());
+        assertEquals("child1", rc.getRoleDetails().getChildNodes().get(0).getId());
+    }
+
+    @Test
+    void addWorkAllocation_verifyRoleActivityExceptionIsCaughtAndRequestSucceeds() {
+        WorkAllocationDTO dto = draftDto();
+        RoleCompetency rc = new RoleCompetency();
+        Role role = new Role();
+        role.setId("role1");
+        role.setName("Role1");
+        ChildNode newChild = new ChildNode();
+        newChild.setId("");
+        newChild.setName("Child1");
+        role.setChildNodes(Collections.singletonList(newChild));
+        rc.setRoleDetails(role);
+        rc.setCompetencyDetails(new ArrayList<>());
+        List<RoleCompetency> rcList = new ArrayList<>();
+        rcList.add(rc);
+        dto.setRoleCompetencyList(rcList);
+
+        when(restTemplate.postForObject(anyString(), any(), eq(FracResponse.class)))
+                .thenThrow(new RuntimeException("frac down"));
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("token", "user1", dto);
+
+        assertNotNull(response);
+        assertEquals(Constants.SUCCESSFUL, response.get(Constants.MESSAGE));
+    }
+
     // ---------- updateWorkAllocation ----------
 
     @Test

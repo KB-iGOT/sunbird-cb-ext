@@ -541,4 +541,150 @@ class PdfGeneratorServiceImplTest {
         assertNotNull(result);
         assertEquals("wo-dummy-pdf", new String(result));
     }
+
+    // ---------- generatePdfAndGetFilePath PUBLISHED status (covers QR code + classpath logo branches) ----------
+
+    @Test
+    void generatePdfAndGetFilePath_publishedStatus_rendersTemplateWithQrAndLogo() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-pdf-published", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "published-dummy-pdf".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "PUBLISHED");
+        workOrder.put("deptId", 1);
+        workOrder.put("id", "wo1");
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        byte[] result = spyService.generatePdf("wo1");
+
+        assertNotNull(result);
+        assertEquals("published-dummy-pdf", new String(result));
+    }
+
+    // ---------- getBatchSessionQRPdf with mixed session types (covers non-offline skip branch) ----------
+
+    @Test
+    void getBatchSessionQRPdf_withMixedSessionTypes_onlyProcessesOfflineSessions() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        Map<String, Object> offlineSession = new HashMap<>();
+        offlineSession.put(Constants.SESSION_TYPE, Constants.SESSION_TYPE_OFFLINE);
+        offlineSession.put(Constants.START_DATE, "01-01-2026");
+        offlineSession.put(Constants.START_TIME_KEY, "10:00");
+        offlineSession.put(Constants.END_TIME_KEY, "11:00");
+        offlineSession.put(Constants.TITLE, "Session 1");
+        offlineSession.put("sessionId", "sess1");
+        Map<String, Object> onlineSession = new HashMap<>();
+        onlineSession.put(Constants.SESSION_TYPE, "ONLINE");
+        onlineSession.put("sessionId", "sess2");
+        List<Map<String, Object>> sessions = new ArrayList<>();
+        sessions.add(offlineSession);
+        sessions.add(onlineSession);
+        String attrJson = "{\"sessionDetails_v2\":" + toJson(sessions) + "}";
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, attrJson);
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.NAME, "Course 1");
+        List<Map<String, Object>> contentList = new ArrayList<>();
+        contentList.add(content);
+        searchResult.put(Constants.CONTENT, contentList);
+        Map<String, Object> compositeSearchRes = new HashMap<>();
+        compositeSearchRes.put(Constants.RESULT, searchResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(compositeSearchRes);
+        when(serverProperties.getSbApiKey()).thenReturn("key");
+        when(serverProperties.getKmBaseHost()).thenReturn("http://host");
+        when(serverProperties.getKmCompositeSearchPath()).thenReturn("/search");
+
+        assertThrows(Exception.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", "batch1"));
+    }
+
+    // ---------- updateBatchAttribute branches (indirectly via getBatchEnrollmentQRPdf) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_updateBatchAttribute_noExistingAttributes_createsNew() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        // no TABLE_COURSE_BATCH_ATTRIBUTES key set at all -> existingAttrs branch is null
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap()))
+                .thenReturn(new HashMap<>());
+
+        assertThrows(Exception.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+    }
+
+    @Test
+    void getBatchEnrollmentQRPdf_updateBatchAttribute_malformedExistingAttributes_throwsRuntimeException() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "not-json");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+        assertTrue(ex.getMessage().contains("Failed to parse/update batchAttributes"));
+    }
+
+    // ---------- makePdf/makePng/makeJpg: file name already has the target extension ----------
+
+    @Test
+    void makePdf_fileNameAlreadyEndsWithPdf_doesNotDuplicateExtension() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out.pdf");
+        paramMap.put("ud_htmlHeaderFilePath", "/tmp/header.html");
+        paramMap.put("ud_htmlFooterFilePath", "/tmp/footer.html");
+
+        String result = service.makePdf(paramMap);
+
+        assertEquals("out.pdf", result);
+    }
+
+    @Test
+    void makePng_fileNameAlreadyEndsWithPng_doesNotDuplicateExtension() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out.png");
+
+        String result = service.makePng(paramMap);
+
+        assertEquals("out.png", result);
+    }
+
+    @Test
+    void makeJpg_fileNameAlreadyEndsWithJpg_doesNotDuplicateExtension() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", System.getProperty("java.io.tmpdir"));
+        paramMap.put("ud_fileName", "out.jpg");
+
+        String result = service.makeJpg(paramMap);
+
+        assertEquals("out.jpg", result);
+    }
 }

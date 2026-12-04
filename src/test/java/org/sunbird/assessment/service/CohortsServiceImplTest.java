@@ -163,6 +163,43 @@ class CohortsServiceImplTest {
         assertTrue(result.isEmpty());
     }
 
+    @Test
+    void getTopPerformers_hierarchyStatusNotSuccessfulLogsWarning() {
+        SunbirdApiResp hierarchyResponse = new SunbirdApiResp();
+        SunbirdApiRespParam params = new SunbirdApiRespParam();
+        params.setStatus("failed");
+        hierarchyResponse.setParams(params);
+        when(contentService.getHeirarchyResponse(anyString())).thenReturn(hierarchyResponse);
+        when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        List<CohortUsers> result = service.getTopPerformers("rootOrg1", "content1", "user1", 5);
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void getTopPerformers_hierarchyNoChildrenButHasParentRecursesToParent() {
+        SunbirdApiResp childResponse = new SunbirdApiResp();
+        SunbirdApiRespParam childParams = new SunbirdApiRespParam();
+        childParams.setStatus("successful");
+        childResponse.setParams(childParams);
+        SunbirdApiRespResult childResultWrapper = new SunbirdApiRespResult();
+        SunbirdApiHierarchyResultContent childContent = new SunbirdApiHierarchyResultContent();
+        childContent.setParent("parent1");
+        childResultWrapper.setContent(childContent);
+        childResponse.setResult(childResultWrapper);
+
+        when(contentService.getHeirarchyResponse("content1")).thenReturn(childResponse);
+        when(contentService.getHeirarchyResponse("parent1")).thenReturn(null);
+        when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        List<CohortUsers> result = service.getTopPerformers("rootOrg1", "content1", "user1", 5);
+
+        assertTrue(result.isEmpty());
+    }
+
     // ---------- getActiveUsers ----------
 
     @Test

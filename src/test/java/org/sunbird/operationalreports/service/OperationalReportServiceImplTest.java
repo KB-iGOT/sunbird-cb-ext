@@ -35,6 +35,7 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -45,6 +46,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -745,6 +747,78 @@ class OperationalReportServiceImplTest {
         OperationalReportServiceImpl.removeDirectory(root.toString());
 
         assertTrue(!Files.exists(root));
+    }
+
+    // ---------------- init / loadPrivateKey ----------------
+
+    @Test
+    void init_storageServiceAlreadySet_loadsPrivateKeySuccessfully() throws Exception {
+        KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+        keyPairGenerator.initialize(2048);
+        KeyPair keyPair = keyPairGenerator.generateKeyPair();
+        String base64Key = Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded());
+        Path keyFile = newTempRoot().resolve("key.pem");
+        Files.write(keyFile, ("-----BEGIN PRIVATE KEY-----\n" + base64Key + "\n-----END PRIVATE KEY-----").getBytes());
+
+        when(serverProperties.getJwtPrivateKeyPath()).thenReturn(keyFile.toString());
+
+        service.init();
+
+        verify(serverProperties).getJwtPrivateKeyPath();
+    }
+
+    @Test
+    void init_invalidPrivateKeyPath_throwsRuntimeException() {
+        when(serverProperties.getJwtPrivateKeyPath())
+                .thenReturn("nonexistent-key-path-" + System.nanoTime());
+
+        assertThrows(RuntimeException.class, () -> service.init());
+    }
+
+    // ---------------- getClientIp via operationalReportDownloadV3 ----------------
+
+    @Test
+    void operationalReportV3_withForwardedForHeader_usesFirstIpInTicket() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSingleUser("user1", "orgA", null);
+        Map<String, Object> orgDetails = new HashMap<>();
+        orgDetails.put(Constants.ORG_NAME_LOWERCASE, "org a");
+        when(extendedOrgService.getOrgDetailsFromDB(anyString())).thenReturn(orgDetails);
+        when(redisCacheMgr.getCache(anyString())).thenReturn("zipPassword");
+
+        scala.collection.immutable.Map<String, Object> emptyMeta =
+                scala.collection.immutable.Map$.MODULE$.<String, Object>empty();
+        Model.Blob blob = new Model.Blob("key1", 2048L, new java.util.Date(), emptyMeta, scala.Option.apply(null));
+        when(storageService.getObjectOrNull(anyString(), anyString(), any())).thenReturn(blob);
+
+        when(servletRequest.getHeader("X-Forwarded-For")).thenReturn("1.2.3.4, 5.6.7.8");
+        when(serverProperties.getOperationalReportJwtTTL()).thenReturn(600);
+        when(serverProperties.getCbDownloadProxyBaseUrl()).thenReturn("https://edge.example.com");
+        when(serverProperties.getReportDownloadJwtKeyId()).thenReturn("key-id-1");
+
+        ResponseEntity<Map<String, Object>> response =
+                service.operationalReportDownloadV3("orgA", "token", blankRequestWithChildIds(new ArrayList<>()), servletRequest);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(Constants.SUCCESS, response.getBody().get(Constants.STATUS));
+    }
+
+    // ---------------- createTheZipAndStoreForOrg catch branch ----------------
+
+    @Test
+    void downloadIndividualReport_downloadThrowsForChild_isCaughtAndResultsInError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSingleUser("user1", "orgA", null);
+        OrgHierarchy orgHierarchy = new OrgHierarchy();
+        orgHierarchy.setMapId("map1");
+        when(orgHierarchyRepository.findAllBySbOrgId(anyList())).thenReturn(Collections.singletonList(orgHierarchy));
+        doThrow(new RuntimeException("download failed"))
+                .when(storageService).download(anyString(), anyString(), anyString(), any());
+
+        ResponseEntity<InputStreamResource> response =
+                service.downloadIndividualReport("orgA", "token", blankRequestWithChildIds(Collections.singletonList("child1")));
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
     }
 
     @Test

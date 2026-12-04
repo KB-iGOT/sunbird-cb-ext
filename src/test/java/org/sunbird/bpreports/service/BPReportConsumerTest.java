@@ -441,6 +441,215 @@ class BPReportConsumerTest {
                 argThatStatusIs(Constants.FAILED_UPPERCASE), anyMap());
     }
 
+    @Test
+    void generateBPReport_formQuestionsNotFoundWhenFormReadResponseEmpty() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+        String surveyId = "survey-" + System.nanoTime();
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 100), 0));
+
+        // Empty form read response: MapUtils.isEmpty branch in getFormQuestionsList
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(new HashMap<>());
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        request.put(Constants.SURVEY_ID, surveyId);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
+    }
+
+    @Test
+    void generateBPReport_mandatoryProfileFieldsNullThrowsAndMarksFailed() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+
+        // No BATCH_ENROL_MANDATORY_PROFILE_FIELDS key present -> mandatoryProfileFields will be null
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 100), 0));
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, "PROGRAM_COORDINATOR");
+
+        consumer.generateBPReport(request);
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.FAILED_UPPERCASE), anyMap());
+    }
+
+    @Test
+    void generateBPReport_defaultFieldsEmptyDisplayNameThrowsAndMarksFailed() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+
+        when(serverProperties.getBpEnrolmentReportDefaultFields())
+                .thenReturn("{\"" + Constants.FIRSTNAME + "\":\"\"}");
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 100), 0));
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+
+        consumer.generateBPReport(request);
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.FAILED_UPPERCASE), anyMap());
+    }
+
+    @Test
+    void generateBPReport_coversPcApprovalAndUnknownStatusEnrollmentBranches() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+
+        WfStatusEntity pcPendingUser = entity("user1", Constants.SEND_FOR_PC_APPROVAL);
+        WfStatusEntity unknownStatusUser = entity("user2", "SOME_UNKNOWN_STATUS");
+        Page<WfStatusEntity> page = new PageImpl<>(
+                java.util.Arrays.asList(pcPendingUser, unknownStatusUser), PageRequest.of(0, 100), 2);
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class))).thenReturn(page);
+
+        Map<String, Object> user1Details = new HashMap<>();
+        user1Details.put(Constants.FIRSTNAME, "User One");
+        user1Details.put(Constants.ROOT_ORG_ID, orgId);
+        Map<String, Object> user1Wrapper = new HashMap<>();
+        user1Wrapper.put("user1", user1Details);
+
+        Map<String, Object> user2Details = new HashMap<>();
+        user2Details.put(Constants.FIRSTNAME, "User Two");
+        user2Details.put(Constants.ROOT_ORG_ID, orgId);
+        Map<String, Object> user2Wrapper = new HashMap<>();
+        user2Wrapper.put("user2", user2Details);
+
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                argThatPropertyMapIdIs("user1"), any(), eq(Constants.ID))).thenReturn(user1Wrapper);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                argThatPropertyMapIdIs("user2"), any(), eq(Constants.ID))).thenReturn(user2Wrapper);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
+    }
+
+    @Test
+    void generateBPReport_getUserFormDataIOExceptionHandledGracefully() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+        String surveyId = "survey-" + System.nanoTime();
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+
+        WfStatusEntity approvedUser = entity("user1", Constants.APPROVED_UPPER_CASE);
+        Page<WfStatusEntity> page = new PageImpl<>(Collections.singletonList(approvedUser), PageRequest.of(0, 100), 1);
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class))).thenReturn(page);
+
+        Map<String, Object> user1Details = new HashMap<>();
+        user1Details.put(Constants.FIRSTNAME, "User One");
+        user1Details.put(Constants.ROOT_ORG_ID, orgId);
+        Map<String, Object> user1Wrapper = new HashMap<>();
+        user1Wrapper.put("user1", user1Details);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), any(), eq(Constants.ID))).thenReturn(user1Wrapper);
+
+        // First ES call (getUserBatchFormData) returns empty response; second call (getUserFormData) throws IOException
+        SearchHits emptyHits = mock(SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[0]);
+        SearchResponse emptyResponse = mock(SearchResponse.class);
+        when(emptyResponse.getHits()).thenReturn(emptyHits);
+        when(indexerService.getEsResult(any(), any(), any(), any()))
+                .thenReturn(emptyResponse)
+                .thenThrow(new java.io.IOException("ES down"));
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        request.put(Constants.SURVEY_ID, surveyId);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
+    }
+
     // ---------- initiateBPReportGeneration ----------
 
     @Test
