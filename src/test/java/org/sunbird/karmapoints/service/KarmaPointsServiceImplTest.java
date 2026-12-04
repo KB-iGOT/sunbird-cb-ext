@@ -22,7 +22,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.any;
@@ -44,16 +43,11 @@ class KarmaPointsServiceImplTest {
     private KarmaPointsServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new KarmaPointsServiceImpl(cassandraOperation, serverProperties, kafkaProducer);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = KarmaPointsServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     // ---------- fetchKarmaPointsData ----------
 

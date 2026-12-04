@@ -30,16 +30,11 @@ class OffensiveDataFlagServiceImplTest {
     private OffensiveDataFlagServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new OffensiveDataFlagServiceImpl(cassandraOperation, accessTokenValidator);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OffensiveDataFlagServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     private Map<String, Object> requestWrapper(Map<String, Object> inner) {
         Map<String, Object> outer = new HashMap<>();

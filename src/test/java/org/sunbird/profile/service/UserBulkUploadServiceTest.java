@@ -67,7 +67,7 @@ class UserBulkUploadServiceTest {
     private final List<File> createdFiles = new ArrayList<>();
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new UserBulkUploadService(serverProperties, userUtilityService, cassandraOperation,
                 storageService, redisCacheMgr, outboundRequestHandlerService);

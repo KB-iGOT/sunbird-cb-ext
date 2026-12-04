@@ -68,7 +68,7 @@ class KafkaConsumerTest {
     private final List<String> filesToCleanUp = new ArrayList<>();
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         kafkaConsumer = new KafkaConsumer(
                 cassandraOperation, new ObjectMapper(), restTemplate, storageService,
@@ -95,11 +95,6 @@ class KafkaConsumerTest {
         }
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = KafkaConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(kafkaConsumer, value);
-    }
 
     private Object invokePrivate(String methodName, Class<?>[] paramTypes, Object... args) throws Throwable {
         Method method = KafkaConsumer.class.getDeclaredMethod(methodName, paramTypes);

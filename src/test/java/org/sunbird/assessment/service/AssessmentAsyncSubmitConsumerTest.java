@@ -26,7 +26,7 @@ class AssessmentAsyncSubmitConsumerTest {
     private AssessmentAsyncSubmitConsumer consumer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new AssessmentAsyncSubmitConsumer(assessmentServiceV4, new ObjectMapper());
     }

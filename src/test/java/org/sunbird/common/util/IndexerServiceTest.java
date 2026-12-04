@@ -54,16 +54,11 @@ class IndexerServiceTest {
     private IndexerService indexerService;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         indexerService = new IndexerService(esClient, sbEsClient, userEsClient);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = IndexerService.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(indexerService, value);
-    }
 
     // ---------- addEntity ----------
 

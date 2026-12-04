@@ -42,7 +42,7 @@ class UserRegistrationConsumerTest {
     private UserRegistrationConsumer consumer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new UserRegistrationConsumer(outboundHandlerService, serverProperties, notificationUtil,
                 indexerService, userRegService, userRegNotificationService, qrRegistrationCodeRepository);

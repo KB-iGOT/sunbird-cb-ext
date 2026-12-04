@@ -38,7 +38,6 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -65,7 +64,7 @@ class OrgDesignationMappingServiceImplTest {
     private File tempUploadFile;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new OrgDesignationMappingServiceImpl(outboundRequestHandler, serverProperties, storageService,
                 kafkaProducer, cassandraOperation, new ObjectMapper(), accessTokenValidator, userUtilityService,
@@ -99,11 +98,6 @@ class OrgDesignationMappingServiceImplTest {
         }
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OrgDesignationMappingServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     private byte[] buildXlsxWithRows(int dataRowCount) throws Exception {
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {

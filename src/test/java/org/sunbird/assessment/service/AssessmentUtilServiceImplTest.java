@@ -287,7 +287,8 @@ class AssessmentUtilServiceImplTest {
         badQuestion.put(AssessmentUtilServiceImpl.QUESTION_TYPE, AssessmentUtilServiceImpl.MCQ_SCA);
         questions.add(badQuestion);
 
-        assertThrows(ApplicationLogicError.class, () -> service.validateAssessment(questions, new HashMap<>()));
+        Map<String, Object> emptyAnswers = new HashMap<>();
+        assertThrows(ApplicationLogicError.class, () -> service.validateAssessment(questions, emptyAnswers));
     }
 
     // ---------- getAnswerKeyForAssessmentAuthoringPreview ----------

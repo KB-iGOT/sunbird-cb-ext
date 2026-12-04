@@ -21,7 +21,7 @@ class OrgDesignationCompetencyBulkUploadConsumerTest {
     private OrgDesignationCompetencyBulkUploadConsumer consumer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new OrgDesignationCompetencyBulkUploadConsumer(orgDesignationCompetencyMappingService);
     }

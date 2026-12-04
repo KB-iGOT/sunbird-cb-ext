@@ -43,7 +43,7 @@ class EhrmsProfileDetailImplTest {
     private static final String AUTH_TOKEN = "authToken";
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new EhrmsProfileDetailImpl(accessTokenValidator, serverConfig, redisCacheMgr, restTemplate,
                 cassandraOperation);

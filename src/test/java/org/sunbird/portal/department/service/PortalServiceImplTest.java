@@ -34,7 +34,7 @@ class PortalServiceImplTest {
     private PortalServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new PortalServiceImpl(serverConfig, cassandraOperation, outboundRequestHandlerService);
 

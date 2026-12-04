@@ -61,7 +61,7 @@ class PeerValidationServiceImplTest {
     private PeerValidationServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new PeerValidationServiceImpl(cassandraOperation, kafkaProducer, accessTokenValidator,
                 serverProperties, indexerService, storageServiceImpl);
@@ -73,11 +73,6 @@ class PeerValidationServiceImplTest {
         when(serverProperties.getPeerValidationReportInprogressRestrictionHours()).thenReturn(2);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = PeerValidationServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     private void mockUserAndRole(String role) {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");

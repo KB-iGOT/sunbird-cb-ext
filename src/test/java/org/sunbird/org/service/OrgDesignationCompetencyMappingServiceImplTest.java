@@ -62,7 +62,7 @@ class OrgDesignationCompetencyMappingServiceImplTest {
     private OrgDesignationCompetencyMappingServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new OrgDesignationCompetencyMappingServiceImpl(outboundRequestHandler, serverProperties,
                 storageService, kafkaProducer, cassandraOperation, new ObjectMapper(), accessTokenValidator,

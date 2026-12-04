@@ -78,7 +78,7 @@ class ProfileServiceImplTest {
     private static final String SECRET = "mySuperSecretKeyForJwtSigningTests123456";
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new ProfileServiceImpl(serverConfig, outboundRequestHandlerService, userUtilityService,
                 new ObjectMapper(), indexerService, cassandraOperation, extOrgService, storageService,

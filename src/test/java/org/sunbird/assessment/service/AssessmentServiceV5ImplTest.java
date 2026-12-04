@@ -53,7 +53,7 @@ class AssessmentServiceV5ImplTest {
     private ObjectMapper realMapper;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         realMapper = new ObjectMapper();
         service = new AssessmentServiceV5Impl(serverProperties, kafkaProducer, outboundRequestHandlerService,

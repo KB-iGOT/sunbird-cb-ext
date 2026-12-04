@@ -27,7 +27,7 @@ class PeerValidationFileServiceImplTest {
     private PeerValidationFileServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new PeerValidationFileServiceImpl(serverProperties, storageServiceImpl, accessTokenValidator);
 

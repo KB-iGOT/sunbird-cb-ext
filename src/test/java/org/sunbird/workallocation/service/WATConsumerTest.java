@@ -86,21 +86,21 @@ class WATConsumerTest {
     void processMessage_emptyWorkOrderList_noFurtherProcessing() throws Exception {
         Map<String, Object> kafkaValueMap = new HashMap<>();
         kafkaValueMap.put("workorderId", "wo-1");
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
 
         when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.TABLE_WORK_ORDER), anyMap(), anyList()))
                 .thenReturn(Collections.emptyList());
 
-        watConsumer.processMessage(record);
+        watConsumer.processMessage(recordMap);
 
         verify(producer, never()).push(anyString(), any());
     }
 
     @Test
     void processMessage_malformedOuterJson_isCaughtAndLogged() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "not-valid-json");
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", "not-valid-json");
 
-        assertDoesNotThrow(() -> watConsumer.processMessage(record));
+        assertDoesNotThrow(() -> watConsumer.processMessage(recordMap));
 
         verifyNoInteractions(producer);
     }
@@ -109,7 +109,7 @@ class WATConsumerTest {
     void processMessage_withUserIds_fetchesAllocationsAndPushesEvent() throws Exception {
         Map<String, Object> kafkaValueMap = new HashMap<>();
         kafkaValueMap.put("workorderId", "wo-1");
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
 
         Map<String, Object> watObjMap = baseWatObjMap();
         watObjMap.put("userIds", Arrays.asList("u1", "u2"));
@@ -128,7 +128,7 @@ class WATConsumerTest {
         when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.TABLE_WORK_ALLOCATION), anyMap(), anyList()))
                 .thenReturn(Collections.singletonList(waRow));
 
-        watConsumer.processMessage(record);
+        watConsumer.processMessage(recordMap);
 
         verify(producer, times(1)).push(eq("telemetry-topic"), any());
         verify(cassandraOperation, times(1)).insertBulkRecord(eq(Constants.KEYSPACE_SUNBIRD),
@@ -139,7 +139,7 @@ class WATConsumerTest {
     void processMessage_withoutUserIds_skipsAllocationFetchButStillPushes() throws Exception {
         Map<String, Object> kafkaValueMap = new HashMap<>();
         kafkaValueMap.put("workorderId", "wo-1");
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
 
         Map<String, Object> watObjMap = baseWatObjMap();
         Map<String, Object> workOrderRow = new HashMap<>();
@@ -148,7 +148,7 @@ class WATConsumerTest {
         when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.TABLE_WORK_ORDER), anyMap(), anyList()))
                 .thenReturn(Collections.singletonList(workOrderRow));
 
-        watConsumer.processMessage(record);
+        watConsumer.processMessage(recordMap);
 
         verify(producer, times(1)).push(eq("telemetry-topic"), any());
         verify(cassandraOperation, never()).getRecordsByProperties(anyString(), eq(Constants.TABLE_WORK_ALLOCATION), anyMap(), anyList());
@@ -158,7 +158,7 @@ class WATConsumerTest {
     void processMessage_innerDataMalformed_isCaughtAndLogged() throws Exception {
         Map<String, Object> kafkaValueMap = new HashMap<>();
         kafkaValueMap.put("workorderId", "wo-1");
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
 
         Map<String, Object> workOrderRow = new HashMap<>();
         workOrderRow.put(Constants.DATA, "not-valid-json");
@@ -166,7 +166,7 @@ class WATConsumerTest {
         when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.TABLE_WORK_ORDER), anyMap(), anyList()))
                 .thenReturn(Collections.singletonList(workOrderRow));
 
-        assertDoesNotThrow(() -> watConsumer.processMessage(record));
+        assertDoesNotThrow(() -> watConsumer.processMessage(recordMap));
 
         verifyNoInteractions(producer);
     }
@@ -175,7 +175,7 @@ class WATConsumerTest {
     void processMessage_allocationRowMalformed_isSkippedButEventStillPushed() throws Exception {
         Map<String, Object> kafkaValueMap = new HashMap<>();
         kafkaValueMap.put("workorderId", "wo-1");
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", toJson(kafkaValueMap));
 
         Map<String, Object> watObjMap = baseWatObjMap();
         watObjMap.put("userIds", Collections.singletonList("u1"));
@@ -190,7 +190,7 @@ class WATConsumerTest {
         when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.TABLE_WORK_ALLOCATION), anyMap(), anyList()))
                 .thenReturn(Collections.singletonList(waRow));
 
-        watConsumer.processMessage(record);
+        watConsumer.processMessage(recordMap);
 
         verify(producer, times(1)).push(eq("telemetry-topic"), any());
     }
@@ -257,8 +257,8 @@ class WATConsumerTest {
 
         // Both entries are filtered out individually, but the outer guard still calls
         // insertBulkRecord once, with an empty mapping list.
-        verify(cassandraOperation, times(1)).insertBulkRecord(eq(Constants.KEYSPACE_SUNBIRD),
-                eq(Constants.TABLE_USER_WORK_ALLOCATION_MAPPING), eq(Collections.emptyList()));
+        verify(cassandraOperation, times(1)).insertBulkRecord(Constants.KEYSPACE_SUNBIRD,
+                Constants.TABLE_USER_WORK_ALLOCATION_MAPPING, Collections.emptyList());
     }
 
     @Test

@@ -21,7 +21,7 @@ class ProducerTest {
     private Producer producer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         producer = new Producer(kafkaTemplate);
     }

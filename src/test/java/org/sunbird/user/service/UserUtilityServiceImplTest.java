@@ -69,7 +69,7 @@ class UserUtilityServiceImplTest {
     private UserUtilityServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new UserUtilityServiceImpl(restTemplate, cbExtServerProperties, telemetryUtils, cassandraOperation,
                 outboundRequestHandlerService, cbExtServerProperties, decryptService, indexerService,

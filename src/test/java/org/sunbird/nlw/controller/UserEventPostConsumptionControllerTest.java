@@ -22,7 +22,7 @@ class UserEventPostConsumptionControllerTest {
     private UserEventPostConsumptionController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new UserEventPostConsumptionController(nlwService);
     }

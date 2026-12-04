@@ -57,7 +57,7 @@ class OrgHierarchyServiceImplTest {
     private OrgHierarchyServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new OrgHierarchyServiceImpl(outboundRequestHandler, serverProperties, redisCacheMgr,
                 new com.fasterxml.jackson.databind.ObjectMapper(), excelUtil, frameworkUtil, accessTokenValidator,

@@ -17,7 +17,7 @@ class RedisConfigTest {
     private JedisPool createdUserInsightsPool;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         CbExtServerProperties properties = new CbExtServerProperties();
         properties.setRedisHostName("127.0.0.1");
         properties.setRedisPort("16379");

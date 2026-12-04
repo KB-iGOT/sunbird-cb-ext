@@ -26,7 +26,7 @@ class EnrichmentServiceTest {
     private EnrichmentService enrichmentService;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         enrichmentService = new EnrichmentService(allocationServiceV2);
     }

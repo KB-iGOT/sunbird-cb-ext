@@ -31,7 +31,7 @@ class StorageControllerTest {
     private StorageController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new StorageController(storageService, serverConfig);
 
@@ -43,11 +43,6 @@ class StorageControllerTest {
         when(serverConfig.getCiosCloudIconFolderName()).thenReturn("ciosIconFolder");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = StorageController.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(controller, value);
-    }
 
     private SBApiResponse okResponse() {
         return ProjectUtil.createDefaultResponse(Constants.API_FILE_UPLOAD);

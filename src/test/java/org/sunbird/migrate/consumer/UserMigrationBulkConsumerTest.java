@@ -68,7 +68,7 @@ class UserMigrationBulkConsumerTest {
     private final List<String> writtenFiles = new ArrayList<>();
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new UserMigrationBulkConsumer(userMigrationService, cassandraOperation, new ObjectMapper(),
                 outboundRequestHandlerService, serverProperties, storageService, profileService,
@@ -88,11 +88,6 @@ class UserMigrationBulkConsumerTest {
         }
     }
 
-    private void setField(String name, Object value) throws Exception {
-        Field f = UserMigrationBulkConsumer.class.getDeclaredField(name);
-        f.setAccessible(true);
-        f.set(consumer, value);
-    }
 
     private Object invokePrivate(String name, Class<?>[] paramTypes, Object... args) throws Exception {
         Method m = UserMigrationBulkConsumer.class.getDeclaredMethod(name, paramTypes);

@@ -51,7 +51,7 @@ class PublicUserEventBulkonboardServiceImplTest {
     private PublicUserEventBulkonboardServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new PublicUserEventBulkonboardServiceImpl(storageService, serverConfig, kafkaProducer,
                 cassandraOperation, accessTokenValidator);
@@ -61,11 +61,6 @@ class PublicUserEventBulkonboardServiceImplTest {
         when(serverConfig.getPublicUserEventBulkOnboardTopic()).thenReturn("bulkonboard-topic");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = PublicUserEventBulkonboardServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     private List<Map<String, Object>> eventBatchFound() {
         List<Map<String, Object>> list = new ArrayList<>();

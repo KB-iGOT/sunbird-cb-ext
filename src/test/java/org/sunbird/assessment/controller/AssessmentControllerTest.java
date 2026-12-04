@@ -36,7 +36,7 @@ class AssessmentControllerTest {
     private AssessmentController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new AssessmentController(assessmentService, assessmentServiceV2, assessmentServiceV4,
                 assessmentServiceV5);

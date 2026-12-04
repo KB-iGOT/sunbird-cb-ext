@@ -21,7 +21,7 @@ class AllocationControllerTest {
     private AllocationController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new AllocationController(allocationService);
     }

@@ -35,17 +35,12 @@ class AssessmentRepositoryImplTest {
     private AssessmentRepositoryImpl repository;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         repository = new AssessmentRepositoryImpl(
                 userAssessmentSummaryRepo, userAssessmentMasterRepo, userQuizMasterRepo, cassandraOperation);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentRepositoryImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(repository, value);
-    }
 
     private Map<String, Object> basePersistMap(double result) {
         Map<String, Object> persist = new HashMap<>();

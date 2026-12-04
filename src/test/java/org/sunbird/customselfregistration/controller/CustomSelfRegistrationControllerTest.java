@@ -29,7 +29,7 @@ class CustomSelfRegistrationControllerTest {
     private CustomSelfRegistrationController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new CustomSelfRegistrationController(customSelfRegistrationService);
     }

@@ -26,7 +26,7 @@ class CQFConsumerTest {
     private CQFConsumer cqfConsumer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         cqfConsumer = new CQFConsumer(new ObjectMapper(), cqfAssessmentService);
     }

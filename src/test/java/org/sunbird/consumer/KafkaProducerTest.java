@@ -28,16 +28,11 @@ class KafkaProducerTest {
     private KafkaProducer kafkaProducer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         kafkaProducer = new KafkaProducer(kafkaTemplate, objectMapper);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = KafkaProducer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(kafkaProducer, value);
-    }
 
     @Test
     void push_success_sendsSerializedMessageToKafkaTemplate() throws Exception {

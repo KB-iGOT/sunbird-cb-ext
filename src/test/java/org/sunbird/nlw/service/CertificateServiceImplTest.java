@@ -37,16 +37,11 @@ class CertificateServiceImplTest {
     private CertificateServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new CertificateServiceImpl(serverProperties, kafkaTemplate);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = CertificateServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     @Test
     void generateIssueCertificateEvent_publicCertAndReissueTrue_reachesSerializationAndFails() {

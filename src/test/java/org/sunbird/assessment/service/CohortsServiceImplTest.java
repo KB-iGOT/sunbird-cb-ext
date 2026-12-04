@@ -51,18 +51,13 @@ class CohortsServiceImplTest {
     private CohortsServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new CohortsServiceImpl(
                 userUtilService, contentService, userAssessmentTopPerformerRepo,
                 outboundRequestHandlerService, cbExtServerProperties, cassandraOperation, indexerService);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = CohortsServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     // ---------- getTopPerformers ----------
 

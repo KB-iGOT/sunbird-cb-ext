@@ -54,7 +54,7 @@ class DigiLockerIntegrationServiceImplTest {
     private DigiLockerIntegrationServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new DigiLockerIntegrationServiceImpl(userUtilityService, cassandraOperation, restTemplate,
                 outboundRequestHandlerService, serverProperties, new com.fasterxml.jackson.databind.ObjectMapper(),

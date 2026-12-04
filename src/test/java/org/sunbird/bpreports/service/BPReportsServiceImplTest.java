@@ -48,7 +48,7 @@ class BPReportsServiceImplTest {
     private BPReportsServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new BPReportsServiceImpl(
                 accessTokenValidator, userUtilityService, cassandraOperation,
@@ -58,11 +58,6 @@ class BPReportsServiceImplTest {
         when(serverProperties.getBpEnrolmentReportContainerName()).thenReturn("bp-container");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = BPReportsServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     private void mockSameOrgUser(String userId, String orgId) {
         doAnswer(invocation -> {

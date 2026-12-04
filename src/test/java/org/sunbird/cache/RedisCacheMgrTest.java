@@ -37,7 +37,7 @@ class RedisCacheMgrTest {
     private RedisCacheMgr redisCacheMgr;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         redisCacheMgr = new RedisCacheMgr(jedisPool, jedisDataPopulationPool, jedisUserInsightsPool, cbExtServerProperties);
 

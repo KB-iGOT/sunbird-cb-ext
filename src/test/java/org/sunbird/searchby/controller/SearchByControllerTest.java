@@ -27,7 +27,7 @@ class SearchByControllerTest {
     private SearchByController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new SearchByController(searchByService);
     }

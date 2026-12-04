@@ -50,7 +50,7 @@ class WallOfFameServiceImplTest {
     private WallOfFameServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new WallOfFameServiceImpl(cassandraOperation, accessTokenValidator, properties, redisCacheMgr,
                 new ObjectMapper(), leaderboardRepository, slwMdoTopLearnerRepository, slwMdoLeaderBoardRepository);

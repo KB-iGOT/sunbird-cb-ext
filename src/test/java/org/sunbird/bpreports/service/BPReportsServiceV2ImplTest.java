@@ -554,7 +554,7 @@ class BPReportsServiceV2ImplTest {
         return batchDetails;
     }
 
-    private void stubBatchDetails(String courseId, String batchId, Map<String, Object> batchDetails) {
+    private void stubBatchDetails(Map<String, Object> batchDetails) {
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                 eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(Constants.TABLE_COURSE_BATCH), anyMap(), anyList()))
                 .thenReturn(Collections.singletonList(batchDetails));
@@ -562,7 +562,7 @@ class BPReportsServiceV2ImplTest {
 
     private void stubEnrolledUsersSinglePage(String batchId, List<WfStatusEntity> content) {
         Page<WfStatusEntity> page = new PageImpl<>(content, PageRequest.of(0, 100), content.size());
-        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), eq(PageRequest.of(0, 100))))
+        when(wfStatusEntityRepository.findByApplicationId(batchId, PageRequest.of(0, 100)))
                 .thenReturn(page);
     }
 
@@ -674,7 +674,7 @@ class BPReportsServiceV2ImplTest {
                 + "{\"" + Constants.NAME + "\":\"Instructor Two\"}]}";
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.singletonList(orgId),
                 "creator1", batchAttributes);
-        stubBatchDetails(courseId, batchId, batchDetails);
+        stubBatchDetails(batchDetails);
         stubReferenceDataLookups();
 
         // user1: fully populated profile, verified group/designation, cadre Yes, certificate issued
@@ -760,7 +760,7 @@ class BPReportsServiceV2ImplTest {
 
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
                 Collections.singletonList(contentOrgId), null, null);
-        stubBatchDetails(courseId, batchId, batchDetails);
+        stubBatchDetails(batchDetails);
         stubReferenceDataLookups();
 
         WfStatusEntity matchingUser = buildEntity("user1", Constants.APPROVED_UPPER_CASE, null, "Dept1");
@@ -807,7 +807,7 @@ class BPReportsServiceV2ImplTest {
         String batchAttributes = "{\"" + Constants.PROFILE_SURVEY_ID + "\":\"survey123\"}";
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.singletonList(orgId),
                 null, batchAttributes);
-        stubBatchDetails(courseId, batchId, batchDetails);
+        stubBatchDetails(batchDetails);
         stubReferenceDataLookups();
 
         WfStatusEntity user1 = buildEntity("user1", Constants.APPROVED_UPPER_CASE, null, "Dept1");
@@ -875,7 +875,7 @@ class BPReportsServiceV2ImplTest {
         String orgId = "org1";
 
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
-        stubBatchDetails(courseId, batchId, batchDetails);
+        stubBatchDetails(batchDetails);
         stubReferenceDataLookups();
 
         WfStatusEntity user1 = buildEntity("user1", Constants.APPROVED_UPPER_CASE, null, "Dept1");
@@ -907,7 +907,7 @@ class BPReportsServiceV2ImplTest {
         String orgId = "org1";
 
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
-        stubBatchDetails(courseId, batchId, batchDetails);
+        stubBatchDetails(batchDetails);
         stubReferenceDataLookups();
 
         WfStatusEntity user1 = buildEntity("user1", Constants.APPROVED_UPPER_CASE, null, "Dept1");
@@ -940,18 +940,18 @@ class BPReportsServiceV2ImplTest {
         when(serverProperties.getBpReportWfPageSize()).thenReturn(1);
 
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
-        stubBatchDetails(courseId, batchId, batchDetails);
+        stubBatchDetails(batchDetails);
         stubReferenceDataLookups();
 
         WfStatusEntity page0User = buildEntity("user1", Constants.APPROVED_UPPER_CASE, null, "Dept1");
         WfStatusEntity page1User = buildEntity("user2", Constants.REJECTED_UPPER_CASE, null, "Dept2");
         WfStatusEntity withdrawnUser = buildEntity("user3", Constants.WITHDRAWN, null, "Dept3");
 
-        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), eq(PageRequest.of(0, 1))))
+        when(wfStatusEntityRepository.findByApplicationId(batchId, PageRequest.of(0, 1)))
                 .thenReturn(new PageImpl<>(Collections.singletonList(page0User), PageRequest.of(0, 1), 3));
-        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), eq(PageRequest.of(1, 1))))
+        when(wfStatusEntityRepository.findByApplicationId(batchId, PageRequest.of(1, 1)))
                 .thenReturn(new PageImpl<>(Collections.singletonList(withdrawnUser), PageRequest.of(1, 1), 3));
-        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), eq(PageRequest.of(2, 1))))
+        when(wfStatusEntityRepository.findByApplicationId(batchId, PageRequest.of(2, 1)))
                 .thenReturn(new PageImpl<>(Collections.singletonList(page1User), PageRequest.of(2, 1), 3));
 
         when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),

@@ -58,7 +58,7 @@ class PeerValidationReportConsumerTest {
     private final List<File> createdFilesToClean = new ArrayList<>();
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new PeerValidationReportConsumer(serverProperties, mapper, cassandraOperation, indexerService,
                 storageService);
@@ -82,11 +82,6 @@ class PeerValidationReportConsumerTest {
         }
     }
 
-    private void setField(String name, Object value) throws Exception {
-        Field field = PeerValidationReportConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(consumer, value);
-    }
 
     @SuppressWarnings("unchecked")
     private List<String> getMessageBuffer() throws Exception {

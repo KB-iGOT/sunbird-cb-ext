@@ -62,7 +62,7 @@ class CustomSelfRegistrationServiceImplTest {
     private static final String DATE_TIME_FORMAT_PATTERN = "yyyy-MM-dd HH:mm:ss.SSS";
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new CustomSelfRegistrationServiceImpl(accessTokenValidator,
                 new com.fasterxml.jackson.databind.ObjectMapper(), serverProperties, storageService,
@@ -78,11 +78,6 @@ class CustomSelfRegistrationServiceImplTest {
         when(serverProperties.getUpdateOrgPath()).thenReturn("/update/org");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = CustomSelfRegistrationServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     @AfterEach
     void cleanUp() {

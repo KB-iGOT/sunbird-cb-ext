@@ -42,7 +42,7 @@ class AssessmentServiceV2ImplTest {
     private ObjectMapper realMapper;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         realMapper = new ObjectMapper();
         service = new AssessmentServiceV2Impl(assessUtilServ, serverProperties, kafkaProducer, assessmentRepository,
@@ -57,11 +57,6 @@ class AssessmentServiceV2ImplTest {
         when(serverProperties.getAssessmentSubmitTopic()).thenReturn("assessment-submit-topic");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentServiceV2Impl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     private Map<String, Object> buildSection() {
         Map<String, Object> section = new HashMap<>();

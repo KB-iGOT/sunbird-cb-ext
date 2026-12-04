@@ -9,7 +9,6 @@ import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 
-import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -33,14 +32,8 @@ class ContentServiceImplTest {
     private RedisCacheMgr redisCacheMgr;
     private DataCacheMgr dataCacheMgr;
 
-    private static void setField(Object target, String name, Object value) throws Exception {
-        Field field = ContentServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
-
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         outboundRequestHandlerService = mock(OutboundRequestHandlerServiceImpl.class);
         serverConfig = new CbExtServerProperties();
         redisCacheMgr = mock(RedisCacheMgr.class);

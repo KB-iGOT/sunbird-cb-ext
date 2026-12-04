@@ -22,7 +22,7 @@ class UserMigrationControllerTest {
     private UserMigrationController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new UserMigrationController(userMigrationService);
     }

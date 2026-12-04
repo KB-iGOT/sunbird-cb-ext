@@ -31,16 +31,11 @@ class ProfileControllerTest {
     private ProfileController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new ProfileController(profileService);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = ProfileController.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(controller, value);
-    }
 
     private SBApiResponse okResponse() {
         SBApiResponse response = new SBApiResponse();

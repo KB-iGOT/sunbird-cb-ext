@@ -33,7 +33,7 @@ class StaffServiceImplTest {
     private StaffServiceImpl staffService;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         staffService = new StaffServiceImpl(cassandraOperation);
     }

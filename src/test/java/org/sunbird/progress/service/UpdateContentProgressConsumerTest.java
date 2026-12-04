@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -169,18 +168,18 @@ class UpdateContentProgressConsumerTest {
 
     @Test
     void updateContentProgressConsumer_blankValue_noProcessing() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", "");
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", "");
 
-        consumer.updateContentProgressConsumer(record);
+        consumer.updateContentProgressConsumer(recordMap);
 
         verifyNoInteractions(outboundReqService);
     }
 
     @Test
     void updateContentProgressConsumer_nullValue_noProcessing() {
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", null);
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", null);
 
-        consumer.updateContentProgressConsumer(record);
+        consumer.updateContentProgressConsumer(recordMap);
 
         verifyNoInteractions(outboundReqService);
     }
@@ -188,10 +187,10 @@ class UpdateContentProgressConsumerTest {
     @Test
     void updateContentProgressConsumer_valueAccessThrows_isCaughtAndLogged() {
         @SuppressWarnings("unchecked")
-        ConsumerRecord<String, String> record = mock(ConsumerRecord.class);
-        when(record.value()).thenThrow(new RuntimeException("boom"));
+        ConsumerRecord<String, String> recordMap = mock(ConsumerRecord.class);
+        when(recordMap.value()).thenThrow(new RuntimeException("boom"));
 
-        assertDoesNotThrow(() -> consumer.updateContentProgressConsumer(record));
+        assertDoesNotThrow(() -> consumer.updateContentProgressConsumer(recordMap));
         verifyNoInteractions(outboundReqService);
     }
 
@@ -203,9 +202,9 @@ class UpdateContentProgressConsumerTest {
         when(outboundReqService.fetchResultUsingPatch(anyString(), any(), anyMap())).thenReturn(patchResponse);
 
         String json = buildRequestJson(buildContent("batch1", "course1"));
-        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic", 0, 0, "key", json);
+        ConsumerRecord<String, String> recordMap = new ConsumerRecord<>("topic", 0, 0, "key", json);
 
-        consumer.updateContentProgressConsumer(record);
+        consumer.updateContentProgressConsumer(recordMap);
 
         verify(outboundReqService, timeout(2000)).fetchResultUsingPatch(anyString(), any(), anyMap());
     }
@@ -364,7 +363,8 @@ class UpdateContentProgressConsumerTest {
         when(configuration.getLmsServiceHost()).thenReturn("http://lms");
         when(configuration.getLmsUserSearchEndPoint()).thenReturn("/search");
 
-        assertThrows(RuntimeException.class, () -> consumer.getUserDetails(Collections.singleton("user1")));
+        Set<String> userIds = Collections.singleton("user1");
+        assertThrows(RuntimeException.class, () -> consumer.getUserDetails(userIds));
     }
 
     // ---------- sendNotificationToLearner (private) ----------

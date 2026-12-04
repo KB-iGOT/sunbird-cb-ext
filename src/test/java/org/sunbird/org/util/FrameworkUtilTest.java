@@ -43,7 +43,7 @@ class FrameworkUtilTest {
     private Sheet sheet;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         frameworkUtil = new FrameworkUtil(redisCacheMgr, new ObjectMapper(), serverProperties, outboundRequestHandler);
 

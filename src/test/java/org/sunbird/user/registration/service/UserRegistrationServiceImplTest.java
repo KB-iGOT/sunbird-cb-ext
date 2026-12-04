@@ -49,7 +49,7 @@ class UserRegistrationServiceImplTest {
     private UserRegistrationServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new UserRegistrationServiceImpl(serverProperties, indexerService, kafkaProducer,
                 outboundRequestHandlerService, null, userUtilityService, redisCacheMgr, extOrgService,

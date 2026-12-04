@@ -27,7 +27,7 @@ class MandatoryContentControllerTest {
     private MandatoryContentController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new MandatoryContentController(service);
     }

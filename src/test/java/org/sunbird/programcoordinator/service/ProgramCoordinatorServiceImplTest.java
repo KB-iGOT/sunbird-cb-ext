@@ -309,7 +309,7 @@ class ProgramCoordinatorServiceImplTest {
     }
 
     @Test
-    void list_cacheMiss_fetchesFromUserUtilityServiceAndCaches() throws Exception {
+    void list_cacheMiss_fetchesFromUserUtilityServiceAndCaches() {
         Map<String, Object> innerRequest = new HashMap<>();
         innerRequest.put(Constants.OFFSET, 0);
         Map<String, Object> requestMap = new HashMap<>();
@@ -327,7 +327,7 @@ class ProgramCoordinatorServiceImplTest {
         SBApiResponse response = service.list("prog1", requestMap, "token");
 
         assertEquals(HttpStatus.OK, response.getResponseCode());
-        verify(redisCacheMgr).putCache(eq(Constants.PC_USER_PROFILE_CACHE_KEY + userId), eq(profile), eq(3600));
+        verify(redisCacheMgr).putCache(Constants.PC_USER_PROFILE_CACHE_KEY + userId, profile, 3600);
     }
 
     @Test

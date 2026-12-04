@@ -76,11 +76,6 @@ class OrgHierarchyBulkUploadConsumerTest {
         }
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = OrgHierarchyBulkUploadConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(consumer, value);
-    }
 
     @SuppressWarnings("unchecked")
     private <T> T invoke(String methodName, Class<?>[] paramTypes, Object... args) throws Exception {

@@ -47,7 +47,7 @@ class MandatoryContentServiceImplTest {
     private MandatoryContentServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new MandatoryContentServiceImpl(outboundReqService, cbExtServerProperties, cassandraOperation,
                 userUtilService, contentService);
@@ -58,11 +58,6 @@ class MandatoryContentServiceImplTest {
         when(cbExtServerProperties.getBatchEnrolmentReturnSize()).thenReturn(100);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = MandatoryContentServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     // ---------- getMandatoryContentStatusForUser ----------
 

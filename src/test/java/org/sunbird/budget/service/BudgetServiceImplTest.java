@@ -32,7 +32,7 @@ class BudgetServiceImplTest {
     private BudgetServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new BudgetServiceImpl(cassandraOperation);
     }

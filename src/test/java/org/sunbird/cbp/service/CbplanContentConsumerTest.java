@@ -42,7 +42,7 @@ class CbplanContentConsumerTest {
     private CbplanContentConsumer consumer;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new CbplanContentConsumer(configuration, outboundReqService, new ObjectMapper(),
                 cassandraOperation, userService);
@@ -55,11 +55,6 @@ class CbplanContentConsumerTest {
         when(configuration.getCbplanContentRequestTemplate()).thenReturn("template1");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = CbplanContentConsumer.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(consumer, value);
-    }
 
     private Object invokePrivate(String methodName, Class<?>[] paramTypes, Object... args) throws Exception {
         Method method = CbplanContentConsumer.class.getDeclaredMethod(methodName, paramTypes);

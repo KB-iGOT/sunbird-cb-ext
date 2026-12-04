@@ -1025,7 +1025,7 @@ class StorageServiceImplTest {
     // ---------------- finalize() ----------------
 
     @Test
-    void finalize_closesStorageServiceContext() throws Exception {
+    void finalize_closesStorageServiceContext() {
         service.finalize();
         org.mockito.Mockito.verify(baseStorageService).closeContext();
     }

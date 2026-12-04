@@ -48,7 +48,7 @@ class AssessmentServiceV4ImplTest {
     private ObjectMapper realMapper;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         realMapper = new ObjectMapper();
         service = new AssessmentServiceV4Impl(
@@ -441,13 +441,13 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(buildHierarchy("QUML Assessment"));
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
         Map<String, Object> savedQuestionSet = new HashMap<>();
         savedQuestionSet.put("foo", "bar");
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(savedQuestionSet));
-        existingData.add(record);
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(savedQuestionSet));
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -465,10 +465,10 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(buildHierarchy("QUML Assessment"));
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        record.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.SUBMITTED);
+        recordMap.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
         when(assessUtilServ.validateContextLocking(anyMap(), any(), any(), anyString())).thenReturn("");
@@ -488,10 +488,10 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(buildHierarchy("QUML Assessment"));
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        record.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.SUBMITTED);
+        recordMap.put(Constants.END_TIME, new java.util.Date(System.currentTimeMillis() + 100000));
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
         when(assessUtilServ.validateContextLocking(anyMap(), any(), any(), anyString())).thenReturn("locked");
@@ -540,9 +540,9 @@ class AssessmentServiceV4ImplTest {
         userQuestionSet.put(Constants.CHILDREN, sections);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(userQuestionSet));
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, realMapper.writeValueAsString(userQuestionSet));
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -762,10 +762,10 @@ class AssessmentServiceV4ImplTest {
         String savedQuestionSetJson = realMapper.writeValueAsString(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.START_TIME, new java.util.Date());
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.START_TIME, new java.util.Date());
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -815,9 +815,9 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(hierarchy);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.SUBMITTED);
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -856,9 +856,9 @@ class AssessmentServiceV4ImplTest {
                 .thenReturn(hierarchy);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -912,10 +912,10 @@ class AssessmentServiceV4ImplTest {
         String savedQuestionSetJson = realMapper.writeValueAsString(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 
@@ -986,10 +986,10 @@ class AssessmentServiceV4ImplTest {
         String savedQuestionSetJson = realMapper.writeValueAsString(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJson);
+        existingData.add(recordMap);
         when(assessUtilServ.readUserSubmittedAssessmentRecords(anyString(), anyString()))
                 .thenReturn(existingData);
 

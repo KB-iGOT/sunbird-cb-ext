@@ -46,7 +46,7 @@ class AssessmentServiceImplTest {
     private AssessmentServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new AssessmentServiceImpl(repository, contentService, userUtilService, assessUtilServ,
                 outboundRequestHandlerService, extServerProperties, redisCacheMgr);
@@ -76,8 +76,9 @@ class AssessmentServiceImplTest {
     void submitAssessment_invalidUserThrowsBadRequestException() {
         when(userUtilService.validateUser(anyString(), anyString())).thenReturn(false);
 
+        AssessmentSubmissionDTO submission = buildSubmission(true, "c1", "title1");
         assertThrows(BadRequestException.class,
-                () -> service.submitAssessment("rootOrg1", buildSubmission(true, "c1", "title1"), "user1"));
+                () -> service.submitAssessment("rootOrg1", submission, "user1"));
     }
 
     @Test
@@ -124,13 +125,13 @@ class AssessmentServiceImplTest {
     // ---------- getAssessmentByContentUser ----------
 
     private Map<String, Object> dbRecord(String resultPercent, int correct, int incorrect, int notAnswered, Object ts) {
-        Map<String, Object> record = new HashMap<>();
-        record.put("result_percent", resultPercent);
-        record.put("correct_count", correct);
-        record.put("incorrect_count", incorrect);
-        record.put("not_answered_count", notAnswered);
-        record.put("ts_created", ts);
-        return record;
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put("result_percent", resultPercent);
+        recordMap.put("correct_count", correct);
+        recordMap.put("incorrect_count", incorrect);
+        recordMap.put("not_answered_count", notAnswered);
+        recordMap.put("ts_created", ts);
+        return recordMap;
     }
 
     @Test

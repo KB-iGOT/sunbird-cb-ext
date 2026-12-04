@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -105,9 +104,9 @@ class NonGovtUserBulkUploadServiceImplTest {
     @Test
     void bulkUploadNonGovtUsers_previousUploadInProgressReturnsTooManyRequests() {
         List<Map<String, Object>> existing = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, "IN-PROGRESS");
-        existing.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, "IN-PROGRESS");
+        existing.add(recordMap);
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
                 .thenReturn(existing);
 

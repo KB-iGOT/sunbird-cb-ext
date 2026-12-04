@@ -19,7 +19,7 @@ class EncryptionServiceTest {
     private EncryptionService encryptionService;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         encryptionService = new EncryptionService(serverProperties);
     }

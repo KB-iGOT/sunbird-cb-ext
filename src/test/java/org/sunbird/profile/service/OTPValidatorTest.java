@@ -31,7 +31,7 @@ class OTPValidatorTest {
     private OTPValidator otpValidator;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         otpValidator = new OTPValidator(serverConfig, outboundRequestHandlerService);
 

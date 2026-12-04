@@ -24,7 +24,7 @@ class PeerValidationStorageControllerTest {
     private PeerValidationStorageController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new PeerValidationStorageController(peerValidationFileService);
     }

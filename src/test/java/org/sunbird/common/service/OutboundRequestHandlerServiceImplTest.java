@@ -33,7 +33,7 @@ class OutboundRequestHandlerServiceImplTest {
     private RestTemplate restTemplate;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         // Enable debug logging for the service's logger so the isDebugEnabled() branches
         // (captured once at CbExtLogger construction time, below) are exercised too.
         Configurator.setLevel(OutboundRequestHandlerServiceImpl.class.getName(), Level.DEBUG);

@@ -51,7 +51,7 @@ class ContentProgressServiceImplTest {
     private ContentProgressServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new ContentProgressServiceImpl(cbExtServerProperties, kafkaProducer, cassandraOperation,
                 userUtilityService, new com.fasterxml.jackson.databind.ObjectMapper(), contentServiceImpl);

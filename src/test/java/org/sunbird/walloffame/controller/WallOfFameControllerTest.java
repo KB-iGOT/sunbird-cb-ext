@@ -25,7 +25,7 @@ class WallOfFameControllerTest {
     private WallOfFameController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new WallOfFameController(wallOfFameService);
     }

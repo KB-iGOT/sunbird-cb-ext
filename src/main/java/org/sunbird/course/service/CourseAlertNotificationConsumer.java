@@ -37,13 +37,9 @@ public CourseAlertNotificationConsumer(
 		try {
 			if (StringUtils.isNoneBlank(value)) {
 				if (value.equalsIgnoreCase(serverProperties.getIncompleteCourseAlertMessageKey())) {
-					CompletableFuture.runAsync(() -> {
-						incompleteCourseService.initiateCourseReminderEmail();
-					});
+					CompletableFuture.runAsync(incompleteCourseService::initiateCourseReminderEmail);
 				} else if (value.equalsIgnoreCase(serverProperties.getLatestCourseAlertMessageKey())) {
-					CompletableFuture.runAsync(() -> {
-						latestCourseService.initiateLatestCourseAlertEmail();
-					});
+					CompletableFuture.runAsync(latestCourseService::initiateLatestCourseAlertEmail);
 				} else {
 					logger.error("The Email Switch for this property is off/Invalid Kafka Msg",
 							new Exception("The Email Switch for this property is off/Invalid Kafka Msg"));

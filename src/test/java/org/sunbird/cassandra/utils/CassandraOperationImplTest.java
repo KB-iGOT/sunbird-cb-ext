@@ -48,7 +48,7 @@ class CassandraOperationImplTest {
     private CassandraOperationImpl cassandraOperation;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         cassandraOperation = new CassandraOperationImpl(connectionManager);
         when(connectionManager.getSession(anyString())).thenReturn(session);
@@ -115,8 +115,8 @@ class CassandraOperationImplTest {
 
     @Test
     void insertRecord_success() throws Exception {
-        PreparedStatement __ps = mockPreparedStatementForEmptyBind();
-        when(session.prepare(anyString())).thenReturn(__ps);
+        PreparedStatement psMock = mockPreparedStatementForEmptyBind();
+        when(session.prepare(anyString())).thenReturn(psMock);
         when(session.execute(any(Statement.class))).thenReturn(mock(ResultSet.class));
 
         SBApiResponse response = cassandraOperation.insertRecord("ks", "tbl", new HashMap<>());
@@ -138,8 +138,8 @@ class CassandraOperationImplTest {
 
     @Test
     void insertBulkRecord_success() throws Exception {
-        PreparedStatement __ps = mockPreparedStatementForEmptyBind();
-        when(session.prepare(anyString())).thenReturn(__ps);
+        PreparedStatement psMock = mockPreparedStatementForEmptyBind();
+        when(session.prepare(anyString())).thenReturn(psMock);
         when(session.execute(any(Statement.class))).thenReturn(mock(ResultSet.class));
 
         List<Map<String, Object>> request = Collections.singletonList(new HashMap<>());
@@ -186,8 +186,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsByProperties_list_success() {
-        ResultSet __rs = mockResultSet(2);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(2);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put("col1", "val1");
         propertyMap.put("col2", Arrays.asList("a", "b"));
@@ -210,8 +210,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsByProperties_mapWithKey_success() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
 
         Map<String, Object> result = cassandraOperation.getRecordsByProperties("ks", "tbl", new HashMap<>(), Arrays.asList("col1"), "id");
 
@@ -231,8 +231,8 @@ class CassandraOperationImplTest {
 
     @Test
     void searchByWhereClause_withFields_success() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
 
         List<Map<String, Object>> result = cassandraOperation.searchByWhereClause("ks", "tbl", Arrays.asList("col1"), new Date());
 
@@ -241,8 +241,8 @@ class CassandraOperationImplTest {
 
     @Test
     void searchByWhereClause_withoutFields_success() {
-        ResultSet __rs = mockResultSet(0);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(0);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
 
         List<Map<String, Object>> result = cassandraOperation.searchByWhereClause("ks", "tbl", null, new Date());
 
@@ -253,15 +253,16 @@ class CassandraOperationImplTest {
     void searchByWhereClause_exceptionPropagates() {
         when(session.execute(any(Statement.class))).thenThrow(new RuntimeException("query failed"));
 
-        assertThrows(RuntimeException.class, () -> cassandraOperation.searchByWhereClause("ks", "tbl", null, new Date()));
+        Date date = new Date();
+        assertThrows(RuntimeException.class, () -> cassandraOperation.searchByWhereClause("ks", "tbl", null, date));
     }
 
     // ---------- getRecordsByPropertiesWithPagination ----------
 
     @Test
     void getRecordsByPropertiesWithPagination_success_withUpdatedOn() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put("col1", "val1");
 
@@ -273,8 +274,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsByPropertiesWithPagination_success_noUpdatedOn_noAllowFiltering() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
 
         Map<String, Object> result = cassandraOperation.getRecordsByPropertiesWithPagination(
                 "ks", "tbl", new HashMap<>(), null, 10, "", "id", false);
@@ -393,8 +394,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getAllRecords_success() {
-        ResultSet __rs = mockResultSet(2);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(2);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Map<String, String>> objectInfo = new HashMap<>();
 
         cassandraOperation.getAllRecords("ks", "tbl", Arrays.asList("col1"), "id", objectInfo);
@@ -432,8 +433,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsWithInClause_success() {
-        ResultSet __rs = mockResultSet(2);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(2);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put("col1", Arrays.asList("v1", "v2"));
         List<Map<String, Object>> propertyMaps = Collections.singletonList(propertyMap);
@@ -459,8 +460,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsByPropertiesWithoutFiltering_noLimitOverload_success() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put("col1", "val1");
 
@@ -472,8 +473,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsByPropertiesWithoutFiltering_withLimit_success() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put("col1", Arrays.asList("v1", "v2"));
 
@@ -497,8 +498,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getRecordsByPropertiesByKey_success() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
 
         Map<String, Object> result = cassandraOperation.getRecordsByPropertiesByKey(
                 "ks", "tbl", new HashMap<>(), null, "id");
@@ -520,8 +521,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getKarmaPointsRecordsByPropertiesWithPaginationList_success_withLimitDate() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put("col1", "val1");
 
@@ -533,8 +534,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getKarmaPointsRecordsByPropertiesWithPaginationList_success_noLimitDate() {
-        ResultSet __rs = mockResultSet(1);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSet(1);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
 
         List<Map<String, Object>> result = cassandraOperation.getKarmaPointsRecordsByPropertiesWithPaginationList(
                 "ks", "tbl", new HashMap<>(), null, 10, new Date(), "id", null);
@@ -571,8 +572,9 @@ class CassandraOperationImplTest {
     void getRecordCountWithUserId_exceptionPropagates() {
         when(session.execute(any(Statement.class))).thenThrow(new RuntimeException("count failed"));
 
+        Date date = new Date();
         assertThrows(RuntimeException.class,
-                () -> cassandraOperation.getRecordCountWithUserId("ks", "tbl", "user1", new Date()));
+                () -> cassandraOperation.getRecordCountWithUserId("ks", "tbl", "user1", date));
     }
 
     // ---------- getRecordByIdentifierWithPage ----------
@@ -633,8 +635,8 @@ class CassandraOperationImplTest {
 
     @Test
     void getCountOfRecordByIdentifier_success() {
-        ResultSet __rs = mockResultSetWithSingleColumn("system.count(fieldx)", 9L);
-        when(session.execute(any(Statement.class))).thenReturn(__rs);
+        ResultSet rsMock = mockResultSetWithSingleColumn("system.count(fieldx)", 9L);
+        when(session.execute(any(Statement.class))).thenReturn(rsMock);
         Map<String, Object> key = new HashMap<>();
         key.put("id", "1");
         key.put("tags", Arrays.asList("t1", "t2"));

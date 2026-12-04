@@ -47,7 +47,7 @@ class CbPlanServiceImplTest {
     private CbPlanServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new CbPlanServiceImpl(
                 accessTokenValidator,

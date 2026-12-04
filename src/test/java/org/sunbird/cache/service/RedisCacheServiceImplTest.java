@@ -27,7 +27,7 @@ class RedisCacheServiceImplTest {
     private RedisCacheServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new RedisCacheServiceImpl(redisCache);
     }

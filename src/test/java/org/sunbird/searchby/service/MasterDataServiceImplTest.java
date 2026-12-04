@@ -40,17 +40,12 @@ class MasterDataServiceImplTest {
     private MasterDataServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new MasterDataServiceImpl(cbExtServerProperties, new ObjectMapper(), outboundRequestHandlerService,
                 cassandraOperation, redisCacheMgr);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = MasterDataServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     // ---------------- getListPositions ----------------
 

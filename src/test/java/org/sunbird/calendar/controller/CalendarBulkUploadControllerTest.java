@@ -25,16 +25,11 @@ class CalendarBulkUploadControllerTest {
     private CalendarBulkUploadController controller;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new CalendarBulkUploadController(calendarBulkUploadService);
     }
 
-    private void setField(String name, Object value) throws Exception {
-        Field field = CalendarBulkUploadController.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(controller, value);
-    }
 
     @Test
     void bulkUploadCalendarEvent_success_returnsServiceResponseCode() {

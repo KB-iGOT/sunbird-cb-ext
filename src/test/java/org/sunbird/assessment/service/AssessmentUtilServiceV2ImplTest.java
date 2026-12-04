@@ -49,7 +49,7 @@ class AssessmentUtilServiceV2ImplTest {
     private ObjectMapper realMapper;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         realMapper = new ObjectMapper();
         service = new AssessmentUtilServiceV2Impl(
@@ -71,11 +71,6 @@ class AssessmentUtilServiceV2ImplTest {
         when(serverProperties.getContentReadEndPoint()).thenReturn("/content/read");
     }
 
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = AssessmentUtilServiceV2Impl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
-    }
 
     // ---------- builders ----------
 

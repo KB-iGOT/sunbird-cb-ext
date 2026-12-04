@@ -38,7 +38,7 @@ class TrendingServiceImplTest {
     private TrendingServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new TrendingServiceImpl(serverProperties, outboundRequestHandlerService, redisCacheMgr, contentService);
 

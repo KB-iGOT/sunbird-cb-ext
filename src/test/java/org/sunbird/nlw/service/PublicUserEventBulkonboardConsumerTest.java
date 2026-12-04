@@ -61,7 +61,7 @@ class PublicUserEventBulkonboardConsumerTest {
     private final List<File> createdFiles = new ArrayList<>();
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         consumer = new PublicUserEventBulkonboardConsumer(serverProperties, cassandraOperation, storageService,
                 outboundRequestHandlerService, certificateService, karmaPointsService);
