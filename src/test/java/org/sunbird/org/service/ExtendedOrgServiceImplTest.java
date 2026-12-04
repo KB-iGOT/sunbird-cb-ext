@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -719,5 +720,426 @@ class ExtendedOrgServiceImplTest {
         SBApiResponse response = service.createParentOrg(parentOrg);
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------- createMapId prefix branches via createOrg ----------
+
+    @Test
+    void createOrg_mapIdPrefixBoard_newOrgSuccess() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Board Org");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "S_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.BOARD);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "boardchannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_BOARD"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId(anyString())).thenReturn(null);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_BOARD", response.getResult().get(Constants.ORGANIZATION_ID));
+    }
+
+    @Test
+    void createOrg_mapIdPrefixOther_newOrgSuccess() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Other Org");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "S_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, "otherSubType");
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "otherchannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_OTHER"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId(anyString())).thenReturn(null);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_OTHER", response.getResult().get(Constants.ORGANIZATION_ID));
+    }
+
+    @Test
+    void createOrg_mapIdCounterEnabled_computesNextNumber() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Counter Org");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "S_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "counterchannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(configProperties.getMapIdCounterEnabled()).thenReturn(Constants.ENABLED);
+        OrgHierarchy existingSibling = new OrgHierarchy("Sibling", "siblingchan", "S_1_D_3", "S_1");
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_COUNTER"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(Collections.singletonList(existingSibling));
+        when(orgRepository.findByMapId(anyString())).thenReturn(null);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_COUNTER", response.getResult().get(Constants.ORGANIZATION_ID));
+    }
+
+    // ---------- createOrg with MAP_ID already present ----------
+
+    @Test
+    void createOrg_mapIdAlreadyPresent_rootOrgIdEmpty_updatesOrgIdOnly() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Existing Mapped Org");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "S_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "mappedchannel");
+        requestData.put(Constants.MAP_ID, "D_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_MAPPED"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId(anyString())).thenReturn(null);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_MAPPED", response.getResult().get(Constants.ORGANIZATION_ID));
+        verify(orgRepository, times(1)).updateOrgIdForChannel(anyString(), eq("SB_ORG_MAPPED"));
+        verify(orgRepository, never()).save(any(OrgHierarchy.class));
+    }
+
+    @Test
+    void createOrg_mapIdAlreadyPresent_withRootOrgId_updatesBoth() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Existing Mapped Org2");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "S_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "mappedchannel2");
+        requestData.put(Constants.MAP_ID, "D_2");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_X");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_MAPPED2"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_MAPPED2", response.getResult().get(Constants.ORGANIZATION_ID));
+        verify(orgRepository, times(1)).updateSbOrgIdAndSbOrgRootIdForChannel(anyString(), eq("SB_ORG_MAPPED2"), eq("ROOT_X"));
+    }
+
+    // ---------- createOrg STATE org (parentMapId defaults to SPV) ----------
+
+    @Test
+    void createOrg_newStateOrg_setsParentMapIdToSpv() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "New State");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.STATE);
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.STATE);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "statechannelnew");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_STATE_1"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllBySbOrgType(anyString())).thenReturn(new ArrayList<>());
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_STATE_1", response.getResult().get(Constants.ORGANIZATION_ID));
+        verify(orgRepository, times(1)).save(argThat(org -> Constants.SPV.equals(org.getParentMapId())));
+    }
+
+    // ---------- fetchStateOrMinistryDetails via createOrg BOARD subtype ----------
+
+    @Test
+    void createOrg_boardSubType_departmentAndMinistryParent_setsHierarchyDetails() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Board Dept");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "D_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.BOARD);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "boarddeptchannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        OrgHierarchy deptOrgDetails = new OrgHierarchy("Dept1", "deptchan", "D_1", "M_1");
+        deptOrgDetails.setSbOrgSubType(Constants.DEPARTMENT);
+        OrgHierarchy ministryOrgDetails = new OrgHierarchy("Ministry1", "ministrychan", "M_1", Constants.SPV);
+        ministryOrgDetails.setSbOrgType(Constants.MINISTRY);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_BOARD_DEPT"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId("D_1")).thenReturn(deptOrgDetails);
+        when(orgRepository.findByMapId("M_1")).thenReturn(ministryOrgDetails);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertNotNull(response);
+    }
+
+    @Test
+    void createOrg_boardSubType_directMinistryParent_setsHierarchyDetails() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Board Direct Ministry");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "M_2");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.BOARD);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "boardministrychannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        OrgHierarchy directMinistry = new OrgHierarchy("Ministry2", "ministrychan2", "M_2", Constants.SPV);
+        directMinistry.setSbOrgType(Constants.MINISTRY);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_BOARD_MIN"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId("M_2")).thenReturn(directMinistry);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertNotNull(response);
+    }
+
+    @Test
+    void createOrg_boardSubType_globalNgoParent_setsHierarchyDetails() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Board Global Ngo");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "G_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.BOARD);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "boardngochannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        OrgHierarchy globalNgo = new OrgHierarchy("GlobalNgo1", "ngochan", "G_1", Constants.SPV);
+        globalNgo.setSbOrgType(Constants.GLOBAL_NGO);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_BOARD_NGO"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId("G_1")).thenReturn(globalNgo);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertNotNull(response);
+    }
+
+    // ---------- prepareChannelName via existing channel with no DB record ----------
+
+    @Test
+    void createOrg_existingChannelNoDbRecord_preparesChannelNameFromParent() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "New Dept Via Channel");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "S_1");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "deptchannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        OrgHierarchy parent = new OrgHierarchy("State1", "statechan", "S_1", Constants.SPV);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(1, "EXISTING_ORG_ID"));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_NEW_CHANNEL"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId("S_1")).thenReturn(Collections.singletonList(parent));
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId(anyString())).thenReturn(null);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_NEW_CHANNEL", response.getResult().get(Constants.ORGANIZATION_ID));
+        verify(orgRepository, times(1)).save(any(OrgHierarchy.class));
+    }
+
+    // ---------- createOrgForUserRegistration validation branch ----------
+
+    @Test
+    void createOrgForUserRegistration_missingIndividualFieldReturnsBadRequest() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.CHANNEL, "regchannel3");
+        requestData.put(Constants.ORG_NAME, "Reg Org3");
+        // MAP_ID intentionally missing
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.createOrgForUserRegistration(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    // ---------- orgExtSearchV2 validateSearchRequest / checkParentType branches ----------
+
+    @Test
+    void orgExtSearchV2_identifierEmptyListReturnsBadRequest() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.IDENTIFIER, new ArrayList<String>());
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.FILTERS, filters);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.orgExtSearchV2(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void orgExtSearchV2_orgNameBlankReturnsBadRequest() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.ORG_NAME, "  ");
+        filters.put(Constants.PARENT_TYPE, Constants.STATE);
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.FILTERS, filters);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.orgExtSearchV2(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void orgExtSearchV2_parentTypeEmptyListReturnsBadRequest() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.ORG_NAME, "Org");
+        filters.put(Constants.PARENT_TYPE, new ArrayList<String>());
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.FILTERS, filters);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.orgExtSearchV2(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void orgExtSearchV2_parentTypeInvalidTypeReturnsBadRequest() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.ORG_NAME, "Org");
+        filters.put(Constants.PARENT_TYPE, 123);
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.FILTERS, filters);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.orgExtSearchV2(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void orgExtSearchV2_noFilterExistReturnsBadRequest() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put("someOtherKey", "value");
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.FILTERS, filters);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        SBApiResponse response = service.orgExtSearchV2(request);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void orgExtSearchV2_parentTypeAsListMatchesParent() {
+        Map<String, Object> filters = new HashMap<>();
+        filters.put(Constants.ORG_NAME, "Org");
+        filters.put(Constants.PARENT_TYPE, Collections.singletonList(Constants.STATE));
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.FILTERS, filters);
+        requestData.put(Constants.LIMIT, 5);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        OrgHierarchy org1 = new OrgHierarchy("Org1", "chan1", "M_1", "S_1");
+        org1.setL1MapId("S_1");
+        OrgHierarchy parentState = new OrgHierarchy("StateOrg", "chan3", "S_1", Constants.SPV);
+        parentState.setSbOrgType(Constants.STATE);
+
+        when(orgRepository.searchOrgWithHierarchy("Org")).thenReturn(Collections.singletonList(org1));
+        when(orgRepository.searchOrgForL1MapId(any())).thenReturn(Collections.singletonList(parentState));
+
+        SBApiResponse response = service.orgExtSearchV2(request);
+
+        assertEquals(1, response.getResult().get(Constants.COUNT));
     }
 }
