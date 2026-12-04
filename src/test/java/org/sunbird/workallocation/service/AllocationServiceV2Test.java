@@ -46,7 +46,6 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -575,7 +574,7 @@ class AllocationServiceV2Test {
     }
 
     @Test
-    void addWorkAllocation_withExistingRoleNoNewChild_keepsOldChildNodes() throws Exception {
+    void addWorkAllocation_withExistingRoleNoNewChild_keepsOldChildNodes() {
         when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
         when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
 
@@ -614,7 +613,7 @@ class AllocationServiceV2Test {
     }
 
     @Test
-    void addWorkAllocation_competencySizesMatch_updatesCompetencyDetails() throws Exception {
+    void addWorkAllocation_competencySizesMatch_updatesCompetencyDetails() {
         when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
         when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
 
@@ -639,7 +638,7 @@ class AllocationServiceV2Test {
     }
 
     @Test
-    void addWorkAllocation_withUserPosition_createsUserPosition() throws Exception {
+    void addWorkAllocation_withUserPosition_createsUserPosition() {
         when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
         when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
         when(allocationService.createUserPosition(anyString(), anyString())).thenReturn("positionId");
@@ -653,7 +652,7 @@ class AllocationServiceV2Test {
     }
 
     @Test
-    void updateWorkAllocation_withUserPosition_createsUserPosition() throws Exception {
+    void updateWorkAllocation_withUserPosition_createsUserPosition() {
         when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
         when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
         when(allocationService.createUserPosition(anyString(), anyString())).thenReturn("positionId");
