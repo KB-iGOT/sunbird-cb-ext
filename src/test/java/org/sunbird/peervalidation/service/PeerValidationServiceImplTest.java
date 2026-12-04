@@ -240,6 +240,90 @@ class PeerValidationServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
 
+    @Test
+    void initReportDownload_fetchRootOrgThrowsException_returnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyList()))
+                .thenThrow(new RuntimeException("db error"));
+
+        SBApiResponse response = service.initReportDownload("form1", "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.ERR_MSG_FETCH_ROOT_ORG_FAILED));
+    }
+
+    @Test
+    void initReportDownload_existingReportInProgress_returnsConflict() {
+        mockUserAndRole(Constants.MDO_ADMIN);
+
+        Map<String, Object> existingRecord = new HashMap<>();
+        existingRecord.put(Constants.STATUS, Constants.REPORT_STATUS_IN_PROGRESS);
+        existingRecord.put(Constants.DATE_CREATED_ON, new Date());
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.USER_SURVEY_REPORT), anyMap(), anyList()))
+                .thenReturn(Collections.singletonList(existingRecord));
+
+        SBApiResponse response = service.initReportDownload("form1", "token");
+
+        assertEquals(HttpStatus.CONFLICT, response.getResponseCode());
+    }
+
+    @Test
+    void initReportDownload_existingReportCheckThrows_continuesProcessing() throws Exception {
+        mockUserAndRole(Constants.MDO_ADMIN);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.USER_SURVEY_REPORT), anyMap(), anyList()))
+                .thenThrow(new RuntimeException("db down"));
+        SearchResponse esResponse = formFoundResponse("Form Title", "Org Name");
+        when(indexerService.getEsResult(anyString(), anyString(), any(), eq(ProjectUtil.ESIndexType.IGOT_ES)))
+                .thenReturn(esResponse);
+
+        SBApiResponse insertResp = new SBApiResponse();
+        insertResp.getResult().put("response", Constants.SUCCESS);
+        when(cassandraOperation.insertRecordWithTTL(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.USER_SURVEY_REPORT), anyMap(), anyInt()))
+                .thenReturn(insertResp);
+
+        SBApiResponse response = service.initReportDownload("form1", "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void initReportDownload_existingReportsNullCreatedOnAndOldCompleted_continuesProcessing() throws Exception {
+        mockUserAndRole(Constants.MDO_ADMIN);
+
+        Map<String, Object> nullCreatedOnRecord = new HashMap<>();
+        nullCreatedOnRecord.put(Constants.STATUS, Constants.REPORT_STATUS_COMPLETED);
+
+        Map<String, Object> oldCompletedRecord = new HashMap<>();
+        oldCompletedRecord.put(Constants.STATUS, Constants.REPORT_STATUS_COMPLETED);
+        oldCompletedRecord.put(Constants.DATE_CREATED_ON, new Date(System.currentTimeMillis() - (48L * 60 * 60 * 1000)));
+
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.USER_SURVEY_REPORT), anyMap(), anyList()))
+                .thenReturn(java.util.Arrays.asList(nullCreatedOnRecord, oldCompletedRecord));
+
+        SearchResponse esResponse = noHitsResponse();
+        when(indexerService.getEsResult(anyString(), anyString(), any(), eq(ProjectUtil.ESIndexType.IGOT_ES)))
+                .thenReturn(esResponse);
+
+        SBApiResponse response = service.initReportDownload("form1", "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.ERR_MSG_FORM_NOT_FOUND, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void initReportDownload_getFormDataThrowsException_returnsFormNotFound() throws Exception {
+        mockUserAndRole(Constants.MDO_ADMIN);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.USER_SURVEY_REPORT), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+        when(indexerService.getEsResult(anyString(), anyString(), any(), eq(ProjectUtil.ESIndexType.IGOT_ES)))
+                .thenThrow(new RuntimeException("es down"));
+
+        SBApiResponse response = service.initReportDownload("form1", "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.ERR_MSG_FORM_NOT_FOUND, response.getParams().getErrmsg());
+    }
+
     // ---------- listReportDownloads ----------
 
     @Test

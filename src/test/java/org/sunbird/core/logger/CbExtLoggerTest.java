@@ -84,4 +84,34 @@ class CbExtLoggerTest {
     void fatalWithExceptionHavingNullMessageStillLogs() {
         assertDoesNotThrow(() -> logger.fatal(new RuntimeException()));
     }
+
+    @Test
+    void errorFallsBackToTemplatedLoggingWhenJsonSerializationFails() {
+        assertDoesNotThrow(() -> logger.error(new FlakyMessageException()));
+    }
+
+    @Test
+    void fatalFallsBackToTemplatedLoggingWhenJsonSerializationFails() {
+        assertDoesNotThrow(() -> logger.fatal(new FlakyMessageException()));
+    }
+
+    /**
+     * Throws on the first call to getMessage() (forcing the ObjectMapper
+     * serialization in CbExtLogger's try block to fail and exercising the
+     * catch-block fallback logging), then returns normally on any later call
+     * (so the fallback logging itself, which also reads getMessage(), does not
+     * throw again and escape the method under test).
+     */
+    private static final class FlakyMessageException extends Exception {
+        private boolean thrown = false;
+
+        @Override
+        public synchronized String getMessage() {
+            if (!thrown) {
+                thrown = true;
+                throw new IllegalStateException("boom-on-first-getMessage");
+            }
+            return "boom message";
+        }
+    }
 }

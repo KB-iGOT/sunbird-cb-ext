@@ -22,6 +22,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -498,5 +499,66 @@ class CatalogServiceImplTest {
 
         SBApiResponse response = service.createSubSector(request);
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------------- validateSectorCreateReq (missing-param branches via createSector) ----------------
+
+    @Test
+    void createSector_missingNameOnly_returnsBadRequestWithMissingParamsMsg() {
+        Map<String, Object> request = new HashMap<>();
+        Map<String, Object> req = new HashMap<>();
+        req.put(Constants.IMG_URL_KEY, "img.png");
+        request.put(Constants.REQUEST, req);
+
+        SBApiResponse response = service.createSector(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.NAME));
+    }
+
+    @Test
+    void createSector_missingImgUrlOnly_returnsBadRequestWithMissingParamsMsg() {
+        Map<String, Object> request = new HashMap<>();
+        Map<String, Object> req = new HashMap<>();
+        req.put(Constants.NAME, "Sector Y");
+        request.put(Constants.REQUEST, req);
+
+        SBApiResponse response = service.createSector(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.IMG_URL_KEY));
+    }
+
+    // ---------------- validateSubSectorCreateReq (missing-param branches via createSubSector) ----------------
+
+    @Test
+    void createSubSector_missingIdentifierOnly_returnsBadRequest() {
+        List<Map<String, Object>> subSectors = new ArrayList<>();
+        Map<String, Object> sub = new HashMap<>();
+        sub.put(Constants.NAME, "sub1");
+        subSectors.add(sub);
+
+        Map<String, Object> request = new HashMap<>();
+        Map<String, Object> req = new HashMap<>();
+        req.put(Constants.SUB_SECTORS, subSectors);
+        request.put(Constants.REQUEST, req);
+
+        SBApiResponse response = service.createSubSector(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.IDENTIFIER));
+    }
+
+    @Test
+    void createSubSector_missingSubSectors_returnsBadRequest() {
+        Map<String, Object> request = new HashMap<>();
+        Map<String, Object> req = new HashMap<>();
+        req.put(Constants.IDENTIFIER, "fwk_cat_sector1");
+        request.put(Constants.REQUEST, req);
+
+        SBApiResponse response = service.createSubSector(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.SUB_SECTORS));
     }
 }

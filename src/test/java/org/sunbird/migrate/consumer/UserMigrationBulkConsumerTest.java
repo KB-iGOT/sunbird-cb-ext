@@ -43,6 +43,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -1051,5 +1052,71 @@ class UserMigrationBulkConsumerTest {
         Object ancestorTrue = invokePrivate("isAncestor",
                 new Class[]{String.class, String.class, Map.class}, "orgX", "orgY", ancestorMap);
         assertEquals(true, ancestorTrue);
+    }
+
+    // ================= additional coverage: private helper edge cases =================
+
+    @Test
+    void getOrgDetails_cachesResultAndSkipsSecondCassandraLookup() throws Exception {
+        Map<String, Map<String, Object>> orgCache = new HashMap<>();
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put(Constants.CHANNEL, "Cached Channel");
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Object first = invokePrivate("getOrgDetails", new Class[]{String.class, Map.class}, "org1", orgCache);
+        Object second = invokePrivate("getOrgDetails", new Class[]{String.class, Map.class}, "org1", orgCache);
+
+        assertEquals(orgRecord, first);
+        assertEquals(orgRecord, second);
+        verify(cassandraOperation, times(1)).getRecordsByProperties(anyString(), anyString(), anyMap(), isNull());
+    }
+
+    @Test
+    void getOrgDetails_emptyCassandraResultReturnsEmptyMapWithoutCaching() throws Exception {
+        Map<String, Map<String, Object>> orgCache = new HashMap<>();
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), isNull()))
+                .thenReturn(Collections.emptyList());
+
+        Object result = invokePrivate("getOrgDetails", new Class[]{String.class, Map.class}, "orgMissing", orgCache);
+
+        assertTrue(((Map<?, ?>) result).isEmpty());
+        assertTrue(orgCache.isEmpty());
+    }
+
+    @Test
+    void isValidOrgInFramework_trueWhenOrgIsChildOfAnotherEntry() throws Exception {
+        Map<String, Set<String>> hierarchyMap = new HashMap<>();
+        hierarchyMap.put("org1", new HashSet<>(Collections.singletonList("org2")));
+
+        Object foundAsChild = invokePrivate("isValidOrgInFramework", new Class[]{String.class, Map.class}, "org2", hierarchyMap);
+        Object notFound = invokePrivate("isValidOrgInFramework", new Class[]{String.class, Map.class}, "org9", hierarchyMap);
+
+        assertEquals(true, foundAsChild);
+        assertEquals(false, notFound);
+    }
+
+    @Test
+    void findForwardPath_cycleInHierarchyDoesNotLoopForever() throws Exception {
+        Map<String, Set<String>> hierarchyMap = new HashMap<>();
+        hierarchyMap.put("org1", new HashSet<>(Collections.singletonList("org2")));
+        hierarchyMap.put("org2", new HashSet<>(Collections.singletonList("org1")));
+        Set<String> visited = new HashSet<>();
+
+        Object found = invokePrivate("findForwardPath",
+                new Class[]{String.class, String.class, Map.class, Set.class}, "org1", "orgMissing", hierarchyMap, visited);
+
+        assertEquals(false, found);
+    }
+
+    @Test
+    void getUserByEmailAndOrg_nonOkResponseCodeReturnsNull() throws Exception {
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.RESPONSE_CODE, "SERVER_ERROR");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), any(), isNull())).thenReturn(response);
+
+        Object result = invokePrivate("getUserByEmailAndOrg", new Class[]{String.class, String.class}, "user@example.com", "org1");
+
+        assertNull(result);
     }
 }

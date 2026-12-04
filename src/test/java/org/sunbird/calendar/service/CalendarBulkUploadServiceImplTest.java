@@ -191,6 +191,32 @@ class CalendarBulkUploadServiceImplTest {
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
 
+    @Test
+    void bulkUploadCalendarEvent_existingRecordsNotInProgress_proceedsWithUpload() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> completedRecord = new HashMap<>();
+        completedRecord.put(Constants.STATUS, Constants.SUCCESSFUL_UPPERCASE);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(Arrays.asList(completedRecord));
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        uploadResponse.getResult().put(Constants.NAME, "f.xlsx");
+        uploadResponse.getResult().put("url", "http://file-url");
+        when(storageService.uploadFile(any(org.springframework.web.multipart.MultipartFile.class), anyString()))
+                .thenReturn(uploadResponse);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap())).thenReturn(insertResponse);
+
+        MockMultipartFile file = new MockMultipartFile("file", "f.xlsx", "application/octet-stream", new byte[]{1});
+
+        SBApiResponse response = service.bulkUploadCalendarEvent(file, "org1", "token", "channel1");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESSFUL, response.getParams().getStatus());
+    }
+
     // ---------- updateCalendarBulkUploadStatus ----------
 
     @Test

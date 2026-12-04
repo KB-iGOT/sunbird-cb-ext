@@ -214,6 +214,14 @@ class OutboundRequestHandlerServiceImplTest {
         assertEquals("status", result.get("error"));
     }
 
+    @Test
+    void fetchResultUsingPostThreeArgReturnsNullWhenErrorBodyUnparsable() {
+        when(restTemplate.postForObject(anyString(), any(), eq(Map.class)))
+                .thenThrow(clientErrorWithBody("not-json"));
+        Map<String, Object> result = service.fetchResultUsingPost("http://host/api", new HashMap<>(), null);
+        assertNull(result);
+    }
+
     /** A request bean whose getter throws, forcing Jackson to raise a JsonProcessingException. */
     public static class Unserializable {
         public String getValue() {

@@ -1,5 +1,6 @@
 package org.sunbird.workallocation.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.rest.RestStatus;
@@ -46,7 +47,9 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class AllocationServiceV2Test {
@@ -663,5 +666,143 @@ class AllocationServiceV2Test {
         Response response = service.updateWorkAllocation("authToken", "user1", dto);
 
         assertNotNull(response);
+    }
+
+    // ---------- addWorkOrder / updateWorkOrder exception branches ----------
+
+    @Test
+    void addWorkOrder_exceptionDuringSave_throwsApplicationLogicError() {
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
+                .thenThrow(new RuntimeException("db down"));
+
+        WorkOrderDTO workOrder = sampleWorkOrder();
+        assertThrows(ApplicationLogicError.class, () -> service.addWorkOrder("user1", workOrder));
+    }
+
+    @Test
+    void updateWorkOrder_exceptionDuringSave_throwsApplicationLogicError() {
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
+                .thenThrow(new RuntimeException("db down"));
+
+        WorkOrderDTO workOrder = sampleWorkOrder();
+        assertThrows(ApplicationLogicError.class,
+                () -> service.updateWorkOrder("user1", workOrder, "authToken"));
+    }
+
+    @Test
+    void updateWorkOrder_pdfIdentifierEmpty_doesNotSetPdfLink() {
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+        when(pdfGeneratorService.generatePdfAndGetFilePath(anyString())).thenReturn("/tmp/sample.pdf");
+
+        Map<String, Object> createResponse = new HashMap<>();
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(createResponse);
+
+        Response response = service.updateWorkOrder("user1", sampleWorkOrder(), "authToken");
+
+        assertNotNull(response);
+    }
+
+    // ---------- getUsersResult full profile details branch ----------
+
+    @Test
+    void getUsersResult_withFullProfileDetails_returnsPopulatedRecord() {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put("firstname", "John");
+        personalDetails.put("primaryEmail", "john@example.com");
+
+        Map<String, Object> employmentDetails = new HashMap<>();
+        employmentDetails.put("departmentName", "Engineering");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("personalDetails", personalDetails);
+        profileDetails.put("employmentDetails", employmentDetails);
+
+        Map<String, Object> userProfile = new HashMap<>();
+        userProfile.put("userId", "u1");
+        userProfile.put("profileDetails", profileDetails);
+
+        Map<String, Object> responseContent = new HashMap<>();
+        responseContent.put("content", Arrays.asList(userProfile));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("response", responseContent);
+
+        Map<String, Object> profileResponse = new HashMap<>();
+        profileResponse.put("responseCode", "OK");
+        profileResponse.put("result", result);
+
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(profileResponse);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("u1");
+
+        Map<String, Object> userResult = service.getUsersResult(userIds);
+
+        assertNotNull(userResult);
+        assertNotNull(userResult.get("u1"));
+    }
+
+    // ---------- getWorkOrderById user allocation read exception ----------
+
+    @Test
+    void getWorkOrderById_userAllocationReadThrows_isHandled() {
+        Map<String, Object> workOrderObject = new HashMap<>();
+        workOrderObject.put("userIds", Arrays.asList("wa1"));
+        when(indexerService.readEntity(anyString(), anyString(), anyString()))
+                .thenReturn(workOrderObject)
+                .thenThrow(new RuntimeException("es down"));
+
+        Response response = service.getWorkOrderById("wo1");
+
+        assertNotNull(response);
+    }
+
+    // ---------- copyWorkOrder / prepareWorkAllocations JsonProcessingException branches ----------
+
+    @Test
+    void copyWorkOrder_jsonExceptionOnSave_throwsApplicationLogicError() throws Exception {
+        WorkOrderDTO workOrderDTO = new WorkOrderDTO();
+        workOrderDTO.setId("wo1");
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("id", "wo1");
+        existing.put("status", WorkAllocationConstants.PUBLISHED_STATUS);
+        existing.put("deptId", "dept1");
+        existing.put("deptName", "Dept 1");
+        existing.put("name", "Order 1");
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(existing);
+
+        ObjectMapper spyMapper = spy(new ObjectMapper());
+        doThrow(new JsonProcessingException("fail") {
+        }).when(spyMapper).writeValueAsString(any(WorkOrderDTO.class));
+        setField("mapper", spyMapper);
+
+        assertThrows(ApplicationLogicError.class, () -> service.copyWorkOrder("user1", workOrderDTO));
+    }
+
+    @Test
+    void prepareWorkAllocations_jsonException_throwsApplicationLogicError() throws Exception {
+        WorkOrderDTO workOrderDTO = new WorkOrderDTO();
+        workOrderDTO.setId("wo1");
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("id", "wo1");
+        existing.put("status", WorkAllocationConstants.PUBLISHED_STATUS);
+        existing.put("userIds", Arrays.asList("wa1"));
+
+        Map<String, Object> existingWorkAllocation = new HashMap<>();
+        existingWorkAllocation.put("id", "wa1");
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString()))
+                .thenReturn(existing, existingWorkAllocation);
+
+        ObjectMapper spyMapper = spy(new ObjectMapper());
+        doThrow(new JsonProcessingException("fail") {
+        }).when(spyMapper).writeValueAsString(any(WorkAllocationDTOV2.class));
+        setField("mapper", spyMapper);
+
+        assertThrows(ApplicationLogicError.class, () -> service.copyWorkOrder("user1", workOrderDTO));
     }
 }

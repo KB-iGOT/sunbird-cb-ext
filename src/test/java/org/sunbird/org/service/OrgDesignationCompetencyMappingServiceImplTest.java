@@ -38,6 +38,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -884,6 +885,12 @@ class OrgDesignationCompetencyMappingServiceImplTest {
     void getCodeValue_noUnderscore_returnsWholeValue() throws Exception {
         String result = (String) invokePrivate("getCodeValue", new Class<?>[]{String.class}, "plainvalue");
         assertEquals("plainvalue", result);
+    }
+
+    @Test
+    void getCodeValue_endsWithUnderscore_returnsNull() throws Exception {
+        String result = (String) invokePrivate("getCodeValue", new Class<?>[]{String.class}, "do_12345_");
+        assertNull(result);
     }
 
     // ================= validateCompetencyHierarchy =================

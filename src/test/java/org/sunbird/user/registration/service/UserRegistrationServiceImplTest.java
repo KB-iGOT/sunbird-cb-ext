@@ -102,6 +102,33 @@ class UserRegistrationServiceImplTest {
     // test without a project-wide Mockito mock-maker config change (out of scope here).
 
     @Test
+    void registerUser_emailAndPhoneBothExistReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(true);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(true);
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.PHONE_NUMBER_EXIST_ERROR, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void registerUser_neitherEmailNorPhoneExist_esLookupFailureReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertNotNull(response.getParams().getErrmsg());
+    }
+
+    @Test
     void registerUser_exceptionDuringProcessingReturnsBadRequest() {
         UserRegistrationInfo info = validRegInfo();
         when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
@@ -210,6 +237,55 @@ class UserRegistrationServiceImplTest {
         SBApiResponse response = service.getDeptDetails();
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void getDeptDetails_cacheHitWithEmptyMapStillFetchesFromApi() {
+        when(redisCacheMgr.getCache(Constants.DEPARTMENT_LIST_CACHE_NAME)).thenReturn("{}");
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOrgSearchPath()).thenReturn("/org/search");
+
+        Map<String, Object> content = new HashMap<>();
+        content.put("identifier", "org1");
+        content.put("channel", "Channel1");
+        Map<String, Object> responseMap = new HashMap<>();
+        responseMap.put("count", 1);
+        responseMap.put("content", Collections.singletonList(content));
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put("response", responseMap);
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put("result", resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/org/search"), anyMap())).thenReturn(apiResponse);
+        when(serverProperties.getUserRegistrationDeptExcludeList()).thenReturn(Collections.singletonList("someOtherId"));
+        when(serverProperties.getMasterOrgListFileName()).thenReturn("non-existent-master-org-list.txt");
+
+        SBApiResponse response = service.getDeptDetails();
+
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+        assertNotNull(response.getResult().get(Constants.CONTENT));
+    }
+
+    @Test
+    void getDeptDetails_emptyOrgListReturnsInternalServerError() {
+        when(redisCacheMgr.getCache(Constants.DEPARTMENT_LIST_CACHE_NAME)).thenReturn(null);
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOrgSearchPath()).thenReturn("/org/search");
+
+        Map<String, Object> responseMap = new HashMap<>();
+        responseMap.put("count", 0);
+        responseMap.put("content", Collections.emptyList());
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put("response", responseMap);
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put("result", resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/org/search"), anyMap())).thenReturn(apiResponse);
+        when(serverProperties.getUserRegistrationDeptExcludeList()).thenReturn(Collections.emptyList());
+        when(serverProperties.getMasterOrgListFileName()).thenReturn("non-existent-master-org-list.txt");
+
+        SBApiResponse response = service.getDeptDetails();
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertNotNull(response.getParams().getErrmsg());
     }
 
     // ---------- generateOTP ----------
@@ -440,6 +516,22 @@ class UserRegistrationServiceImplTest {
         service.initiateCreateUserFlow("REG-1");
 
         verify(userUtilityService, never()).selfRegisterUser(any());
+    }
+
+    @Test
+    void initiateCreateUserFlow_customRegisterUserSucceeds() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("org1", "https://example.com/crp/1"));
+        when(userUtilityService.customRegisterUser(any())).thenReturn(true);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.NOT_FOUND);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService).customRegisterUser(any());
+        verify(userUtilityService, never()).selfRegisterUser(any());
+        verify(indexerService).updateEntity(anyString(), anyString(), eq("REG-1"), anyMap());
     }
 
     @Test

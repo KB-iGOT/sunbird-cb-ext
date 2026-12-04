@@ -44,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -2928,7 +2929,7 @@ class ProfileServiceImplTest {
     @Test
     void profileMDOAdminUpdate_personalDetailsEmailInvalid_returnsBadRequest() throws Exception {
         when(serverConfig.getUserFirstNameMaxLength()).thenReturn(50);
-        when(userUtilityService.emailValidation(eq("bademail"), eq(true))).thenReturn("Invalid email format.");
+        when(userUtilityService.emailValidation("bademail", true)).thenReturn("Invalid email format.");
         Map<String, Object> personalDetails = new HashMap<>();
         personalDetails.put(Constants.FIRSTNAME, "John");
         personalDetails.put(Constants.PRIMARY_EMAIL, "bademail");
@@ -2941,10 +2942,10 @@ class ProfileServiceImplTest {
     // ================= getOrgProfileForOrgId =================
 
     @Test
-    void getOrgProfileForOrgId_success_returnsMap() throws Exception {
+    void getOrgProfileForOrgId_success_returnsMap() {
         Map<String, Object> orgProfile = new HashMap<>();
         orgProfile.put(Constants.ORG_ID, "org1");
-        when(indexerService.readEntity(eq("org-index"), eq("profile-type"), eq("reg-code-1")))
+        when(indexerService.readEntity("org-index", "profile-type", "reg-code-1"))
                 .thenReturn(orgProfile);
 
         Map<String, Object> result = service.getOrgProfileForOrgId("reg-code-1");
@@ -2952,12 +2953,12 @@ class ProfileServiceImplTest {
     }
 
     @Test
-    void getOrgProfileForOrgId_exception_returnsNull() throws Exception {
-        when(indexerService.readEntity(eq("org-index"), eq("profile-type"), eq("reg-code-2")))
+    void getOrgProfileForOrgId_exception_returnsNull() {
+        when(indexerService.readEntity("org-index", "profile-type", "reg-code-2"))
                 .thenThrow(new RuntimeException("es error"));
 
         Map<String, Object> result = service.getOrgProfileForOrgId("reg-code-2");
-        assertTrue(result == null);
+        assertNull(result);
     }
 
     // ================= bulkUploadBySuperAdmin: additional branches =================
@@ -2978,7 +2979,7 @@ class ProfileServiceImplTest {
     }
 
     @Test
-    void bulkUploadBySuperAdmin_orgSearchContentEmpty_returnsError() throws Exception {
+    void bulkUploadBySuperAdmin_orgSearchContentEmpty_returnsError() {
         Map<String, Object> orgRecord = new HashMap<>();
         orgRecord.put(Constants.MINISTRY_OR_STATE_TYPE, Constants.MINISTRY);
         orgRecord.put(Constants.MINISTRY_STATE_ID, "org1");
@@ -3002,7 +3003,7 @@ class ProfileServiceImplTest {
     }
 
     @Test
-    void bulkUploadBySuperAdmin_childOrgMismatch_returnsError() throws Exception {
+    void bulkUploadBySuperAdmin_childOrgMismatch_returnsError() {
         Map<String, Object> orgRecord = new HashMap<>();
         orgRecord.put(Constants.MINISTRY_OR_STATE_TYPE, Constants.MINISTRY);
         orgRecord.put(Constants.MINISTRY_STATE_ID, "org1");

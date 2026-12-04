@@ -2,6 +2,7 @@ package org.sunbird.org.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -1231,5 +1232,246 @@ class OrgHierarchyBulkUploadConsumerTest {
         org.put(Constants.ID, id);
         org.put(Constants.ORG_NAME, name);
         return org;
+    }
+
+    // ---------------- updateAssociationsInFrameworkData (no-match branches) ----------------
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void updateAssociationsInFrameworkData_termsNull_doesNotThrow() throws Exception {
+        Map<String, Object> category = new HashMap<>();
+        category.put(Constants.NAME, "L1");
+        List<Map<String, Object>> frameworkData = new ArrayList<>();
+        frameworkData.add(category);
+        List<Map<String, Object>> associations = Collections.singletonList(new HashMap<>());
+
+        invoke("updateAssociationsInFrameworkData", new Class[]{List.class, String.class, String.class, List.class},
+                frameworkData, "L1", "c1", associations);
+
+        assertNull(category.get(Constants.TERMS));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void updateAssociationsInFrameworkData_noMatchingParentCode_doesNotUpdate() throws Exception {
+        List<Map<String, Object>> frameworkData = buildFrameworkData();
+        List<Map<String, Object>> associations = Collections.singletonList(new HashMap<>());
+
+        invoke("updateAssociationsInFrameworkData", new Class[]{List.class, String.class, String.class, List.class},
+                frameworkData, "L1", "nonMatchingCode", associations);
+
+        Map<String, Object> category = frameworkData.get(0);
+        List<Map<String, Object>> terms = (List<Map<String, Object>>) category.get(Constants.TERMS);
+        assertNull(terms.get(0).get(Constants.ASSOCIATIONS));
+    }
+
+    // ---------------- processBulkHierarchyUpload (row-processing exception & blank-row skip) ----------------
+
+    @Test
+    void processBulkHierarchyUpload_rowProcessingThrows_marksRowFailedWithExceptionMessage() throws Exception {
+        String fileName = "rowthrows-upload-" + System.nanoTime() + ".xlsx";
+        File file = writeWorkbookToLocalBasePath(fileName, java.util.Arrays.asList("L1"), java.util.Arrays.asList("TestOrg<org1>"));
+        try {
+            when(serverProperties.getKnowledgeMS()).thenReturn("http://km");
+            when(serverProperties.getFrameworkCopy()).thenReturn("/copy");
+            when(serverProperties.getOrgHierarchyMasterFramework()).thenReturn("masterFw");
+            when(serverProperties.getOrgHierarchyLevelCount()).thenReturn(1);
+            when(serverProperties.getKmBaseHost()).thenReturn("http://km2");
+            when(serverProperties.getKmFrameworkPublishPath()).thenReturn("/publish");
+            when(serverProperties.getMaxRetries()).thenReturn(0);
+            when(serverProperties.getLearningServiceVMBaseUrl()).thenReturn("http://learning");
+            when(serverProperties.getFrameworkRetireEndpointUrl()).thenReturn("/retire");
+
+            when(frameworkUtil.getMasterData(anyString())).thenThrow(new RuntimeException("boom"));
+
+            Map<String, Object> copyResult = new HashMap<>();
+            copyResult.put(Constants.NODE_ID, "fw123");
+            Map<String, Object> copyResp = new HashMap<>();
+            copyResp.put(Constants.RESPONSE_CODE, Constants.OK);
+            copyResp.put(Constants.RESULT, copyResult);
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/copy"), any(), any())).thenReturn(copyResp);
+
+            Map<String, Object> publishResp = new HashMap<>();
+            publishResp.put("responseCode", "OK");
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/publish"), any(), any())).thenReturn(publishResp);
+
+            when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(okUploadResponse());
+
+            HashMap<String, String> inputDataMap = new HashMap<>();
+            inputDataMap.put(Constants.FILE_NAME, fileName);
+            inputDataMap.put(Constants.FRAMEWORK_ID, "org1_master");
+            inputDataMap.put(Constants.IDENTIFIER, "ident1");
+            inputDataMap.put(Constants.CREATED_BY, "user1");
+
+            invoke("processBulkHierarchyUpload", new Class[]{HashMap.class}, inputDataMap);
+
+            ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+            verify(cassandraOperation).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+            assertEquals(Constants.FAILED_UPPERCASE, captor.getValue().get(Constants.STATUS));
+            assertEquals(1, captor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+        } finally {
+            file.delete();
+        }
+    }
+
+    @Test
+    void processBulkHierarchyUpload_blankDataRow_isSkippedFromCounts() throws Exception {
+        String fileName = "blankrow-upload-" + System.nanoTime() + ".xlsx";
+        File file = new File(Constants.LOCAL_BASE_PATH + fileName);
+        File parent = file.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            Sheet sheet = wb.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("L1");
+            Row blankRow = sheet.createRow(1);
+            blankRow.createCell(0).setCellType(CellType.BLANK);
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(file)) {
+                wb.write(fos);
+            }
+        }
+        try {
+            when(serverProperties.getKnowledgeMS()).thenReturn("http://km");
+            when(serverProperties.getFrameworkCopy()).thenReturn("/copy");
+            when(serverProperties.getOrgHierarchyMasterFramework()).thenReturn("masterFw");
+            when(serverProperties.getOrgHierarchyLevelCount()).thenReturn(1);
+            when(serverProperties.getKmBaseHost()).thenReturn("http://km2");
+            when(serverProperties.getKmFrameworkPublishPath()).thenReturn("/publish");
+            when(serverProperties.getMaxRetries()).thenReturn(0);
+            when(serverProperties.getLearningServiceVMBaseUrl()).thenReturn("http://learning");
+            when(serverProperties.getFrameworkRetireEndpointUrl()).thenReturn("/retire");
+
+            Map<String, Object> copyResult = new HashMap<>();
+            copyResult.put(Constants.NODE_ID, "fw123");
+            Map<String, Object> copyResp = new HashMap<>();
+            copyResp.put(Constants.RESPONSE_CODE, Constants.OK);
+            copyResp.put(Constants.RESULT, copyResult);
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/copy"), any(), any())).thenReturn(copyResp);
+
+            Map<String, Object> publishResp = new HashMap<>();
+            publishResp.put("responseCode", "OK");
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/publish"), any(), any())).thenReturn(publishResp);
+
+            when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(okUploadResponse());
+
+            HashMap<String, String> inputDataMap = new HashMap<>();
+            inputDataMap.put(Constants.FILE_NAME, fileName);
+            inputDataMap.put(Constants.FRAMEWORK_ID, "org1_master");
+            inputDataMap.put(Constants.IDENTIFIER, "ident1");
+            inputDataMap.put(Constants.CREATED_BY, "user1");
+
+            invoke("processBulkHierarchyUpload", new Class[]{HashMap.class}, inputDataMap);
+
+            verifyNoInteractions(frameworkUtil);
+            ArgumentCaptor<Map> captor = ArgumentCaptor.forClass(Map.class);
+            verify(cassandraOperation).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+            assertEquals(0, captor.getValue().get(Constants.TOTAL_RECORDS));
+        } finally {
+            file.delete();
+        }
+    }
+
+    // ---------------- uploadTheUpdatedFile ----------------
+
+    @Test
+    void uploadTheUpdatedFile_uploadFails_returnsFailedStatus() throws Exception {
+        File tempFile = File.createTempFile("org-hierarchy-upload-", ".xlsx");
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.createSheet("Sheet1");
+            when(serverProperties.getOrgHierarchyBulkUploadContainerName()).thenReturn("container");
+            when(serverProperties.getCloudContainerName()).thenReturn("cloud-container");
+            SBApiResponse failedResponse = new SBApiResponse();
+            failedResponse.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(failedResponse);
+
+            String status = invoke("uploadTheUpdatedFile", new Class[]{File.class, XSSFWorkbook.class}, tempFile, wb);
+            assertEquals(Constants.FAILED_UPPERCASE, status);
+        } finally {
+            tempFile.delete();
+        }
+    }
+
+    @Test
+    void uploadTheUpdatedFile_uploadSucceeds_returnsSuccessfulStatus() throws Exception {
+        File tempFile = File.createTempFile("org-hierarchy-upload-", ".xlsx");
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.createSheet("Sheet1");
+            when(serverProperties.getOrgHierarchyBulkUploadContainerName()).thenReturn("container");
+            when(serverProperties.getCloudContainerName()).thenReturn("cloud-container");
+            when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(okUploadResponse());
+
+            String status = invoke("uploadTheUpdatedFile", new Class[]{File.class, XSSFWorkbook.class}, tempFile, wb);
+            assertEquals(Constants.SUCCESSFUL_UPPERCASE, status);
+        } finally {
+            tempFile.delete();
+        }
+    }
+
+    // ---------------- processBulkHierarchyUpload (org update response branch) ----------------
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void processBulkHierarchyUpload_orgUpdateSucceeds_logsOrgUpdateResult() throws Exception {
+        String fileName = "orgupdate-upload-" + System.nanoTime() + ".xlsx";
+        File file = writeWorkbookToLocalBasePath(fileName, java.util.Arrays.asList("L1"), java.util.Arrays.asList("TestOrg<org1>"));
+        try {
+            when(serverProperties.getKnowledgeMS()).thenReturn("http://km");
+            when(serverProperties.getFrameworkCopy()).thenReturn("/copy");
+            when(serverProperties.getOrgHierarchyMasterFramework()).thenReturn("masterFw");
+            when(serverProperties.getOrgHierarchyLevelCount()).thenReturn(1);
+            when(serverProperties.getKmBaseHost()).thenReturn("http://km2");
+            when(serverProperties.getKmFrameworkPublishPath()).thenReturn("/publish");
+            when(serverProperties.getKmFrameworkTermCreatePath()).thenReturn("/term/create");
+            when(serverProperties.getMaxRetries()).thenReturn(0);
+            when(serverProperties.getLearningServiceVMBaseUrl()).thenReturn("http://learning");
+            when(serverProperties.getFrameworkRetireEndpointUrl()).thenReturn("/retire");
+            when(serverProperties.getSbUrl()).thenReturn("http://sb");
+            when(serverProperties.getUpdateOrgPath()).thenReturn("/update-org");
+
+            when(frameworkUtil.getMasterData(anyString())).thenReturn(
+                    Collections.singletonList(buildMasterOrg("org1", "TestOrg")));
+
+            Map<String, Object> copyResult = new HashMap<>();
+            copyResult.put(Constants.NODE_ID, "fw123");
+            Map<String, Object> copyResp = new HashMap<>();
+            copyResp.put(Constants.RESPONSE_CODE, Constants.OK);
+            copyResp.put(Constants.RESULT, copyResult);
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/copy"), any(), any())).thenReturn(copyResp);
+
+            Map<String, Object> publishResp = new HashMap<>();
+            publishResp.put("responseCode", "OK");
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/publish"), any(), any())).thenReturn(publishResp);
+
+            Map<String, Object> termCreateResult = new HashMap<>();
+            termCreateResult.put(Constants.NODE_ID, Collections.singletonList("node1"));
+            Map<String, Object> termCreateResp = new HashMap<>();
+            termCreateResp.put(Constants.RESPONSE_CODE, Constants.OK);
+            termCreateResp.put(Constants.RESULT, termCreateResult);
+            when(outboundRequestHandler.fetchResultUsingPost(contains("/term/create"), any(), any())).thenReturn(termCreateResp);
+
+            when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(okUploadResponse());
+
+            Map<String, Object> orgUpdateResult = new HashMap<>();
+            orgUpdateResult.put(Constants.RESPONSE, "org-updated");
+            Map<String, Object> orgUpdateResp = new HashMap<>();
+            orgUpdateResp.put(Constants.RESPONSE_CODE, Constants.OK);
+            orgUpdateResp.put(Constants.RESULT, orgUpdateResult);
+            when(outboundRequestHandler.fetchResultUsingPatch(anyString(), any(), any())).thenReturn(orgUpdateResp);
+
+            HashMap<String, String> inputDataMap = new HashMap<>();
+            inputDataMap.put(Constants.FILE_NAME, fileName);
+            inputDataMap.put(Constants.FRAMEWORK_ID, "org1_master");
+            inputDataMap.put(Constants.IDENTIFIER, "ident1");
+            inputDataMap.put(Constants.CREATED_BY, "user1");
+
+            invoke("processBulkHierarchyUpload", new Class[]{HashMap.class}, inputDataMap);
+
+            verify(outboundRequestHandler).fetchResultUsingPatch(anyString(), any(), any());
+            verify(outboundRequestHandler).fetchResultUsingDelete(anyString(), any(), anyMap());
+        } finally {
+            file.delete();
+        }
     }
 }

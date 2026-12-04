@@ -245,6 +245,30 @@ class OrgHierarchyForNewOrgConsumerTest {
         return resp;
     }
 
+    // ---------------- createTermAndPublishFrameworkHierarchy: additional blank-field branches ----------------
+
+    @Test
+    void createTerm_sbRootOrgIdBlank_returnsEarly() {
+        Map<String, String> input = new HashMap<>();
+        input.put(Constants.SB_ROOT_ORG_ID, "");
+        input.put(Constants.ORG_NAME, "OrgName1");
+        input.put(Constants.ORG_ID, "org1");
+
+        consumer.createTermAndPublishFrameworkHierarchy(input);
+        verifyNoInteractions(outboundRequestHandler);
+    }
+
+    @Test
+    void createTerm_orgIdBlank_returnsEarly() {
+        Map<String, String> input = new HashMap<>();
+        input.put(Constants.SB_ROOT_ORG_ID, "rootOrg1");
+        input.put(Constants.ORG_NAME, "OrgName1");
+        input.put(Constants.ORG_ID, "");
+
+        consumer.createTermAndPublishFrameworkHierarchy(input);
+        verifyNoInteractions(outboundRequestHandler);
+    }
+
     // ---------------- publishFramework ----------------
 
     @Test
@@ -253,6 +277,18 @@ class OrgHierarchyForNewOrgConsumerTest {
         when(serverProperties.getKmFrameworkPublishPath()).thenReturn("/publish");
         Map<String, Object> resp = new HashMap<>();
         resp.put("responseCode", "OK");
+        when(outboundRequestHandler.fetchResultUsingPost(anyString(), anyMap(), anyMap())).thenReturn(resp);
+
+        invoke("publishFramework", new Class[]{String.class, String.class}, "fw1", "org1");
+        verify(outboundRequestHandler).fetchResultUsingPost(anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void publishFramework_nonEmptyResponseWrongCode_logsFailure() throws Exception {
+        when(serverProperties.getKmBaseHost()).thenReturn("http://km");
+        when(serverProperties.getKmFrameworkPublishPath()).thenReturn("/publish");
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("responseCode", "FAILED");
         when(outboundRequestHandler.fetchResultUsingPost(anyString(), anyMap(), anyMap())).thenReturn(resp);
 
         invoke("publishFramework", new Class[]{String.class, String.class}, "fw1", "org1");

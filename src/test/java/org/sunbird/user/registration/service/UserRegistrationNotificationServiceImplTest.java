@@ -56,4 +56,49 @@ class UserRegistrationNotificationServiceImplTest {
 
         verify(notificationUtil, never()).sendNotification(anyList());
     }
+
+    @Test
+    void sendNotification_initiatedStatus_buildsConfigAndSendsNotification() {
+        when(serverProperties.getUserRegistrationThankyouMessage()).thenReturn("Thank you");
+        when(serverProperties.getUserRegistrationInitiatedMessage()).thenReturn("Your code is {regCode}");
+
+        UserRegistration userRegistration = new UserRegistration();
+        userRegistration.setEmail("user@example.com");
+        userRegistration.setStatus("WF_INITIATED");
+        userRegistration.setRegistrationCode("REG-3");
+
+        service.sendNotification(userRegistration);
+
+        verify(notificationUtil).sendNotification(anyList());
+    }
+
+    @Test
+    void sendNotification_approvedStatus_buildsConfigAndSendsNotification() {
+        when(serverProperties.getUserRegistrationApprovedMessage()).thenReturn("Approved message");
+        when(serverProperties.getUserRegistrationDomainName()).thenReturn("https://example.com");
+        when(serverProperties.getUserRegisterationButtonName()).thenReturn("Go");
+
+        UserRegistration userRegistration = new UserRegistration();
+        userRegistration.setEmail("user@example.com");
+        userRegistration.setStatus("WF_APPROVED");
+        userRegistration.setRegistrationCode("REG-4");
+
+        service.sendNotification(userRegistration);
+
+        verify(notificationUtil).sendNotification(anyList());
+    }
+
+    @Test
+    void sendNotification_failedStatus_buildsConfigAndSendsNotification() {
+        when(serverProperties.getUserRegistrationFailedMessage()).thenReturn("Failed message");
+
+        UserRegistration userRegistration = new UserRegistration();
+        userRegistration.setEmail("user@example.com");
+        userRegistration.setStatus("FAILED");
+        userRegistration.setRegistrationCode("REG-5");
+
+        service.sendNotification(userRegistration);
+
+        verify(notificationUtil).sendNotification(anyList());
+    }
 }

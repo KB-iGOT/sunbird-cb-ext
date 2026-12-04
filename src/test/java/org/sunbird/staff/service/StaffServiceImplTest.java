@@ -209,6 +209,75 @@ class StaffServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
 
+    @Test
+    void updateStaffDetails_onlyPositionMissing_removesPositionErrorAndSucceeds() throws Exception {
+        StaffInfo existing = buildValidStaffInfo();
+        existing.setId("id-1");
+        Map<String, Object> existingMap = staffInfoAsMap(existing);
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(Collections.singletonList(existingMap));
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
+                .thenReturn(new SBApiResponse());
+
+        StaffInfo update = new StaffInfo();
+        update.setOrgId("org1");
+        update.setId("id-1");
+        update.setTotalPositionsFilled(3);
+        update.setTotalPositionsVacant(0);
+
+        SBApiResponse response = staffService.updateStaffDetails(update, "user1");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESSFUL, response.getParams().getStatus());
+    }
+
+    @Test
+    void updateStaffDetails_onlyFilledMissing_removesFilledErrorAndSucceeds() throws Exception {
+        StaffInfo existing = buildValidStaffInfo();
+        existing.setId("id-1");
+        Map<String, Object> existingMap = staffInfoAsMap(existing);
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(Collections.singletonList(existingMap))
+                .thenReturn(new ArrayList<>());
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
+                .thenReturn(new SBApiResponse());
+
+        StaffInfo update = new StaffInfo();
+        update.setOrgId("org1");
+        update.setId("id-1");
+        update.setPosition("Lead");
+        update.setTotalPositionsVacant(0);
+
+        SBApiResponse response = staffService.updateStaffDetails(update, "user1");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void updateStaffDetails_onlyVacantMissing_removesVacantErrorAndSucceeds() throws Exception {
+        StaffInfo existing = buildValidStaffInfo();
+        existing.setId("id-1");
+        Map<String, Object> existingMap = staffInfoAsMap(existing);
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(Collections.singletonList(existingMap))
+                .thenReturn(new ArrayList<>());
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap()))
+                .thenReturn(new SBApiResponse());
+
+        StaffInfo update = new StaffInfo();
+        update.setOrgId("org1");
+        update.setId("id-1");
+        update.setPosition("Lead");
+        update.setTotalPositionsFilled(2);
+
+        SBApiResponse response = staffService.updateStaffDetails(update, "user1");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
     // ---------- getStaffDetails ----------
 
     @Test

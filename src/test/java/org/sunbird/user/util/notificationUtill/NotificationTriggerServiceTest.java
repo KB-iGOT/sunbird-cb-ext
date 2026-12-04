@@ -1,10 +1,13 @@
 package org.sunbird.user.util.notificationUtill;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -67,6 +70,32 @@ class NotificationTriggerServiceTest {
         // No exception should propagate even though the HTTP call will fail against the
         // unroutable loopback address configured in setUp().
         assertDoesNotThrow(() -> service.sendNotification("subCategory", "subType", Arrays.asList("u1", "u2"), message));
+    }
+
+    @Test
+    void sendNotification_httpClientErrorResponseIsCaughtAndLogged() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/notify", exchange -> {
+            byte[] body = "{\"error\":\"bad request\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(400, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            Field urlField = NotificationTriggerService.class.getDeclaredField("notificationApiUrl");
+            urlField.setAccessible(true);
+            urlField.set(service, "http://127.0.0.1:" + server.getAddress().getPort() + "/notify");
+
+            Map<String, Object> message = new HashMap<>();
+            message.put("key", "value");
+
+            // The REST call returns a 4xx response, which RestTemplate surfaces as HttpClientErrorException;
+            // sendNotification must catch it internally rather than propagate it.
+            assertDoesNotThrow(() -> service.sendNotification("subCategory", "subType", Arrays.asList("u1"), message));
+        } finally {
+            server.stop(0);
+        }
     }
 
     // ---------- triggerNotification ----------

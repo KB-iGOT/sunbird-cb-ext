@@ -442,6 +442,63 @@ class PublicUserEventBulkonboardConsumerTest {
                 () -> consumer.initiatePublicUserEventBulkOnboardProcess(json));
     }
 
+    @Test
+    void initiate_newEnrollment_insertRecordThrows_marksRowFailed() throws Exception {
+        String email = "insertthrows@example.com";
+        String fileName = writeLocalFile("insert-throws-" + System.nanoTime() + ".csv", "Email\n" + email + "\n");
+        stubUserSearch(email, "user-insertthrows");
+        stubEnrolmentRecords(new ArrayList<>());
+
+        when(cassandraOperation.insertRecord(eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(ENROLMENT_TABLE), anyMap()))
+                .thenThrow(new RuntimeException("db insert error"));
+
+        String json = inputJson(fileName, "false", "false");
+        consumer.initiatePublicUserEventBulkOnboardProcess(json);
+
+        List<String> lines = (List<String>) readFileLines(fileName).get("lines");
+        assertTrue(lines.get(1).contains("FAILED"));
+        assertTrue(lines.get(1).contains("Failed to enroll"));
+    }
+
+    @Test
+    void initiate_existingEnrollment_updateRecordThrows_marksRowFailed() throws Exception {
+        String email = "updatethrows@example.com";
+        String fileName = writeLocalFile("update-throws-" + System.nanoTime() + ".csv", "Email\n" + email + "\n");
+        stubUserSearch(email, "user-updatethrows");
+
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.STATUS, 1);
+        stubEnrolmentRecords(Arrays.asList(enrolment));
+
+        when(cassandraOperation.updateRecord(eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(ENROLMENT_TABLE), anyMap(), anyMap()))
+                .thenThrow(new RuntimeException("db update error"));
+
+        String json = inputJson(fileName, "false", "false");
+        consumer.initiatePublicUserEventBulkOnboardProcess(json);
+
+        List<String> lines = (List<String>) readFileLines(fileName).get("lines");
+        assertTrue(lines.get(1).contains("FAILED"));
+        assertTrue(lines.get(1).contains("Failed to update enrollment"));
+    }
+
+    @Test
+    void initiate_missingStartTimeInBatchAttributes_throwsRuntimeException() throws Exception {
+        String email = "missingstarttime@example.com";
+        String fileName = writeLocalFile("missing-starttime-" + System.nanoTime() + ".csv", "Email\n" + email + "\n");
+        Map<String, Object> eventBatch = new HashMap<>();
+        eventBatch.put(Constants.START_DATE_COLUMN, new Date());
+        eventBatch.put(Constants.END_DATE_COLUMN, new Date());
+        eventBatch.put(Constants.BATCH_ATTRIBUTES_COLUMN, "{\"endTime\":\"23:59:00+00:00\",\"duration\":10}");
+        when(cassandraOperation.getRecordsByProperties(
+                eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(Constants.EVENT_BATCH_TABLE_NAME), anyMap(), isNull()))
+                .thenReturn(Arrays.asList(eventBatch));
+
+        String json = inputJson(fileName, "false", "false");
+
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> consumer.initiatePublicUserEventBulkOnboardProcess(json));
+    }
+
     // ---------- updateNLWUserBulkOnboardStatus (public, direct) ----------
 
     @Test

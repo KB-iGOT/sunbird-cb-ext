@@ -448,6 +448,17 @@ class StorageServiceImplTest {
         assertEquals(HttpStatus.OK, response.getResponseCode());
     }
 
+    @Test
+    void uploadFileForOrg_getBytesThrowsIOException_internalError() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+        MultipartFile mFile = org.mockito.Mockito.mock(MultipartFile.class);
+        when(mFile.getOriginalFilename()).thenReturn("image.png");
+        when(mFile.getBytes()).thenThrow(new java.io.IOException("boom"));
+        SBApiResponse response = service.uploadFileForOrg(mFile, "token");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
     // ---------------- ciosContentIconUpload / ciosContentContractUpload ----------------
 
     @Test

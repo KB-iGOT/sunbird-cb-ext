@@ -394,6 +394,38 @@ class ExploreCourseServiceImplTest {
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
 
+    @Test
+    void upsertExploreCourse_itemNotAMap_returnsBadRequest() {
+        List<Object> dataList = new ArrayList<>();
+        dataList.add("invalidItem");
+        Map<String, Object> masterData = new HashMap<>();
+        masterData.put(Constants.DATA, dataList);
+        Map<String, Object> requestObj = new HashMap<>();
+        requestObj.put(Constants.REQUEST, masterData);
+
+        SBApiResponse response = service.upsertExploreCourse(requestObj);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertNotNull(response.getParams().getErrmsg());
+    }
+
+    @Test
+    void upsertExploreCourse_itemMissingIdentifierAndSeqNo_returnsBadRequest() {
+        Map<String, Object> item = new HashMap<>();
+        item.put("someOtherKey", "value");
+        List<Map<String, Object>> dataList = new ArrayList<>();
+        dataList.add(item);
+        Map<String, Object> masterData = new HashMap<>();
+        masterData.put(Constants.DATA, dataList);
+        Map<String, Object> requestObj = new HashMap<>();
+        requestObj.put(Constants.REQUEST, masterData);
+
+        SBApiResponse response = service.upsertExploreCourse(requestObj);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertNotNull(response.getParams().getErrmsg());
+    }
+
     // ---------------- deleteExploreCourse ----------------
 
     @Test

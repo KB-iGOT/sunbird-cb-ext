@@ -99,6 +99,15 @@ class KeyCloakConnectionProviderTest {
     }
 
     @Test
+    void initialiseConnectionSkipsClientSecretWhenValueEqualsPlaceholder() {
+        assertTimeoutPreemptively(Duration.ofSeconds(15), () -> {
+            PropertiesCache.getInstance().saveConfigProperty(Constants.SSO_CLIENT_SECRET, Constants.SSO_CLIENT_SECRET);
+            Keycloak keycloak = assertDoesNotThrow(KeyCloakConnectionProvider::initialiseConnection);
+            assertNotNull(keycloak);
+        });
+    }
+
+    @Test
     void getConnectionReturnsNullAndLogsErrorWhenInitialisationFails() throws Exception {
         setKeycloakField(null);
         String originalPoolSize = PropertiesCache.getInstance().getProperty(Constants.SSO_POOL_SIZE);

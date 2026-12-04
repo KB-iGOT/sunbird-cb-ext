@@ -1168,4 +1168,103 @@ class AssessmentUtilServiceV2ImplTest {
         assertEquals(1, result.size());
         assertNotNull(result.get(0).get(Constants.IDENTIFIER));
     }
+
+    // ---------- validateQumlAssessmentV2 - additional branch coverage ----------
+
+    @Test
+    void validateQumlAssessmentV2_blankAnswerIncrementsBlankCount() {
+        Map<String, Object> questionSetDetailsMap = buildQuestionSetDetailsMap(
+                Constants.QUESTION_WEIGHTAGE, 40, 10, new HashMap<>(), "0%");
+
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildUserQuestionNoType("q1"));
+
+        Map<String, Object> result = service.validateQumlAssessmentV2(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.BLANK));
+    }
+
+    // ---------- validateQumlAssessmentV3 - additional branch coverage ----------
+
+    @Test
+    void validateQumlAssessmentV3_blankAnswerIncrementsBlankCount() {
+        Map<String, Object> questionSetDetailsMap = buildQuestionSetDetailsMap(
+                Constants.QUESTION_WEIGHTAGE, 40, 10, new HashMap<>(), "0%");
+
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", buildAnswerKeyMcqQuestion("q1", "idx1", "EASY"));
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildUserQuestionNoType("q1"));
+
+        Map<String, Object> result = service.validateQumlAssessmentV3(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.BLANK));
+    }
+
+    @Test
+    void validateQumlAssessmentV3_legacyAnswerKeyWithoutQuestionTypeMatchesCorrectOption() {
+        Map<String, Object> sectionScheme = new HashMap<>();
+        sectionScheme.put("EASY", 5);
+        Map<String, Object> questionSetDetailsMap = buildQuestionSetDetailsMap(
+                Constants.QUESTION_WEIGHTAGE, null, 10, sectionScheme, "0%");
+
+        Map<String, Object> legacyQuestion = buildLegacyAnswerKeyQuestion("q1", "0");
+        legacyQuestion.put(Constants.QUESTION_LEVEL, "EASY");
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", legacyQuestion);
+        List<String> originalQuestionList = Arrays.asList("q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(buildUserMcqQuestion("q1", "0"));
+
+        Map<String, Object> result = service.validateQumlAssessmentV3(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.CORRECT));
+    }
+
+    // ---------- validateContextLocking / isAllCourseCompleted - additional branch coverage ----------
+
+    @Test
+    void validateContextLocking_noChildCoursesReturnsError() {
+        Map<String, Object> detail = new HashMap<>();
+        detail.put(Constants.CONTEXT_CATEGORY_TAG, Constants.FINAL_PROGRAM_ASSESSMENT);
+        SBApiResponse response = new SBApiResponse();
+        Map<String, Object> contentDetails = new HashMap<>();
+        contentDetails.put(Constants.CONTEXT_LOCKING_TYPE, Constants.COURSE_ASSESSMENT_ONLY);
+        when(contentService.readContentFromCache(anyString(), any())).thenReturn(contentDetails);
+        when(contentService.readChildCoursesFromCache(anyString())).thenReturn(new java.util.HashSet<>());
+
+        String result = service.validateContextLocking(detail, "ctx1", response, "user1");
+
+        assertFalse(result.isEmpty());
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void validateContextLocking_partialEnrolmentCountReturnsError() {
+        Map<String, Object> detail = new HashMap<>();
+        detail.put(Constants.CONTEXT_CATEGORY_TAG, Constants.FINAL_PROGRAM_ASSESSMENT);
+        SBApiResponse response = new SBApiResponse();
+        Map<String, Object> contentDetails = new HashMap<>();
+        contentDetails.put(Constants.CONTEXT_LOCKING_TYPE, Constants.COURSE_ASSESSMENT_ONLY);
+        when(contentService.readContentFromCache(anyString(), any())).thenReturn(contentDetails);
+        Set<String> courseIds = new java.util.HashSet<>(Arrays.asList("course1", "course2"));
+        when(contentService.readChildCoursesFromCache(anyString())).thenReturn(courseIds);
+
+        List<Map<String, Object>> enrolments = new ArrayList<>();
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.COURSE_ID, "course1");
+        enrolment.put(Constants.STATUS, Constants.ASSESSMENT_STATUS_COMPLETED);
+        enrolments.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(enrolments);
+
+        String result = service.validateContextLocking(detail, "ctx1", response, "user1");
+
+        assertFalse(result.isEmpty());
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
 }

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class UserReportServiceImplTest {
 
@@ -97,6 +98,66 @@ class UserReportServiceImplTest {
         service.completeReportWorkbook(wb, response);
 
         assertNotNull(response.getResult().get("fileName"));
+    }
+
+    @Test
+    void generateUserEnrolmentReport_invalidStorePath_handlesExceptionGracefully() throws Exception {
+        java.lang.reflect.Field field = UserReportServiceImpl.class.getDeclaredField("userStorePath");
+        field.setAccessible(true);
+        field.set(service, "Z:" + File.separator + "nonExistentDir12345" + File.separator + "sub");
+
+        List<String> fields = new ArrayList<>();
+        fields.add("name");
+
+        Map<String, Map<String, String>> userEnrolmentMap = new HashMap<>();
+        Map<String, String> row1 = new HashMap<>();
+        row1.put("name", "John");
+        userEnrolmentMap.put("user1", row1);
+
+        SBApiResponse response = new SBApiResponse();
+
+        service.generateUserEnrolmentReport(userEnrolmentMap, fields, response);
+
+        assertNull(response.getResult().get("fileName"));
+    }
+
+    @Test
+    void createReportWorkbook_nullFields_returnsNullOnException() {
+        Workbook wb = service.createReportWorkbook(null);
+
+        assertNull(wb);
+    }
+
+    @Test
+    void appendData_missingSheet_returnsNullOnException() {
+        Workbook emptyWorkbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+
+        List<String> fields = new ArrayList<>();
+        fields.add("name");
+        Map<String, Map<String, String>> userInfoMap = new HashMap<>();
+        Map<String, String> row1 = new HashMap<>();
+        row1.put("name", "Jane");
+        userInfoMap.put("user2", row1);
+
+        Workbook result = service.appendData(emptyWorkbook, fields, userInfoMap);
+
+        assertNull(result);
+    }
+
+    @Test
+    void completeReportWorkbook_invalidStorePath_handlesExceptionGracefully() throws Exception {
+        java.lang.reflect.Field field = UserReportServiceImpl.class.getDeclaredField("userStorePath");
+        field.setAccessible(true);
+        field.set(service, "Z:" + File.separator + "nonExistentDir12345" + File.separator + "sub");
+
+        List<String> fields = new ArrayList<>();
+        fields.add("name");
+        SBApiResponse response = new SBApiResponse();
+        Workbook wb = service.createReportWorkbook(fields);
+
+        service.completeReportWorkbook(wb, response);
+
+        assertNull(response.getResult().get("fileName"));
     }
 
     private void preCreateCandidateFiles(String dir, String prefix, int windowMillis) throws Exception {

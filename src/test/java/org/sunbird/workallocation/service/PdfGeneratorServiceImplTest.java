@@ -1,6 +1,7 @@
 package org.sunbird.workallocation.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.File;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -686,5 +687,43 @@ class PdfGeneratorServiceImplTest {
         String result = service.makeJpg(paramMap);
 
         assertEquals("out.jpg", result);
+    }
+
+    // ---------- generatePdfV2 / generateHTMLfrmVM ----------
+
+    @Test
+    void generatePdfV2_withHeaderFooterAndBody_returnsFile() throws Exception {
+        HashMap<String, HashMap<String, String>> pdfDetails = new HashMap<>();
+
+        HashMap<String, String> headerDetails = new HashMap<>();
+        headerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, Constants.VM);
+        headerDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_HEADER);
+        pdfDetails.put(Constants.HEADER, headerDetails);
+
+        HashMap<String, String> footerDetails = new HashMap<>();
+        footerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "text");
+        footerDetails.put(Constants.BUDGET_DOC_FILE_NAME, "staticFooterPath");
+        pdfDetails.put(Constants.FOOTER, footerDetails);
+
+        HashMap<String, String> bodyDetails = new HashMap<>();
+        bodyDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "text");
+        bodyDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_BODY);
+        pdfDetails.put("content", bodyDetails);
+
+        HashMap<String, HashMap> params = new HashMap<>();
+        params.put(Constants.HEADER, new HashMap<>());
+        params.put("session1", new HashMap<>());
+
+        File result = service.generatePdfV2(pdfDetails, params);
+
+        assertNotNull(result);
+    }
+
+    @Test
+    void generateHTMLfrmVM_rendersTemplateToHtmlFile() throws Exception {
+        String result = service.generateHTMLfrmVM(Constants.BATCH_SESSION_HEADER, new HashMap<>());
+
+        assertNotNull(result);
+        assertTrue(result.endsWith(".html"));
     }
 }

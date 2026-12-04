@@ -191,4 +191,38 @@ class EhrmsProfileDetailImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
         assertNotEquals(HttpStatus.OK, response.getResponseCode());
     }
+
+    @Test
+    void fetchEhrmsProfileDetail_jwtFetchHttpClientError_setsErrorResponseFromAuthCall() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any(), anyString()))
+                .thenReturn(cassandraResultWithProfileDetails("{\"additionalProperties\":{\"externalSystemId\":\"EMP123\"}}"));
+        when(redisCacheMgr.getCache(Constants.EHRMS_USER_TOKEN)).thenReturn(null);
+
+        String errorJson = "{\"error\":\"unauthorized\"}";
+        HttpClientErrorException exception = new HttpClientErrorException(HttpStatus.UNAUTHORIZED, "Unauthorized",
+                errorJson.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        when(restTemplate.exchange(eq("http://auth-url"), eq(HttpMethod.POST), any(), eq(String.class)))
+                .thenThrow(exception);
+
+        SBApiResponse response = service.fetchEhrmsProfileDetail(USER_ID, AUTH_TOKEN);
+
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getResponseCode());
+        assertEquals("unauthorized", response.getResult().get("error"));
+    }
+
+    @Test
+    void fetchEhrmsProfileDetail_jwtFetchGenericException_returnsInternalServerError() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any(), anyString()))
+                .thenReturn(cassandraResultWithProfileDetails("{\"additionalProperties\":{\"externalSystemId\":\"EMP123\"}}"));
+        when(redisCacheMgr.getCache(Constants.EHRMS_USER_TOKEN)).thenReturn(null);
+
+        when(restTemplate.exchange(eq("http://auth-url"), eq(HttpMethod.POST), any(), eq(String.class)))
+                .thenThrow(new RuntimeException("auth service down"));
+
+        SBApiResponse response = service.fetchEhrmsProfileDetail(USER_ID, AUTH_TOKEN);
+
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
 }

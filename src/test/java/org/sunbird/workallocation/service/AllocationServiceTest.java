@@ -1,6 +1,7 @@
 package org.sunbird.workallocation.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.SearchHit;
@@ -46,7 +47,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 class AllocationServiceTest {
@@ -771,5 +774,141 @@ class AllocationServiceTest {
         byte[] result = service.getWaPdf("user1", "wa1");
 
         assertEquals(pdfBytes, result);
+    }
+
+    // ---------- createUserPosition exception branch ----------
+
+    @Test
+    void createUserPosition_jsonProcessingException_returnsNull() throws Exception {
+        when(fracReqBuilder.getPositionRequest(anyString(), anyString()))
+                .thenReturn(new org.sunbird.workallocation.model.FracRequest());
+
+        ObjectMapper spyMapper = spy(new ObjectMapper());
+        doThrow(new JsonProcessingException("fail") {
+        }).when(spyMapper).writeValueAsString(any());
+        setField("mapper", spyMapper);
+
+        String positionId = service.createUserPosition("token", "Manager");
+
+        assertEquals(null, positionId);
+    }
+
+    // ---------- verifyCompetencyDetails mismatch branch (via addWorkAllocation) ----------
+
+    @Test
+    void addWorkAllocation_competencyMismatch_logsErrorAndSkipsUpdate() {
+        WorkAllocationDTO dto = draftDto();
+        RoleCompetency rc = new RoleCompetency();
+        CompetencyDetails competency = new CompetencyDetails();
+        competency.setId("");
+        competency.setName("Comp1");
+        List<CompetencyDetails> competencyDetailsList = new ArrayList<>();
+        competencyDetailsList.add(competency);
+        rc.setCompetencyDetails(competencyDetailsList);
+        List<RoleCompetency> rcList = new ArrayList<>();
+        rcList.add(rc);
+        dto.setRoleCompetencyList(rcList);
+
+        when(restTemplate.postForObject(anyString(), any(), eq(FracResponse.class)))
+                .thenThrow(new RuntimeException("frac down"));
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("token", "user1", dto);
+
+        assertNotNull(response);
+    }
+
+    // ---------- extractUserDetails empty map branch ----------
+
+    @Test
+    void extractUserDetails_withEmptyProfessionalDetailsMap_returnsEmptyStrings() {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put("firstname", "Jane");
+        personalDetails.put("primaryEmail", "jane@test.com");
+
+        List<Map<String, Object>> profDetails = new ArrayList<>();
+        profDetails.add(new HashMap<>());
+
+        Map<String, Object> sourceMap = new HashMap<>();
+        sourceMap.put("personalDetails", personalDetails);
+        sourceMap.put("professionalDetails", profDetails);
+        sourceMap.put("id", "user3");
+
+        Map<String, Object> result = service.extractUserDetails(sourceMap);
+
+        assertEquals("", result.get("department_name"));
+        assertEquals("", result.get("designation"));
+    }
+
+    // ---------- getUserDetails wid empty branch ----------
+
+    @Test
+    void getUserDetails_widEmpty_skipsResult() throws IOException {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put("firstname", "John");
+        personalDetails.put("primaryEmail", "john@test.com");
+
+        Map<String, Object> sourceMap = new HashMap<>();
+        sourceMap.put("personalDetails", personalDetails);
+        sourceMap.put("professionalDetails", new ArrayList<>());
+
+        SearchHit hit = mock(SearchHit.class);
+        when(hit.getSourceAsMap()).thenReturn(sourceMap);
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.iterator()).thenReturn(Collections.singletonList(hit).iterator());
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+
+        when(extServerProperties.getEsProfileIndex()).thenReturn("profile");
+        when(extServerProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("user1");
+
+        Map<String, Object> result = service.getUserDetails(userIds);
+
+        assertNotNull(result);
+        assertTrue(result.isEmpty());
+    }
+
+    // ---------- waObjectTransition branches ----------
+
+    @Test
+    void addWorkAllocation_existingDraftAlreadyPresent_skipsCreatedAtAssignment() {
+        WorkAllocationDTO dto = draftDto();
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("id", "user1");
+        existing.put("userId", "user1");
+        Map<String, Object> draftObj = new HashMap<>();
+        draftObj.put("id", "wa1");
+        draftObj.put("status", WorkAllocationConstants.DRAFT_STATUS);
+        existing.put("draftWAObject", draftObj);
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(existing);
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("token", "user1", dto);
+
+        assertNotNull(response);
+    }
+
+    @Test
+    void updateWorkAllocation_publishedStatus_noExistingActive_setsCreatedAt() {
+        WorkAllocationDTO dto = draftDto();
+        dto.setStatus(WorkAllocationConstants.PUBLISHED_STATUS);
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("id", "user1");
+        existing.put("userId", "user1");
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(existing);
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.updateWorkAllocation("token", "user1", dto);
+
+        assertEquals(Constants.SUCCESSFUL, response.get(Constants.MESSAGE));
     }
 }

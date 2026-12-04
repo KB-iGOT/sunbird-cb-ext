@@ -18,6 +18,7 @@ import org.sunbird.progress.model.UserProgressRequest;
 import org.sunbird.user.service.UserUtilityServiceImpl;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -356,6 +357,78 @@ class MandatoryContentServiceImplTest {
     }
 
     @Test
+    void getUserProgress_emptyBatchListReturnsFailed() {
+        UserProgressRequest requestData = new UserProgressRequest();
+        requestData.setCourseId("course1");
+        requestData.setBatchList(new ArrayList<>());
+        SunbirdApiRequest request = new SunbirdApiRequest();
+        request.setRequest(requestData);
+
+        Map<String, Object> result = service.getUserProgress(request, "token", "rootOrg1", "channel1");
+
+        assertEquals(Constants.FAILED, result.get(Constants.STATUS));
+        assertEquals("check your request params", result.get(Constants.MESSAGE));
+    }
+
+    @Test
+    void getUserProgress_completionReachesHundredPercent() {
+        SunbirdApiRequest request = buildUserProgressRequest("course1", "batch1", Collections.singletonList("userA"));
+        when(contentService.searchLiveContent(anyString(), anyString(), anyString())).thenReturn(contentResponseWithLeafCount(5));
+
+        List<Map<String, Object>> enrolmentList = new ArrayList<>();
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.USER_ID_CONSTANT, "userA");
+        enrolment.put(Constants.PROGRESS, 10);
+        enrolmentList.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD_COURSES), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList(), anyInt()))
+                .thenReturn(enrolmentList);
+        when(userUtilService.getUsersDataFromUserIds(anyList(), anyList(), anyString())).thenReturn(new HashMap<>());
+
+        Map<String, Object> result = service.getUserProgress(request, "token", "rootOrg1", "channel1");
+
+        List<Map<String, Object>> resultList = (List<Map<String, Object>>) result.get(Constants.RESULT);
+        assertEquals(100, resultList.get(0).get(Constants.COMPLETION_PERCENTAGE));
+        assertEquals(2, resultList.get(0).get(Constants.STATUS));
+    }
+
+    @Test
+    void getUserProgress_truncatesResultsExceedingReturnSize() {
+        when(cbExtServerProperties.getBatchEnrolmentReturnSize()).thenReturn(1);
+        BatchEnrolment batch1 = new BatchEnrolment();
+        batch1.setBatchId("batch1");
+        batch1.setUserList(Collections.singletonList("userA"));
+        BatchEnrolment batch2 = new BatchEnrolment();
+        batch2.setBatchId("batch2");
+        batch2.setUserList(Collections.singletonList("userB"));
+        UserProgressRequest requestData = new UserProgressRequest();
+        requestData.setCourseId("course1");
+        requestData.setBatchList(Arrays.asList(batch1, batch2));
+        SunbirdApiRequest request = new SunbirdApiRequest();
+        request.setRequest(requestData);
+
+        when(contentService.searchLiveContent(anyString(), anyString(), anyString())).thenReturn(contentResponseWithLeafCount(10));
+
+        List<Map<String, Object>> enrolmentList = new ArrayList<>();
+        Map<String, Object> enrolmentA = new HashMap<>();
+        enrolmentA.put(Constants.USER_ID_CONSTANT, "userA");
+        enrolmentA.put(Constants.PROGRESS, 5);
+        Map<String, Object> enrolmentB = new HashMap<>();
+        enrolmentB.put(Constants.USER_ID_CONSTANT, "userB");
+        enrolmentB.put(Constants.PROGRESS, 5);
+        enrolmentList.add(enrolmentA);
+        enrolmentList.add(enrolmentB);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD_COURSES), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList(), anyInt()))
+                .thenReturn(enrolmentList);
+        when(userUtilService.getUsersDataFromUserIds(anyList(), anyList(), anyString())).thenReturn(new HashMap<>());
+
+        Map<String, Object> result = service.getUserProgress(request, "token", "rootOrg1", "channel1");
+
+        assertEquals(Constants.SUCCESSFUL, result.get(Constants.STATUS));
+        List<Map<String, Object>> resultList = (List<Map<String, Object>>) result.get(Constants.RESULT);
+        assertEquals(1, resultList.size());
+    }
+
+    @Test
     void getUserProgress_exceptionReturnsFailed() {
         SunbirdApiRequest request = buildUserProgressRequest("course1", "batch1", Collections.singletonList("userA"));
         when(contentService.searchLiveContent(anyString(), anyString(), anyString())).thenThrow(new RuntimeException("content service down"));
@@ -521,5 +594,73 @@ class MandatoryContentServiceImplTest {
         assertEquals(0L, result.get(Constants.COUNT));
         List<String> users = (List<String>) result.get(Constants.USERS_LIST);
         assertTrue(users.isEmpty());
+    }
+
+    @Test
+    void getBatchParticipantsByPage_offsetSkipsRecords() {
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.LIMIT, 1);
+        request.put(Constants.OFFSET, 1);
+
+        when(cassandraOperation.getCountOfRecordByIdentifier(anyString(), anyString(), anyMap(), anyString())).thenReturn(2L);
+
+        List<Map<String, Object>> userCourses = new ArrayList<>();
+        Map<String, Object> u1 = new HashMap<>();
+        u1.put(Constants.ACTIVE, true);
+        u1.put(Constants.USER_ID, "u1");
+        Map<String, Object> u2 = new HashMap<>();
+        u2.put(Constants.ACTIVE, true);
+        u2.put(Constants.USER_ID, "u2");
+        userCourses.add(u1);
+        userCourses.add(u2);
+
+        Map<String, Object> pageResponse = new HashMap<>();
+        pageResponse.put(Constants.RESPONSE, userCourses);
+        pageResponse.put(Constants.PAGE_ID, null);
+        when(cassandraOperation.getRecordByIdentifierWithPage(anyString(), anyString(), anyMap(), isNull(), any(), anyInt()))
+                .thenReturn(pageResponse);
+
+        Map<String, Object> result = service.getBatchParticipantsByPage(request);
+
+        List<String> users = (List<String>) result.get(Constants.USERS_LIST);
+        assertEquals(1, users.size());
+        assertTrue(users.contains("u2"));
+    }
+
+    @Test
+    void getBatchParticipantsByPage_multiplePagesAggregatesUsers() {
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.BATCH_ID, "batch1");
+        request.put(Constants.COURSE_ID, "course1");
+        request.put(Constants.LIMIT, 5);
+        request.put(Constants.OFFSET, 0);
+
+        when(cassandraOperation.getCountOfRecordByIdentifier(anyString(), anyString(), anyMap(), anyString())).thenReturn(2L);
+
+        Map<String, Object> u1 = new HashMap<>();
+        u1.put(Constants.ACTIVE, true);
+        u1.put(Constants.USER_ID, "u1");
+        Map<String, Object> pageResponse1 = new HashMap<>();
+        pageResponse1.put(Constants.RESPONSE, Collections.singletonList(u1));
+        pageResponse1.put(Constants.PAGE_ID, "page2");
+
+        Map<String, Object> u2 = new HashMap<>();
+        u2.put(Constants.ACTIVE, true);
+        u2.put(Constants.USER_ID, "u2");
+        Map<String, Object> pageResponse2 = new HashMap<>();
+        pageResponse2.put(Constants.RESPONSE, Collections.singletonList(u2));
+        pageResponse2.put(Constants.PAGE_ID, null);
+
+        when(cassandraOperation.getRecordByIdentifierWithPage(anyString(), anyString(), anyMap(), isNull(), any(), anyInt()))
+                .thenReturn(pageResponse1, pageResponse2);
+
+        Map<String, Object> result = service.getBatchParticipantsByPage(request);
+
+        List<String> users = (List<String>) result.get(Constants.USERS_LIST);
+        assertEquals(2, users.size());
+        assertTrue(users.contains("u1"));
+        assertTrue(users.contains("u2"));
     }
 }
