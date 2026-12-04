@@ -18,7 +18,6 @@ import org.sunbird.core.producer.Producer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -306,10 +305,10 @@ class AssessmentServiceV2ImplTest {
                 .thenReturn(realMapper.writeValueAsString(detail));
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 100000));
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 100000));
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         Map<String, Object> cachedQuestionSet = new HashMap<>();
@@ -335,11 +334,11 @@ class AssessmentServiceV2ImplTest {
         String dbQuestionSetJson = new Gson().toJson(dbQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 100000));
-        record.put(Constants.ASSESSMENT_READ_RESPONSE, dbQuestionSetJson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.END_TIME, new Date(System.currentTimeMillis() + 100000));
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE, dbQuestionSetJson);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         when(redisCacheMgr.getCache(Constants.USER_ASSESS_REQ + "assess1" + "_" + "token1")).thenReturn(null);
@@ -358,10 +357,10 @@ class AssessmentServiceV2ImplTest {
                 .thenReturn(realMapper.writeValueAsString(detail));
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 100000));
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.END_TIME, new Date(System.currentTimeMillis() - 100000));
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
         when(assessmentRepository.addUserAssesmentDataToDB(
                 org.mockito.ArgumentMatchers.eq("user1"), org.mockito.ArgumentMatchers.eq("assess1"),
@@ -405,9 +404,9 @@ class AssessmentServiceV2ImplTest {
         String dbJson = new Gson().toJson(dbUserAssessmentDetail);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.ASSESSMENT_READ_RESPONSE, dbJson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE, dbJson);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         Map<String, Object> cachedQuestion = new HashMap<>();
@@ -481,9 +480,9 @@ class AssessmentServiceV2ImplTest {
         submitRequest.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.SUBMITTED);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.SUBMITTED);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         SBApiResponse response = service.submitAssessment(submitRequest, "token1", false);
@@ -505,10 +504,10 @@ class AssessmentServiceV2ImplTest {
         submitRequest.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000000));
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date(System.currentTimeMillis() - 1000000));
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         SBApiResponse response = service.submitAssessment(submitRequest, "token1", false);
@@ -534,10 +533,10 @@ class AssessmentServiceV2ImplTest {
         submitRequest.put(Constants.CHILDREN, sectionListFromSubmitRequest);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date());
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date());
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         SBApiResponse response = service.submitAssessment(submitRequest, "token1", false);
@@ -675,11 +674,11 @@ class AssessmentServiceV2ImplTest {
         String savedQuestionSetJsonGson = new Gson().toJson(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date());
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date());
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         Map<String, Object> questionSetFromAssessment = new HashMap<>();
@@ -732,11 +731,11 @@ class AssessmentServiceV2ImplTest {
         String savedQuestionSetJsonGson = new Gson().toJson(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date());
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date());
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         Map<String, Object> questionSetFromAssessment = new HashMap<>();
@@ -763,7 +762,7 @@ class AssessmentServiceV2ImplTest {
     // ---------- additional coverage: readAssessment via live API response ----------
 
     @Test
-    void readAssessment_notCached_fetchesFromApiAndStores() throws Exception {
+    void readAssessment_notCached_fetchesFromApiAndStores() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         when(redisCacheMgr.getCache(Constants.ASSESSMENT_ID + "assess1")).thenReturn(null);
 
@@ -866,9 +865,9 @@ class AssessmentServiceV2ImplTest {
         submitRequest.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         SBApiResponse response = service.submitAssessment(submitRequest, "token1", false);
@@ -887,10 +886,10 @@ class AssessmentServiceV2ImplTest {
         Map<String, Object> submitRequest = buildSubmitRequestWithSection("assess1", "section1", Arrays.asList("q1"));
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date());
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date());
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         SBApiResponse response = service.submitAssessment(submitRequest, "token1", false);
@@ -918,11 +917,11 @@ class AssessmentServiceV2ImplTest {
         String savedQuestionSetJsonGson = new Gson().toJson(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date());
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date());
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         SBApiResponse response = service.submitAssessment(submitRequest, "token1", false);
@@ -960,12 +959,12 @@ class AssessmentServiceV2ImplTest {
         String savedQuestionSetJsonGson = new Gson().toJson(savedQuestionSet);
 
         List<Map<String, Object>> existingData = new ArrayList<>();
-        Map<String, Object> record = new HashMap<>();
-        record.put(Constants.STATUS, Constants.NOT_SUBMITTED);
-        record.put(Constants.START_TIME, new Date());
-        record.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
-        record.put(Constants.ASSESSMENT_READ_RESPONSE, savedQuestionSetJsonGson);
-        existingData.add(record);
+        Map<String, Object> recordMap = new HashMap<>();
+        recordMap.put(Constants.STATUS, Constants.NOT_SUBMITTED);
+        recordMap.put(Constants.START_TIME, new Date());
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE_KEY, savedQuestionSetJsonGson);
+        recordMap.put(Constants.ASSESSMENT_READ_RESPONSE, savedQuestionSetJsonGson);
+        existingData.add(recordMap);
         when(assessmentRepository.fetchUserAssessmentDataFromDB("user1", "assess1")).thenReturn(existingData);
 
         when(redisCacheMgr.getCache(Constants.USER_ASSESS_REQ + "assess1" + "_" + "token1")).thenReturn(null);
