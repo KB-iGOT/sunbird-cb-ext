@@ -1438,7 +1438,7 @@ class CbPlanServiceImplTest {
     // ================= additional coverage for remaining branches =================
 
     @Test
-    void updateCbPlan_liveWithAllowedFieldsOnly_updateSuccess() throws Exception {
+    void updateCbPlan_liveWithAllowedFieldsOnly_updateSuccess() {
         when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
         Map<String, Object> existing = new HashMap<>();
         existing.put(Constants.CREATED_BY, "user1");

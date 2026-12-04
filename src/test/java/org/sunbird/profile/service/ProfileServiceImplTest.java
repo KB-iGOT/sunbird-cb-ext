@@ -2866,4 +2866,165 @@ class ProfileServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
         assertEquals("Firstname is empty.", response.getParams().getErrmsg());
     }
+
+    // ================= validatePersonalDetails: additional branches =================
+
+    private SBApiResponse invokeProfileMDOAdminUpdateWithPersonalDetails(Map<String, Object> personalDetails)
+            throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        return service.profileMDOAdminUpdate(request, "token", "auth", "root1", true);
+    }
+
+    @Test
+    void profileMDOAdminUpdate_personalDetailsFirstnameTooLong_returnsBadRequest() throws Exception {
+        when(serverConfig.getUserFirstNameMaxLength()).thenReturn(5);
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRSTNAME, "VeryLongFirstName");
+        personalDetails.put(Constants.PRIMARY_EMAIL, "test@test.com");
+
+        SBApiResponse response = invokeProfileMDOAdminUpdateWithPersonalDetails(personalDetails);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Firstname length exceeds allowed limit: 5", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_personalDetailsFirstnameInvalidChars_returnsBadRequest() throws Exception {
+        when(serverConfig.getUserFirstNameMaxLength()).thenReturn(50);
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRSTNAME, "John123");
+        personalDetails.put(Constants.PRIMARY_EMAIL, "test@test.com");
+
+        SBApiResponse response = invokeProfileMDOAdminUpdateWithPersonalDetails(personalDetails);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("First name must contain only letters, spaces, hyphens or apostrophes.",
+                response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_personalDetailsMissingEmail_returnsBadRequest() throws Exception {
+        when(serverConfig.getUserFirstNameMaxLength()).thenReturn(50);
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRSTNAME, "John");
+        personalDetails.put(Constants.PRIMARY_EMAIL, "");
+
+        SBApiResponse response = invokeProfileMDOAdminUpdateWithPersonalDetails(personalDetails);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Missing primary email.", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileMDOAdminUpdate_personalDetailsEmailInvalid_returnsBadRequest() throws Exception {
+        when(serverConfig.getUserFirstNameMaxLength()).thenReturn(50);
+        when(userUtilityService.emailValidation(eq("bademail"), eq(true))).thenReturn("Invalid email format.");
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRSTNAME, "John");
+        personalDetails.put(Constants.PRIMARY_EMAIL, "bademail");
+
+        SBApiResponse response = invokeProfileMDOAdminUpdateWithPersonalDetails(personalDetails);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid email format.", response.getParams().getErrmsg());
+    }
+
+    // ================= getOrgProfileForOrgId =================
+
+    @Test
+    void getOrgProfileForOrgId_success_returnsMap() throws Exception {
+        Map<String, Object> orgProfile = new HashMap<>();
+        orgProfile.put(Constants.ORG_ID, "org1");
+        when(indexerService.readEntity(eq("org-index"), eq("profile-type"), eq("reg-code-1")))
+                .thenReturn(orgProfile);
+
+        Map<String, Object> result = service.getOrgProfileForOrgId("reg-code-1");
+        assertEquals(orgProfile, result);
+    }
+
+    @Test
+    void getOrgProfileForOrgId_exception_returnsNull() throws Exception {
+        when(indexerService.readEntity(eq("org-index"), eq("profile-type"), eq("reg-code-2")))
+                .thenThrow(new RuntimeException("es error"));
+
+        Map<String, Object> result = service.getOrgProfileForOrgId("reg-code-2");
+        assertTrue(result == null);
+    }
+
+    // ================= bulkUploadBySuperAdmin: additional branches =================
+
+    @Test
+    void bulkUploadBySuperAdmin_invalidMinistryOrStateType_returnsError() {
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put(Constants.MINISTRY_OR_STATE_TYPE, "OTHER");
+        orgRecord.put(Constants.MINISTRY_STATE_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_ORGANIZATION), anyMap(), eq(null), eq(1)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUploadBySuperAdmin(file, "org1", "user1", "authToken", "childOrg1", "childChannel1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void bulkUploadBySuperAdmin_orgSearchContentEmpty_returnsError() throws Exception {
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put(Constants.MINISTRY_OR_STATE_TYPE, Constants.MINISTRY);
+        orgRecord.put(Constants.MINISTRY_STATE_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_ORGANIZATION), anyMap(), eq(null), eq(1)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.CONTENT, new ArrayList<>());
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.RESPONSE, contentResponse);
+        Map<String, Object> orgSearchResponse = new HashMap<>();
+        orgSearchResponse.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://learner/orgSearch"), any(), anyMap()))
+                .thenReturn(orgSearchResponse);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUploadBySuperAdmin(file, "org1", "user1", "authToken", "childOrg1", "childChannel1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void bulkUploadBySuperAdmin_childOrgMismatch_returnsError() throws Exception {
+        Map<String, Object> orgRecord = new HashMap<>();
+        orgRecord.put(Constants.MINISTRY_OR_STATE_TYPE, Constants.MINISTRY);
+        orgRecord.put(Constants.MINISTRY_STATE_ID, "org1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_ORGANIZATION), anyMap(), eq(null), eq(1)))
+                .thenReturn(Collections.singletonList(orgRecord));
+
+        Map<String, Object> childOrgEntry = new HashMap<>();
+        childOrgEntry.put(Constants.ID, "someOtherOrg");
+        childOrgEntry.put(Constants.CHANNEL, "someOtherChannel");
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.CONTENT, Collections.singletonList(childOrgEntry));
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.RESPONSE, contentResponse);
+        Map<String, Object> orgSearchResponse = new HashMap<>();
+        orgSearchResponse.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://learner/orgSearch"), any(), anyMap()))
+                .thenReturn(orgSearchResponse);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUploadBySuperAdmin(file, "org1", "user1", "authToken", "childOrg1", "childChannel1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
 }
