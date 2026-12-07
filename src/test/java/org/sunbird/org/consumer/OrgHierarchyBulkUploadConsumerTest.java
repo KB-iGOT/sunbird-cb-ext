@@ -1327,7 +1327,7 @@ class OrgHierarchyBulkUploadConsumerTest {
             Row header = sheet.createRow(0);
             header.createCell(0).setCellValue("L1");
             Row blankRow = sheet.createRow(1);
-            blankRow.createCell(0).setCellType(CellType.BLANK);
+            blankRow.createCell(0).setBlank();
             try (java.io.FileOutputStream fos = new java.io.FileOutputStream(file)) {
                 wb.write(fos);
             }

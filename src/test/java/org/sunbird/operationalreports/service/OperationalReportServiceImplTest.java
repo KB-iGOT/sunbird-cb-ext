@@ -911,9 +911,10 @@ class OperationalReportServiceImplTest {
         // Pre-create a directory where the zip file is expected, forcing an IOException
         // when zip4j attempts to open it for writing.
         Files.createDirectories(root.resolve("blocked.zip"));
+        String rootPath = root.toString();
 
         assertThrows(ZipProcessingException.class,
-                () -> OperationalReportServiceImpl.createZipFolder(root.toString(), "blocked.zip", null));
+                () -> OperationalReportServiceImpl.createZipFolder(rootPath, "blocked.zip", null));
     }
 
     @Test
@@ -922,8 +923,10 @@ class OperationalReportServiceImplTest {
         Path corruptZip = root.resolve("corrupt.zip");
         Files.write(corruptZip, "not a real zip file".getBytes());
         Path destination = root.resolve("extracted");
+        String corruptZipPath = corruptZip.toString();
+        String destinationPath = destination.toString();
 
         assertThrows(ZipProcessingException.class,
-                () -> OperationalReportServiceImpl.unlockZipFolder(corruptZip.toString(), destination.toString(), null));
+                () -> OperationalReportServiceImpl.unlockZipFolder(corruptZipPath, destinationPath, null));
     }
 }

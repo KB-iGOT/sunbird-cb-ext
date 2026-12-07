@@ -214,7 +214,7 @@ class MasterDataControllerTest {
         request.put("type", "unknown");
         SBApiResponse response = new SBApiResponse();
         response.setResponseCode(HttpStatus.BAD_REQUEST);
-        when(masterDataService.upsertMasterData(eq(request))).thenReturn(response);
+        when(masterDataService.upsertMasterData(request)).thenReturn(response);
 
         ResponseEntity<?> result = controller.upsertMasterData(request);
 

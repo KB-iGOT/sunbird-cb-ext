@@ -35,7 +35,7 @@ class UserBulkUploadConsumerTest {
 
         consumer.processUserBulkUploadMessage(consumerRecord);
 
-        verify(userBulkUploadService, timeout(2000)).initiateUserBulkUploadProcess(eq("{\"identifier\":\"id1\"}"));
+        verify(userBulkUploadService, timeout(2000)).initiateUserBulkUploadProcess("{\"identifier\":\"id1\"}");
     }
 
     @Test
@@ -44,7 +44,7 @@ class UserBulkUploadConsumerTest {
 
         consumer.processUserBulkUploadMessage(consumerRecord);
 
-        verify(userBulkUploadService, never()).initiateUserBulkUploadProcess(eq("   "));
+        verify(userBulkUploadService, never()).initiateUserBulkUploadProcess("   ");
     }
 
     @Test
