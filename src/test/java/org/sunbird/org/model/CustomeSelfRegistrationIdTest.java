@@ -34,7 +34,7 @@ class CustomeSelfRegistrationIdTest {
         assertEquals(one, two);
         assertEquals(one.hashCode(), two.hashCode());
         assertNotEquals(one, different);
-        assertNotEquals(one, null);
+        assertNotEquals(null, one);
         assertNotEquals(one, new Object());
         assertEquals(one, one);
     }

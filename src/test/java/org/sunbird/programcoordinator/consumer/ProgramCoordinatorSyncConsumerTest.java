@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
@@ -36,10 +37,10 @@ class ProgramCoordinatorSyncConsumerTest {
     void processProgramCoordinatorSyncMessage_validMessage_invokesSyncService() {
         Map<String, Object> event = new HashMap<>();
         event.put("userIds", Arrays.asList("u1", "u2"));
-        ConsumerRecord<String, String> record =
+        ConsumerRecord<String, String> consumerRecord =
                 new ConsumerRecord<>("topic", 0, 0L, "key", toJson(event));
 
-        consumer.processProgramCoordinatorSyncMessage(record);
+        consumer.processProgramCoordinatorSyncMessage(consumerRecord);
 
         verify(syncService, timeout(TimeUnit.SECONDS.toMillis(2))).syncUserProgramLookup(any());
     }
@@ -50,6 +51,8 @@ class ProgramCoordinatorSyncConsumerTest {
                 new ConsumerRecord<>("topic", 0, 0L, "key", "");
 
         consumer.processProgramCoordinatorSyncMessage(consumerRecord);
+
+        verify(syncService, never()).syncUserProgramLookup(any());
     }
 
     @Test
@@ -60,6 +63,8 @@ class ProgramCoordinatorSyncConsumerTest {
                 new ConsumerRecord<>("topic", 0, 0L, "key", toJson(event));
 
         consumer.processProgramCoordinatorSyncMessage(consumerRecord);
+
+        verify(syncService, never()).syncUserProgramLookup(any());
     }
 
     @Test
@@ -68,6 +73,8 @@ class ProgramCoordinatorSyncConsumerTest {
                 new ConsumerRecord<>("topic", 0, 0L, "key", "not-json");
 
         consumer.processProgramCoordinatorSyncMessage(consumerRecord);
+
+        verify(syncService, never()).syncUserProgramLookup(any());
     }
 
     private String toJson(Map<String, Object> event) {

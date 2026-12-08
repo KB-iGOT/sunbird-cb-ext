@@ -15,6 +15,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
+import org.sunbird.bpreports.postgres.entity.WfStatusEntity;
 import org.sunbird.bpreports.postgres.repository.WfStatusEntityRepository;
 import org.sunbird.cache.DataCacheMgr;
 import org.sunbird.cache.RedisCacheMgr;
@@ -36,6 +37,7 @@ import org.sunbird.user.service.UserUtilityService;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -3480,5 +3482,340 @@ class ProfileServiceImplTest {
         SBApiResponse response = service.profileExternalSystemUpdate(request, "authToken");
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
         assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    // ================= Additional coverage: profileUpdate transitionData branches =================
+
+    @Test
+    void profileUpdate_transitionData_arrayListAndMapFields_booleanMergeField_success() {
+        Map<String, Object> arrItem = new HashMap<>();
+        arrItem.put("subKey", "newVal");
+        List<Map<String, Object>> arrApprovalValue = new ArrayList<>();
+        arrApprovalValue.add(arrItem);
+
+        Map<String, Object> mapApprovalValue = new HashMap<>();
+        mapApprovalValue.put("subKey2", "newVal2");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("boolField", Boolean.TRUE);
+        profileDetails.put("arrApproval", arrApprovalValue);
+        profileDetails.put("mapApproval", mapApprovalValue);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY))
+                .thenReturn(Arrays.asList("arrApproval", "mapApproval"));
+
+        Map<String, Object> existingArrItem = new HashMap<>();
+        existingArrItem.put("subKey", "oldVal");
+        existingArrItem.put(Constants.OSID, "osid1");
+        List<Map<String, Object>> existingArrApproval = new ArrayList<>();
+        existingArrApproval.add(existingArrItem);
+
+        Map<String, Object> existingMapApproval = new HashMap<>();
+        existingMapApproval.put("subKey2", "oldVal2");
+        existingMapApproval.put(Constants.OSID, "osid2");
+
+        Map<String, Object> existingProfileDetails = new HashMap<>();
+        existingProfileDetails.put("arrApproval", existingArrApproval);
+        existingProfileDetails.put("mapApproval", existingMapApproval);
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfileDetails);
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> workflowResult = new HashMap<>();
+        Map<String, Object> resultValue = new HashMap<>();
+        resultValue.put(Constants.STATUS, Constants.OK);
+        workflowResult.put(Constants.RESULT, resultValue);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://wf/transition"), any(), anyMap()))
+                .thenReturn(workflowResult);
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    // ================= Additional coverage: rejectProfileApprovalRequestById success path =================
+
+    @Test
+    void profileMDOAdminUpdate_notMyUser_rejectWithPendingRequests_updatesAndSucceeds() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFILE_STATUS, Constants.NOT_MY_USER);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(dataCacheMgr.getObjectFromCache("mdoAdminUpdateUsers")).thenReturn(Collections.singletonList("x"));
+
+        Map<String, Object> existingProfile = new HashMap<>();
+        existingProfile.put(Constants.UPDATE_AS_NOT_MY_USER, "oldTimestamp");
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfile);
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(usersReadData);
+
+        List<WfStatusEntity> pendingRequests = new ArrayList<>();
+        pendingRequests.add(new WfStatusEntity());
+        when(wfStatusEntityRepository.findProfileApprovalRequests(anyString(), anyString(), anyString()))
+                .thenReturn(pendingRequests);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileMDOAdminUpdate(request, "token", "auth", "root1", false);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+        org.mockito.Mockito.verify(wfStatusEntityRepository).saveAll(pendingRequests);
+    }
+
+    // ================= Additional coverage: validateToken exception branches =================
+
+    @Test
+    void validateToken_expiredToken_throwsException() throws Exception {
+        Map<String, String> claims = new HashMap<>();
+        claims.put(Constants.CONTEXT_TYPE, "someValue");
+        String subjectJson = new ObjectMapper().writeValueAsString(claims);
+        String token = Jwts.builder().setSubject(subjectJson)
+                .setExpiration(new Date(System.currentTimeMillis() - 10000))
+                .signWith(SignatureAlgorithm.HS256, SECRET).compact();
+
+        assertThrows(Exception.class, () -> service.validateToken(token));
+    }
+
+    @Test
+    void validateToken_blankToken_throwsException() {
+        assertThrows(Exception.class, () -> service.validateToken(""));
+    }
+
+    @Test
+    void validateToken_wrongSignature_throwsException() throws Exception {
+        Map<String, String> claims = new HashMap<>();
+        claims.put(Constants.CONTEXT_TYPE, "someValue");
+        String subjectJson = new ObjectMapper().writeValueAsString(claims);
+        String token = Jwts.builder().setSubject(subjectJson)
+                .signWith(SignatureAlgorithm.HS256, "differentSecretKeyThatIsLongEnough123456")
+                .compact();
+
+        assertThrows(Exception.class, () -> service.validateToken(token));
+    }
+
+    @Test
+    void validateToken_unsignedToken_throwsException() throws Exception {
+        Map<String, String> claims = new HashMap<>();
+        claims.put(Constants.CONTEXT_TYPE, "someValue");
+        String subjectJson = new ObjectMapper().writeValueAsString(claims);
+        String token = Jwts.builder().setSubject(subjectJson).compact();
+
+        assertThrows(Exception.class, () -> service.validateToken(token));
+    }
+
+    @Test
+    void validateToken_subjectNotValidJson_throwsException() {
+        String token = Jwts.builder().setSubject("not-valid-json-{{{")
+                .signWith(SignatureAlgorithm.HS256, SECRET).compact();
+
+        assertThrows(Exception.class, () -> service.validateToken(token));
+    }
+
+    @Test
+    void validateToken_subjectIsJsonArray_throwsException() {
+        String token = Jwts.builder().setSubject("[1,2,3]")
+                .signWith(SignatureAlgorithm.HS256, SECRET).compact();
+
+        assertThrows(Exception.class, () -> service.validateToken(token));
+    }
+
+    // ================= Additional coverage: migrateUser profileDetails parse exception =================
+
+    @Test
+    void migrateUser_v1_profileDetailsMalformedJson_returnsErrmsg() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.CHANNEL, "deptA");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> migrateOk = new HashMap<>();
+        migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), any(), anyMap()))
+                .thenReturn(migrateOk);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.PROFILE_DETAILS_LOWER, "{invalid-json");
+        userRecord.put(Constants.ROOT_ORG_ID_LOWER, "root1");
+        userRecord.put(Constants.ROOT_ORG_ID, "root1");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(userRecord));
+
+        SBApiResponse response = service.migrateUser(request, "token", "auth");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertNotNull(response.getParams().getErrmsg());
+    }
+
+    // ================= Additional coverage: profileExternalSystemUpdate exception path =================
+
+    @Test
+    void profileExternalSystemUpdate_profileDetailsMalformedJson_returnsInternalServerError() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.EMAIL, "test@test.com");
+        inner.put(Constants.EXTERNAL_SYSTEM, "sys1");
+        inner.put(Constants.EXTERNAL_SYSTEM_ID, "id1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("authToken")).thenReturn("admin1");
+        Map<String, Object> lookupInfo = new HashMap<>();
+        lookupInfo.put(Constants.ID, "user1");
+        when(userUtilityService.getUsersDataFromLookup("test@test.com", "authToken")).thenReturn(lookupInfo);
+
+        Map<String, Map<String, String>> userInfoMap = new HashMap<>();
+        Map<String, String> userInfo = new HashMap<>();
+        userInfo.put(Constants.PROFILE_DETAILS_LOWER, "{invalid-json");
+        userInfoMap.put("user1", userInfo);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> map = invocation.getArgument(2);
+            map.putAll(userInfoMap);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        SBApiResponse response = service.profileExternalSystemUpdate(request, "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    // ================= Additional coverage: bulkUploadV2 branches =================
+
+    @Test
+    void bulkUploadV2_fileInProcessing_returnsTooManyRequests() {
+        List<Map<String, Object>> mdoList = new ArrayList<>();
+        Map<String, Object> entry = new HashMap<>();
+        entry.put(Constants.STATUS, "IN-PROGRESS");
+        mdoList.add(entry);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(mdoList);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv",
+                "col1,col2\nval1,val2".getBytes(StandardCharsetsUtf8()));
+        SBApiResponse response = service.bulkUploadV2(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, response.getResponseCode());
+    }
+
+    @Test
+    void bulkUploadV2_uploadFails_returnsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse failedUpload = new SBApiResponse();
+        failedUpload.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+        failedUpload.getParams().setErrmsg("storage down");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(failedUpload);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv",
+                "col1,col2\nval1,val2".getBytes(StandardCharsetsUtf8()));
+        SBApiResponse response = service.bulkUploadV2(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void bulkUploadV2_insertRecordFails_returnsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, "FAILED");
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv",
+                "col1,col2\nval1,val2".getBytes(StandardCharsetsUtf8()));
+        SBApiResponse response = service.bulkUploadV2(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void bulkUploadV2_exceptionDuringProcessing_returnsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        org.mockito.Mockito.doThrow(new RuntimeException("kafka down"))
+                .when(kafkaProducer).pushWithKey(anyString(), any(), anyString());
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv",
+                "col1,col2\nval1,val2".getBytes(StandardCharsetsUtf8()));
+        SBApiResponse response = service.bulkUploadV2(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ================= Additional coverage: bulkUpload (v1) branches =================
+
+    @Test
+    void bulkUpload_insertRecordFails_returnsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, "FAILED");
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUpload(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    @Test
+    void bulkUpload_exceptionDuringProcessing_returnsInternalServerError() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        org.mockito.Mockito.doThrow(new RuntimeException("kafka down"))
+                .when(kafkaProducer).pushWithKey(anyString(), any(), anyString());
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUpload(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
 }
