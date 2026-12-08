@@ -129,6 +129,20 @@ class UserRegistrationServiceImplTest {
     }
 
     @Test
+    void registerUser_emailExistsButPhoneDoesNot_esLookupFailureReturnsBadRequest() {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(true);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+        assertNotNull(response.getParams().getErrmsg());
+    }
+
+    @Test
     void registerUser_exceptionDuringProcessingReturnsBadRequest() {
         UserRegistrationInfo info = validRegInfo();
         when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
@@ -552,6 +566,21 @@ class UserRegistrationServiceImplTest {
         verify(userUtilityService).selfRegisterUser(any());
     }
 
+    @Test
+    void initiateCreateUserFlow_selfRegisterUserFails_marksStatusFailed() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("org1", null));
+        when(userUtilityService.selfRegisterUser(any())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        service.initiateCreateUserFlow("REG-1");
+
+        verify(userUtilityService).selfRegisterUser(any());
+        verify(indexerService).updateEntity(anyString(), anyString(), eq("REG-1"), anyMap());
+    }
+
     // ---------- getApprovedDomains ----------
 
     @Test
@@ -686,6 +715,53 @@ class UserRegistrationServiceImplTest {
                 .orgId("org1")
                 .id("123")
                 .status(Constants.ACTIVE)
+                .startDate(startDate)
+                .endDate(endDate)
+                .build();
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(entity);
+
+        Object result = invokeValidateRegistrationDates(info);
+
+        assertEquals("Registration Time Period is expired", result);
+    }
+
+    @Test
+    void validateRegistrationDates_blankDates_returnsEmptyString() throws Exception {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setSbOrgId("org1");
+        info.setRegistrationLink("https://example.com/crp/123");
+
+        org.sunbird.org.model.CustomeSelfRegistrationEntity entity = org.sunbird.org.model.CustomeSelfRegistrationEntity
+                .builder()
+                .orgId("org1")
+                .id("123")
+                .status(Constants.ACTIVE)
+                .startDate("")
+                .endDate("")
+                .build();
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(entity);
+
+        Object result = invokeValidateRegistrationDates(info);
+
+        assertEquals("", result);
+    }
+
+    @Test
+    void validateRegistrationDates_validDatesButInactiveStatus_returnsExpiredMessage() throws Exception {
+        UserRegistrationInfo info = new UserRegistrationInfo();
+        info.setSbOrgId("org1");
+        info.setRegistrationLink("https://example.com/crp/123");
+
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE));
+        java.time.format.DateTimeFormatter formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
+        String startDate = now.minusDays(1).format(formatter);
+        String endDate = now.plusDays(1).format(formatter);
+
+        org.sunbird.org.model.CustomeSelfRegistrationEntity entity = org.sunbird.org.model.CustomeSelfRegistrationEntity
+                .builder()
+                .orgId("org1")
+                .id("123")
+                .status("INACTIVE")
                 .startDate(startDate)
                 .endDate(endDate)
                 .build();

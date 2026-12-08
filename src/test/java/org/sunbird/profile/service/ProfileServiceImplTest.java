@@ -3028,4 +3028,457 @@ class ProfileServiceImplTest {
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
         assertEquals(Constants.FAILED, response.getParams().getStatus());
     }
+
+    // ================= userBasicInfo: custodian match branch =================
+
+    @Test
+    void userBasicInfo_custodianMatch_fullProfile_returnsOkWithUserDetails() {
+        Map<String, Object> personalDetail = new HashMap<>();
+        personalDetail.put(Constants.PRIMARY_EMAIL, "user1@test.com");
+        personalDetail.put(Constants.MOBILE, "9876543210");
+
+        Map<String, Object> profileData = new HashMap<>();
+        profileData.put(Constants.USER_ROLES, new ArrayList<>());
+        profileData.put(Constants.PERSONAL_DETAILS, personalDetail);
+
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.CHANNEL, "custChannel1");
+        userData.put(Constants.ROOT_ORG_ID, "custId1");
+        userData.put(Constants.PROFILE_DETAILS, profileData);
+        userData.put(Constants.FIRSTNAME, "John");
+        userData.put(Constants.ROLES, Arrays.asList("ADMIN"));
+        userData.put(Constants.USER_ID, "user1");
+
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userData);
+        when(dataCacheMgr.getStringFromCache(Constants.CUSTODIAN_ORG_ID)).thenReturn("custId1");
+        when(dataCacheMgr.getStringFromCache(Constants.CUSTODIAN_ORG_CHANNEL)).thenReturn("custChannel1");
+
+        SBApiResponse response = service.userBasicInfo("user1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        Map<String, Object> responseMap = (Map<String, Object>) response.getResult().get(Constants.RESPONSE);
+        assertEquals(true, responseMap.get(Constants.IS_UPDATE_REQUIRED));
+        assertEquals("user1@test.com", responseMap.get(Constants.EMAIL));
+        assertEquals("9876543210", responseMap.get(Constants.PHONE));
+        assertEquals("John", responseMap.get(Constants.FIRSTNAME));
+        assertEquals("user1", responseMap.get(Constants.USER_ID));
+    }
+
+    // ================= orgProfileUpdate: update existing success =================
+
+    @Test
+    void orgProfileUpdate_updateExisting_success_returnsAccepted() throws Exception {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.ORG_ID, "org1");
+        inner.put(Constants.PROFILE_DETAILS, Collections.singletonMap("key1", "value1"));
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("existingKey", "existingVal");
+        when(indexerService.readEntity(anyString(), anyString(), eq("org1"))).thenReturn(existing);
+        when(indexerService.updateEntity(anyString(), anyString(), eq("org1"), anyMap())).thenReturn(RestStatus.OK);
+
+        SBApiResponse response = service.orgProfileUpdate(request);
+        assertEquals(HttpStatus.ACCEPTED, response.getResponseCode());
+    }
+
+    // ================= getCustodianOrgId / getCustodianOrgChannel: not cached =================
+
+    @Test
+    void getCustodianOrgId_notCached_fromCassandra() {
+        when(dataCacheMgr.getStringFromCache(Constants.CUSTODIAN_ORG_ID)).thenReturn("");
+        Map<String, Object> data = new HashMap<>();
+        data.put(Constants.VALUE, "custIdFromDb");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(data));
+
+        assertEquals("custIdFromDb", service.getCustodianOrgId());
+    }
+
+    @Test
+    void getCustodianOrgChannel_notCached_fromCassandra() {
+        when(dataCacheMgr.getStringFromCache(Constants.CUSTODIAN_ORG_CHANNEL)).thenReturn("");
+        Map<String, Object> data = new HashMap<>();
+        data.put(Constants.VALUE, "custChannelFromDb");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(data));
+
+        assertEquals("custChannelFromDb", service.getCustodianOrgChannel());
+    }
+
+    // ================= profileUpdate: additional cadreDetails branches =================
+
+    @Test
+    void profileUpdate_cadreDetailsEmptyMap_clearsExistingNonEmptyCadre() {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, new HashMap<>());
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> existingCadreDetails = new HashMap<>();
+        existingCadreDetails.put("foo", "bar");
+        Map<String, Object> existingProfileDetails = new HashMap<>();
+        existingProfileDetails.put(Constants.CADRE_DETAILS, existingCadreDetails);
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, existingProfileDetails);
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_missingMandatoryAttributes_returnsBadRequest() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        // CONTROLLING_AUTHORITY intentionally omitted to trigger missing-mandatory-attribute branch
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().startsWith("Missing mandatory attributes"));
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_invalidCivilServiceType_returnsBadRequest() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "WrongType");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+        cadreDetails.put(Constants.CADRE_ID, "cadreId1");
+        cadreDetails.put(Constants.CADRE_NAME, "CadreA");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        String cadreConfigJson = "{\"civilServiceType\":{\"civilServiceTypeList\":[{\"name\":\"TypeA\",\"serviceList\":"
+                + "[{\"name\":\"ServiceA\",\"cadreList\":[{\"name\":\"CadreA\",\"startBatchYear\":2000,"
+                + "\"endBatchYear\":2020,\"exculsionYearList\":[]}]}]}]}}";
+        Map<String, Object> cadreDetailRecord = new HashMap<>();
+        cadreDetailRecord.put(Constants.VALUE, cadreConfigJson);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(cadreDetailRecord));
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid civilserviceType is given", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_invalidCadreName_returnsBadRequest() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+        cadreDetails.put(Constants.CADRE_ID, "cadreId1");
+        cadreDetails.put(Constants.CADRE_NAME, "WrongCadre");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        String cadreConfigJson = "{\"civilServiceType\":{\"civilServiceTypeList\":[{\"name\":\"TypeA\",\"serviceList\":"
+                + "[{\"name\":\"ServiceA\",\"cadreList\":[{\"name\":\"CadreA\",\"startBatchYear\":2000,"
+                + "\"endBatchYear\":2020,\"exculsionYearList\":[]}]}]}]}}";
+        Map<String, Object> cadreDetailRecord = new HashMap<>();
+        cadreDetailRecord.put(Constants.VALUE, cadreConfigJson);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(cadreDetailRecord));
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid cadreName is given", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_invalidBatchYear_returnsBadRequest() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(1990));
+        cadreDetails.put(Constants.CADRE_ID, "cadreId1");
+        cadreDetails.put(Constants.CADRE_NAME, "CadreA");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        String cadreConfigJson = "{\"civilServiceType\":{\"civilServiceTypeList\":[{\"name\":\"TypeA\",\"serviceList\":"
+                + "[{\"name\":\"ServiceA\",\"cadreList\":[{\"name\":\"CadreA\",\"startBatchYear\":2000,"
+                + "\"endBatchYear\":2020,\"exculsionYearList\":[]}]}]}]}}";
+        Map<String, Object> cadreDetailRecord = new HashMap<>();
+        cadreDetailRecord.put(Constants.VALUE, cadreConfigJson);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(cadreDetailRecord));
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid cadreBatch is given", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileUpdate_cadreDetails_malformedConfigJson_treatedAsValidAndSucceeds() {
+        Map<String, Object> cadreDetails = new HashMap<>();
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE_ID, "typeId1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_TYPE, "TypeA");
+        cadreDetails.put(Constants.CIVIL_SERVICE_ID, "id1");
+        cadreDetails.put(Constants.CIVIL_SERVICE_NAME, "ServiceA");
+        cadreDetails.put(Constants.CONTROLLING_AUTHORITY, "AuthorityA");
+        cadreDetails.put(Constants.CADRE_BATCH, Integer.valueOf(2010));
+        cadreDetails.put(Constants.CADRE_ID, "cadreId1");
+        cadreDetails.put(Constants.CADRE_NAME, "CadreA");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.CADRE_DETAILS, cadreDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        Map<String, Object> cadreDetailRecord = new HashMap<>();
+        cadreDetailRecord.put(Constants.VALUE, "{not-valid-json");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null), eq(2)))
+                .thenReturn(Collections.singletonList(cadreDetailRecord));
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    // ================= userSignup: additional branches =================
+
+    @Test
+    void userSignup_assignRoleFails_returnsBadRequest() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.FIRSTNAME, "John");
+        inner.put(Constants.EMAIL, "john@test.com");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> signupOk = new HashMap<>();
+        signupOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.USER_ID, "user1");
+        signupOk.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/signup"), any(), anyMap()))
+                .thenReturn(signupOk);
+
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.USER_NAME, "john");
+        userData.put(Constants.ROOT_ORG_ID, "org1");
+        userData.put(Constants.CHANNEL, "deptA");
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> assignFail = new HashMap<>();
+        assignFail.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignPublicRole"), any(), anyMap()))
+                .thenReturn(assignFail);
+
+        SBApiResponse response = service.userSignup(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void userSignup_invalidPhoneNumber_ignoredAndSucceeds() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.FIRSTNAME, "John");
+        inner.put(Constants.EMAIL, "john@test.com");
+        inner.put(Constants.PHONE, "not-a-number");
+        Map<String, Object> request = wrapRequest(inner);
+
+        Map<String, Object> signupOk = new HashMap<>();
+        signupOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.USER_ID, "user1");
+        signupOk.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/signup"), any(), anyMap()))
+                .thenReturn(signupOk);
+
+        Map<String, Object> userData = new HashMap<>();
+        userData.put(Constants.USER_NAME, "john");
+        userData.put(Constants.ROOT_ORG_ID, "org1");
+        userData.put(Constants.CHANNEL, "deptA");
+        when(userUtilityService.getUsersReadData(eq("user1"), anyString(), anyString())).thenReturn(userData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/updatePrivate"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        Map<String, Object> assignOk = new HashMap<>();
+        assignOk.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/assignPublicRole"), any(), anyMap()))
+                .thenReturn(assignOk);
+
+        SBApiResponse response = service.userSignup(request);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals("user1", response.getResult().get(Constants.USER_ID));
+    }
+
+    // ================= profileExternalSystemUpdate: additional branches =================
+
+    @Test
+    void profileExternalSystemUpdate_updateRecordFails_returnsInternalServerError() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.EMAIL, "test@test.com");
+        inner.put(Constants.EXTERNAL_SYSTEM, "sys1");
+        inner.put(Constants.EXTERNAL_SYSTEM_ID, "id1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("authToken")).thenReturn("admin1");
+        Map<String, Object> lookupInfo = new HashMap<>();
+        lookupInfo.put(Constants.ID, "user1");
+        when(userUtilityService.getUsersDataFromLookup("test@test.com", "authToken")).thenReturn(lookupInfo);
+
+        Map<String, Map<String, String>> userInfoMap = new HashMap<>();
+        Map<String, String> userInfo = new HashMap<>();
+        userInfo.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userInfoMap.put("user1", userInfo);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> map = invocation.getArgument(2);
+            map.putAll(userInfoMap);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        Map<String, Object> updateResp = new HashMap<>();
+        updateResp.put(Constants.RESPONSE, "FAILED");
+        updateResp.put(Constants.ERROR_MESSAGE, "db error");
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateResp);
+
+        SBApiResponse response = service.profileExternalSystemUpdate(request, "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileExternalSystemUpdate_syncFails_returnsInternalServerError() {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.EMAIL, "test@test.com");
+        inner.put(Constants.EXTERNAL_SYSTEM, "sys1");
+        inner.put(Constants.EXTERNAL_SYSTEM_ID, "id1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("authToken")).thenReturn("admin1");
+        Map<String, Object> lookupInfo = new HashMap<>();
+        lookupInfo.put(Constants.ID, "user1");
+        when(userUtilityService.getUsersDataFromLookup("test@test.com", "authToken")).thenReturn(lookupInfo);
+
+        Map<String, Map<String, String>> userInfoMap = new HashMap<>();
+        Map<String, String> userInfo = new HashMap<>();
+        userInfo.put(Constants.PROFILE_DETAILS_LOWER, "{}");
+        userInfoMap.put("user1", userInfo);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            Map<String, Map<String, String>> map = invocation.getArgument(2);
+            map.putAll(userInfoMap);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        Map<String, Object> updateResp = new HashMap<>();
+        updateResp.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.updateRecord(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.TABLE_USER), anyMap(), anyMap()))
+                .thenReturn(updateResp);
+
+        Map<String, Object> syncFail = new HashMap<>();
+        syncFail.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/sync"), any(), anyMap()))
+                .thenReturn(syncFail);
+
+        SBApiResponse response = service.profileExternalSystemUpdate(request, "authToken");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
 }

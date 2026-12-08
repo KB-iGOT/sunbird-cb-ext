@@ -726,4 +726,41 @@ class PdfGeneratorServiceImplTest {
         assertNotNull(result);
         assertTrue(result.endsWith(".html"));
     }
+
+    // ---------- getPDFFilePath: deptId neither Integer nor String (covers the implicit else branch) ----------
+
+    @Test
+    void generatePdfAndGetFilePath_deptIdNeitherIntNorString_usesEmptyDeptId() {
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "DRAFT");
+        workOrder.put("deptId", 123L);
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        String result = service.generatePdfAndGetFilePath("wo1");
+
+        assertNotNull(result);
+        assertTrue(result.endsWith(".pdf"));
+    }
+
+    // ---------- readVm exception branch (invalid template leads to null body, NPE in createHTMLFile) ----------
+
+    @Test
+    void generateHTMLfrmVM_invalidTemplateName_throwsDueToNullBody() {
+        assertThrows(Exception.class,
+                () -> service.generateHTMLfrmVM("non-existent-template-xyz", new HashMap<>()));
+    }
+
+    // ---------- createHTMLFile write-failure branch (parent path is not a directory) ----------
+
+    @Test
+    void createHTMLFile_writeFailure_logsErrorAndStillReturnsPath() throws Exception {
+        java.io.File blockingFile = java.io.File.createTempFile("blocking-file", "");
+        blockingFile.deleteOnExit();
+        setField("htmlFolderPath", blockingFile.getAbsolutePath());
+
+        String path = service.createHTMLFile("unit-test-fail", "content");
+
+        assertNotNull(path);
+        assertTrue(path.startsWith(blockingFile.getAbsolutePath()));
+    }
 }

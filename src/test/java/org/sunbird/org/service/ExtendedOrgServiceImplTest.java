@@ -1439,4 +1439,149 @@ class ExtendedOrgServiceImplTest {
         assertNotNull(orgMap);
         assertEquals(0, orgMap.size());
     }
+
+    // ---------- update: updateOrgDetailsToDB optional fields (description/logo/parentPathId) ----------
+
+    @Test
+    void update_boardSubType_withDescriptionLogoAndParentPathId_includesAllFields() {
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.ORG_ID, "ORG1");
+        request.put(Constants.ORG_NAME, "New Name");
+        request.put(Constants.DESCRIPTION, "A description");
+        request.put(Constants.LOGO, "logo.png");
+        request.put(Constants.PARENT_PATH_ID, "path-1");
+
+        OrgHierarchy boardOrg = new OrgHierarchy();
+        boardOrg.setSbOrgSubType(Constants.BOARD);
+        when(orgRepository.findAllBySbOrgId(Collections.singletonList("ORG1"))).thenReturn(Collections.singletonList(boardOrg));
+
+        Map<String, Object> updateApiResponse = new HashMap<>();
+        updateApiResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundService.fetchResultUsingPatch(anyString(), any(), anyMap())).thenReturn(updateApiResponse);
+
+        SBApiResponse response = service.update(request, "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(outboundService, times(1)).fetchResultUsingPatch(anyString(), any(), anyMap());
+    }
+
+    // ---------- updateV2: description-only field update (no orgName) ----------
+
+    @Test
+    void updateV2_descriptionFieldAllowed_updatesWithoutOrgName() {
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.ORG_ID, "ORG5");
+        request.put(Constants.DESCRIPTION, "New description");
+
+        Map<String, Object> updateApiResponse = new HashMap<>();
+        updateApiResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundService.fetchResultUsingPatch(anyString(), any(), anyMap())).thenReturn(updateApiResponse);
+
+        SBApiResponse response = service.updateV2(request, "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(orgRepository, never()).updateOrgNameBySbOrgId(anyString(), anyString());
+    }
+
+    // ---------- createOrgForUserRegistration: existing DB record already has sbOrgId ----------
+
+    @Test
+    void createOrgForUserRegistration_existingDbRecordAlreadyHasSbOrgId_logsAndSkipsUpdate() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.CHANNEL, "regchannel4");
+        requestData.put(Constants.ORG_NAME, "Reg Org4");
+        requestData.put(Constants.MAP_ID, "M_4");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_4"));
+        OrgHierarchy existing = new OrgHierarchy();
+        existing.setSbOrgId("ALREADY_SET");
+        existing.setParentMapId("S_1");
+        when(orgRepository.findByChannel(anyString())).thenReturn(existing);
+
+        SBApiResponse response = service.createOrgForUserRegistration(request);
+
+        assertEquals("SB_ORG_4", response.getResult().get(Constants.ORGANIZATION_ID));
+        verify(orgRepository, never()).save(any(OrgHierarchy.class));
+    }
+
+    // ---------- createOrgForUserRegistration: org already exists, skip DB update entirely ----------
+
+    @Test
+    void createOrgForUserRegistration_orgAlreadyExists_skipsDbUpdate() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.CHANNEL, "regchannel5");
+        requestData.put(Constants.ORG_NAME, "Reg Org5");
+        requestData.put(Constants.MAP_ID, "M_5");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.DEPARTMENT);
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(1, "EXISTING_REG_ORG_ID"));
+
+        SBApiResponse response = service.createOrgForUserRegistration(request);
+
+        assertEquals("EXISTING_REG_ORG_ID", response.getResult().get(Constants.ORGANIZATION_ID));
+        verify(orgRepository, never()).findByChannel(anyString());
+        verify(orgRepository, never()).save(any(OrgHierarchy.class));
+    }
+
+    // ---------- fetchStateOrMinistryDetails: department parent found but ministry parent missing ----------
+
+    @Test
+    void createOrg_boardSubType_departmentParentWithNullMinistry_doesNotThrow() {
+        Map<String, Object> requestData = new HashMap<>();
+        requestData.put(Constants.ORG_NAME, "Board Dept Orphan");
+        requestData.put(Constants.ORGANIZATION_TYPE, Constants.DEPARTMENT);
+        requestData.put(Constants.PARENT_MAP_ID, "D_9");
+        requestData.put(Constants.ORGANIZATION_SUB_TYPE, Constants.BOARD);
+        requestData.put(Constants.IS_TENANT, true);
+        requestData.put(Constants.CHANNEL, "boardorphanchannel");
+        requestData.put(Constants.SB_ROOT_ORG_ID, "ROOT_1");
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.REQUEST, requestData);
+
+        OrgHierarchy deptOrgDetails = new OrgHierarchy("Dept9", "deptchan9", "D_9", "M_9");
+        deptOrgDetails.setSbOrgSubType(Constants.DEPARTMENT);
+
+        when(outboundService.fetchResultUsingPost(eq(SEARCH_URL), any(), anyMap()))
+                .thenReturn(checkOrgExistResponse(0, null));
+        when(outboundService.fetchResultUsingPost(eq(CREATE_URL), any(), anyMap()))
+                .thenReturn(createOrgSunbirdResponse("SB_ORG_ORPHAN"));
+        when(orgRepository.findByOrgNameAndParentMapId(anyString(), anyString())).thenReturn(null);
+        when(orgRepository.findAllByMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByOrgName(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findAllByParentMapId(anyString())).thenReturn(new ArrayList<>());
+        when(orgRepository.findByMapId("D_9")).thenReturn(deptOrgDetails);
+        when(orgRepository.findByMapId("M_9")).thenReturn(null);
+
+        SBApiResponse response = service.createOrg(request, "token");
+
+        assertEquals("SB_ORG_ORPHAN", response.getResult().get(Constants.ORGANIZATION_ID));
+    }
+
+    // ---------- update: empty orgHierarchyList falls into non-board branch ----------
+
+    @Test
+    void update_emptyOrgHierarchyList_returnsInformationalOk() {
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.ORG_ID, "ORG3");
+        request.put(Constants.ORG_NAME, "Some Name");
+
+        when(orgRepository.findAllBySbOrgId(Collections.singletonList("ORG3"))).thenReturn(new ArrayList<>());
+
+        SBApiResponse response = service.update(request, "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.OK, response.getParams().getStatus());
+        verify(orgRepository, never()).updateOrgNameBySbOrgId(anyString(), anyString());
+    }
 }

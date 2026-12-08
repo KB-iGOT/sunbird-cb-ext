@@ -1085,6 +1085,222 @@ class RatingServiceImplTest {
         assertEquals(1, result.getResult().get(Constants.TOTAL_NUMBER_ERROR_COUNT));
     }
 
+    // ---------------- getRatingSummary extra ----------------
+
+    @Test
+    void getRatingSummary_dbHitWithReviews_nullFirstName_defaultsToEmptyString() {
+        Map<String, Object> summaryData = new HashMap<>();
+        summaryData.put(Constants.ACTIVITY_ID, "act1");
+        summaryData.put(Constants.ACTIVITY_TYPE, "course");
+        summaryData.put(Constants.TOTALCOUNT1STARS, 1.0f);
+        summaryData.put(Constants.TOTALCOUNT2STARS, 1.0f);
+        summaryData.put(Constants.TOTALCOUNT3STARS, 1.0f);
+        summaryData.put(Constants.TOTALCOUNT4STARS, 1.0f);
+        summaryData.put(Constants.TOTALCOUNT5STARS, 1.0f);
+        summaryData.put(Constants.TOTALNUMBEROFRATINGS, 5.0f);
+        summaryData.put(Constants.SUMOFTOTALRATINGS, 15.0f);
+        String uuidStr = UUID.fromString("00000000-0000-1000-8000-000000000009").toString();
+        summaryData.put(Constants.LATEST50REVIEWS,
+                "[{\"user_id\":\"user2\",\"date\":\"" + uuidStr + "\",\"rating\":3,\"review\":\"ok\"}]");
+        List<Map<String, Object>> list = new ArrayList<>();
+        list.add(summaryData);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_RATINGS_SUMMARY), anyMap(), isNull()))
+                .thenReturn(list);
+
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ID, "user2");
+        Map<String, Object> existingUserList = new HashMap<>();
+        existingUserList.put("user2", userRecord);
+        when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.TABLE_USER), anyMap(), anyList(), anyString()))
+                .thenReturn(existingUserList);
+
+        SBApiResponse result = service.getRatingSummary("act1", "course");
+
+        assertEquals(HttpStatus.OK, result.getResponseCode());
+    }
+
+    // ---------------- upsertRating extra validation ----------------
+
+    @Test
+    void upsertRating_invalidReviewCharacters_returnsBadRequest() {
+        RequestRating requestRating = validRequestRating();
+        requestRating.setReview("bad review #$%^");
+
+        SBApiResponse result = service.upsertRating(requestRating);
+
+        assertEquals(HttpStatus.BAD_REQUEST, result.getResponseCode());
+    }
+
+    // ---------------- upsertRating learning pathway extra ----------------
+
+    @Test
+    void upsertRating_learningPathway_noMandatoryCourses_returnsBadRequest() {
+        RequestRating requestRating = validRequestRating();
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.COURSE_CATEGORY, Constants.LEARNING_PATHWAY);
+
+        Map<String, Object> course = new HashMap<>();
+        course.put(Constants.IS_MANDATORY, false);
+        course.put(Constants.IDENTIFIER, "optionalCourse1");
+        List<Map<String, Object>> courses = new ArrayList<>();
+        courses.add(course);
+        Map<String, Object> milestone = new HashMap<>();
+        milestone.put(Constants.COURSES, courses);
+        List<Map<String, Object>> milestones = new ArrayList<>();
+        milestones.add(milestone);
+        contentResponse.put(Constants.MILESTONES_V1, milestones);
+
+        when(contentService.readContentFromCache(eq("course1"), isNull())).thenReturn(contentResponse);
+        when(serverConfig.getMultilingualAllowedCourseCategory()).thenReturn(new ArrayList<>());
+        when(serverConfig.getRatingAllowedLangContentStatusPrimaryCategory()).thenReturn(new ArrayList<>());
+
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.STATUS, 1);
+        List<Map<String, Object>> enrolments = new ArrayList<>();
+        enrolments.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList()))
+                .thenReturn(enrolments);
+
+        SBApiResponse result = service.upsertRating(requestRating);
+
+        assertEquals(HttpStatus.BAD_REQUEST, result.getResponseCode());
+    }
+
+    @Test
+    void upsertRating_learningPathway_mandatoryCourseEnrolmentMissing_returnsBadRequest() {
+        RequestRating requestRating = validRequestRating();
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.COURSE_CATEGORY, Constants.LEARNING_PATHWAY);
+
+        Map<String, Object> course = new HashMap<>();
+        course.put(Constants.IS_MANDATORY, true);
+        course.put(Constants.IDENTIFIER, "mandatoryCourse1");
+        List<Map<String, Object>> courses = new ArrayList<>();
+        courses.add(course);
+        Map<String, Object> milestone = new HashMap<>();
+        milestone.put(Constants.COURSES, courses);
+        List<Map<String, Object>> milestones = new ArrayList<>();
+        milestones.add(milestone);
+        contentResponse.put(Constants.MILESTONES_V1, milestones);
+
+        when(contentService.readContentFromCache(eq("course1"), isNull())).thenReturn(contentResponse);
+        when(serverConfig.getMultilingualAllowedCourseCategory()).thenReturn(new ArrayList<>());
+        when(serverConfig.getRatingAllowedLangContentStatusPrimaryCategory()).thenReturn(new ArrayList<>());
+
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.STATUS, 1);
+        List<Map<String, Object>> enrolments = new ArrayList<>();
+        enrolments.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList()))
+                .thenReturn(enrolments);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_USER_ENROLMENT_V2),
+                argThatMapWithCourseId("mandatoryCourse1"), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        SBApiResponse result = service.upsertRating(requestRating);
+
+        assertEquals(HttpStatus.BAD_REQUEST, result.getResponseCode());
+    }
+
+    @Test
+    void upsertRating_learningPathway_preliminaryAssessmentCompleted_success() {
+        RequestRating requestRating = validRequestRating();
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.COURSE_CATEGORY, Constants.LEARNING_PATHWAY);
+        contentResponse.put(Constants.PRELIMINARY_ASSESSMENT, "prelimAssess1");
+
+        Map<String, Object> course = new HashMap<>();
+        course.put(Constants.IS_MANDATORY, true);
+        course.put(Constants.IDENTIFIER, "mandatoryCourse1");
+        List<Map<String, Object>> courses = new ArrayList<>();
+        courses.add(course);
+        Map<String, Object> milestone = new HashMap<>();
+        milestone.put(Constants.COURSES, courses);
+        List<Map<String, Object>> milestones = new ArrayList<>();
+        milestones.add(milestone);
+        contentResponse.put(Constants.MILESTONES_V1, milestones);
+        contentResponse.put(Constants.LANGUAGE, Collections.singletonList("EN"));
+
+        when(contentService.readContentFromCache(eq("course1"), isNull())).thenReturn(contentResponse);
+        when(serverConfig.getMultilingualAllowedCourseCategory()).thenReturn(new ArrayList<>());
+        when(serverConfig.getRatingAllowedLangContentStatusPrimaryCategory()).thenReturn(new ArrayList<>());
+        when(serverConfig.getMinimumRatingContentConsumptionPercentage()).thenReturn(50);
+
+        Map<String, Object> langContentStatus = new HashMap<>();
+        Map<String, Object> assessmentStatus = new HashMap<>();
+        assessmentStatus.put("prelimAssess1", 2);
+        langContentStatus.put("en", assessmentStatus);
+        Map<String, Object> enrolment = new HashMap<>();
+        enrolment.put(Constants.STATUS, 1);
+        enrolment.put(Constants.LANG_CONTENT_STATUS, langContentStatus);
+        List<Map<String, Object>> enrolments = new ArrayList<>();
+        enrolments.add(enrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList()))
+                .thenReturn(enrolments);
+
+        Map<String, Object> mandatoryEnrolment = new HashMap<>();
+        mandatoryEnrolment.put(Constants.STATUS, 0);
+        mandatoryEnrolment.put(Constants.COMPLETION_PERCENTAGE, 80);
+        List<Map<String, Object>> mandatoryEnrolments = new ArrayList<>();
+        mandatoryEnrolments.add(mandatoryEnrolment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_USER_ENROLMENT_V2),
+                argThatMapWithCourseId("mandatoryCourse1"), anyList()))
+                .thenReturn(mandatoryEnrolments);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_RATINGS), anyMap(), isNull()))
+                .thenReturn(new ArrayList<>());
+
+        SBApiResponse result = service.upsertRating(requestRating);
+
+        assertEquals(HttpStatus.OK, result.getResponseCode());
+        assertEquals(Constants.SUCCESSFUL, result.getParams().getStatus());
+    }
+
+    // ---------------- ratingLookUp extra ----------------
+
+    @Test
+    void ratingLookUp_noRatingFilter_usesDefaultRatingList() {
+        LookupRequest request = new LookupRequest();
+        request.setActivityId("act1");
+        request.setActivityType("course");
+        request.setLimit(10);
+
+        when(cassandraOperation.getRecordsByPropertiesWithPagination(anyString(), anyString(), anyMap(), isNull(), anyInt(), anyString(), anyString(), org.mockito.ArgumentMatchers.eq(false)))
+                .thenReturn(new HashMap<>());
+
+        SBApiResponse result = service.ratingLookUp(request);
+
+        assertEquals(HttpStatus.OK, result.getResponseCode());
+    }
+
+    // ---------------- getTopReviewsForUserByOrgID extra ----------------
+
+    @Test
+    void getTopReviewsForUserByOrgID_existingProfileImageUrl_skipsParsing() {
+        String commentsJson = "[{\"userId\":\"user1\",\"courseId\":\"course1\",\"comment\":\"great\"}]";
+        List<String> topComments = Collections.singletonList(commentsJson);
+        when(redisCacheMgr.hget(eq(Constants.TOP_COMMENTS_ORG_REDIS_KEY), anyInt(), anyString()))
+                .thenReturn(topComments);
+
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.STATUS, Constants.LIVE);
+        contentResponse.put(Constants.NAME, "Course 1");
+        when(contentService.readContentFromCache(eq("course1"), isNull())).thenReturn(contentResponse);
+
+        doAnswer(invocation -> {
+            Map<String, Map<String, String>> userInfoMap = invocation.getArgument(2);
+            Map<String, String> userInfo = new HashMap<>();
+            userInfo.put(Constants.FIRSTNAME, "Jane");
+            userInfo.put(Constants.PROFILE_IMAGE_URL, "http://img/already-set.png");
+            userInfoMap.put("user1", userInfo);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        SBApiResponse result = service.getTopReviewsForUserByOrgID("org1");
+
+        assertNotNull(result.getResult().get(Constants.CONTENT));
+    }
+
     @Test
     void updateAdditionalTag_helperException_countsAsError() {
         when(redisCacheMgr.getCacheFromDataRedish(eq(Constants.REDIS_COURSE_MOST_ENROLLED_TAG), anyInt()))
