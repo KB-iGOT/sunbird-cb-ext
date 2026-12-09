@@ -27,6 +27,8 @@ import org.sunbird.storage.service.StorageService;
 import org.sunbird.user.service.UserUtilityService;
 
 import java.io.File;
+import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -44,6 +46,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -977,5 +980,766 @@ class BPReportsServiceV2ImplTest {
         assertEquals(0, updateAttributes.get(Constants.REJECTED_USER));
         assertEquals(0, updateAttributes.get(Constants.PENDING_USER));
         verify(wfStatusEntityRepository, times(3)).findByApplicationId(anyString(), any());
+    }
+
+    // =========================================================================
+    // Additional coverage: branch/condition edge cases
+    // =========================================================================
+
+    private void stubEmptyProfilesAndCerts() {
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), isNull(), eq(Constants.ID))).thenReturn(Collections.emptyMap());
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList()))
+                .thenReturn(Collections.emptyList());
+    }
+
+    private void stubSingleApprovedUserWithEmptyProfilesAndCerts(String batchId) {
+        WfStatusEntity user = buildEntity("userX", Constants.APPROVED_UPPER_CASE, null, "Dept1");
+        stubEnrolledUsersSinglePage(batchId, Collections.singletonList(user));
+        stubEmptyProfilesAndCerts();
+    }
+
+    @Test
+    void generateBPReportV2_userOrgIdBlank_returnsBadRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        doAnswer(invocation -> {
+            Map<String, Map<String, String>> userInfoMap = invocation.getArgument(2);
+            Map<String, String> info = new HashMap<>();
+            info.put(Constants.ROOT_ORG_ID, "");
+            userInfoMap.put("user1", info);
+            return null;
+        }).when(userUtilityService).getUserDetailsFromDB(anyList(), anyList(), anyMap());
+
+        SBApiResponse response = service.generateBPReportV2(validGenerateRequest(), "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Requested User is not belongs to same organisation.", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateBPReportV2_nullRequestMap_returnsInvalidRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+        // No REQUEST key present at all -> request resolves to null.
+
+        SBApiResponse response = service.generateBPReportV2(requestBody, "token");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.INVALID_REQUEST, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void generateBPReportV2_existingReportNotInProgress_kafkaPublishThrows_marksFailed() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSameOrgUser("user1", "org1");
+
+        List<Map<String, Object>> existing = new ArrayList<>();
+        Map<String, Object> existingRecord = new HashMap<>();
+        existingRecord.put(Constants.STATUS, Constants.FAILED_UPPERCASE);
+        existing.add(existingRecord);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(existing);
+        doThrow(new RuntimeException("kafka down")).when(kafkaProducer).push(anyString(), any());
+
+        SBApiResponse response = service.generateBPReportV2(validGenerateRequest(), "token");
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        // Once for the IN_PROGRESS transition, once for the FAILED transition in the catch block.
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void generateBPReportV2_noExistingReport_insertSuccess_withSurveyId_includesSurveyIdInDbRequest() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSameOrgUser("user1", "org1");
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(anyString(), anyString(), anyMap())).thenReturn(insertResponse);
+
+        Map<String, Object> requestBody = validGenerateRequest();
+        ((Map<String, Object>) requestBody.get(Constants.REQUEST)).put(Constants.SURVEY_ID, "survey1");
+
+        SBApiResponse response = service.generateBPReportV2(requestBody, "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).insertRecord(anyString(), anyString(), captor.capture());
+        assertEquals("survey1", captor.getValue().get(Constants.SURVEY_ID));
+    }
+
+    @Test
+    void processBPReportV2_noEnrolledUsers_completesPipelineWithZeroCounts() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        stubEnrolledUsersSinglePage(batchId, Collections.emptyList());
+        stubEmptyProfilesAndCerts();
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        Map<String, Object> updateAttributes = captor.getValue();
+        assertEquals(Constants.COMPLETED_UPPER_CASE, updateAttributes.get(Constants.STATUS));
+        assertEquals(0, updateAttributes.get(Constants.PENDING_USER));
+        assertEquals(0, updateAttributes.get(Constants.APPROVED_USER));
+        assertEquals(0, updateAttributes.get(Constants.REJECTED_USER));
+    }
+
+    @Test
+    void processBPReportV2_orgMismatchUserWithNoProfile_filteredOut() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+        String contentOrgId = "contentOrg";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.singletonList(contentOrgId), null, null);
+        stubBatchDetails(batchDetails);
+
+        WfStatusEntity userNoProfile = buildEntity("userNoProfile", Constants.APPROVED_UPPER_CASE, null, "Dept1");
+        stubEnrolledUsersSinglePage(batchId, Collections.singletonList(userNoProfile));
+        stubEmptyProfilesAndCerts();
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        Map<String, Object> updateAttributes = captor.getValue();
+        assertEquals(Constants.COMPLETED_UPPER_CASE, updateAttributes.get(Constants.STATUS));
+        assertEquals(0, updateAttributes.get(Constants.APPROVED_USER));
+    }
+
+    @Test
+    void processBPReportV2_programDetailsResponseEmpty_skipsProgramName() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(Collections.emptyMap());
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_programDetailsResponseCodeNotOk_skipsProgramName() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> errorResponse = new HashMap<>();
+        errorResponse.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(errorResponse);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_programDetailsResultEmpty_returnsEarly() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> okNoResult = new HashMap<>();
+        okNoResult.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(okNoResult);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_programDetailsContentEmpty_noProgramNameSet() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> resultNoContent = new HashMap<>();
+        resultNoContent.put("someOtherKey", "x");
+        Map<String, Object> okResponse = new HashMap<>();
+        okResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        okResponse.put(Constants.RESULT, resultNoContent);
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(okResponse);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_mdoNameResponseEmpty_skipsMdoName() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.singletonList(orgId), null, null);
+        stubBatchDetails(batchDetails);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(Collections.emptyMap());
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_mdoNameResponseCodeNotOk_skipsMdoName() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.singletonList(orgId), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> errorResponse = new HashMap<>();
+        errorResponse.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(errorResponse);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_mdoNameResultEmpty_returnsEarly() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.singletonList(orgId), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> okNoResult = new HashMap<>();
+        okNoResult.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(okNoResult);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_mdoNameApiResponseEmpty_returnsEarly() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.singletonList(orgId), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> resultNoResponse = new HashMap<>();
+        resultNoResponse.put("someOtherKey", "x");
+        Map<String, Object> okResponse = new HashMap<>();
+        okResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        okResponse.put(Constants.RESULT, resultNoResponse);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(okResponse);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_mdoNameContentEmpty_noMdoNameSet() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.singletonList(orgId), null, null);
+        stubBatchDetails(batchDetails);
+        Map<String, Object> apiResponseNoContent = new HashMap<>();
+        apiResponseNoContent.put("someOtherKey", "x");
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put(Constants.RESPONSE, apiResponseNoContent);
+        Map<String, Object> okResponse = new HashMap<>();
+        okResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        okResponse.put(Constants.RESULT, resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(okResponse);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_coordinatorLookupReturnsEmptyUserDetails_skipsCoordinatorName() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.emptyList(), "creator1", null);
+        stubBatchDetails(batchDetails);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), eq(Arrays.asList(Constants.ID, Constants.FIRSTNAME)), eq(Constants.ID)))
+                .thenReturn(Collections.emptyMap());
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_coordinatorLookupUserEntryEmpty_skipsCoordinatorName() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.emptyList(), "creator1", null);
+        stubBatchDetails(batchDetails);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), eq(Arrays.asList(Constants.ID, Constants.FIRSTNAME)), eq(Constants.ID)))
+                .thenReturn(Collections.singletonMap("creator1", new HashMap<>()));
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_malformedBatchAttributes_instructorAndSurveyIdParsingFailSafely() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.emptyList(), null, "not-json{{");
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_instructorsPresentButNoUsableNames_logsWarnAndSkips() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        String batchAttributes = "{\"" + Constants.INSTRUCTORS + "\":[{\"" + Constants.NAME + "\":\"\"}]}";
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId,
+                Collections.emptyList(), null, batchAttributes);
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_unknownEnrollmentStatus_mapsToNullAndCountsAsPending() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        WfStatusEntity user = buildEntity("userUnknown", "SOME_UNKNOWN_STATUS", null, "Dept1");
+        stubEnrolledUsersSinglePage(batchId, Collections.singletonList(user));
+        stubEmptyProfilesAndCerts();
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        Map<String, Object> updateAttributes = captor.getValue();
+        assertEquals(Constants.COMPLETED_UPPER_CASE, updateAttributes.get(Constants.STATUS));
+        assertEquals(1, updateAttributes.get(Constants.PENDING_USER));
+    }
+
+    @Test
+    void processBPReportV2_blankVerificationStatusAndMissingCadre_handledGracefully() {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+
+        String profileDetailsBlankVerification = "{"
+                + "\"" + Constants.PROFILE_GROUP_STATUS + "\":\"\","
+                + "\"" + Constants.PROFILE_DESIGNATION_STATUS + "\":\"\","
+                + "\"" + Constants.PROFESSIONAL_DETAILS + "\":[{"
+                + "\"" + Constants.GROUP + "\":\"\","
+                + "\"" + Constants.DESIGNATION + "\":\"\","
+                + "\"" + Constants.DOR + "\":\"2020-01-01\"}]"
+                + "}";
+        Map<String, Object> userProfile = new HashMap<>();
+        userProfile.put(Constants.FIRSTNAME, "UserBlank");
+        userProfile.put(Constants.PROFILE_DETAILS_LOWER, profileDetailsBlankVerification);
+
+        WfStatusEntity user = buildEntity("userBlank", Constants.APPROVED_UPPER_CASE, null, "Dept1");
+        stubEnrolledUsersSinglePage(batchId, Collections.singletonList(user));
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), isNull(), eq(Constants.ID)))
+                .thenReturn(Collections.singletonMap("userBlank", userProfile));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                eq(Constants.SUNBIRD_COURSES_KEY_SPACE_NAME), eq(Constants.TABLE_USER_ENROLMENT_V2), anyMap(), anyList()))
+                .thenReturn(Collections.emptyList());
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_localDirectoryCreationFails_marksFailedWithoutUpload() {
+        String courseId = "course:bad1";
+        String batchId = "batch1";
+        String orgId = "orgDirFail";
+
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        try {
+            service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+            ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+            verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                    eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+            assertEquals(Constants.FAILED_UPPERCASE, captor.getValue().get(Constants.STATUS));
+            verify(storageService, never()).uploadFile(any(File.class), anyString(), anyString());
+        } finally {
+            deleteRecursively(new File(Constants.LOCAL_BASE_PATH + Constants.BP_REPORT_LOCAL_SUBDIR + orgId));
+        }
+    }
+
+    @Test
+    void processBPReportV2_fileWriteThrowsIOException_marksFailedAndDeletesLocalFile() throws IOException {
+        String courseId = "courseWriteFail";
+        String batchId = "batch1";
+        String orgId = "orgWriteFail";
+
+        String parentPath = Constants.LOCAL_BASE_PATH + Constants.BP_REPORT_LOCAL_SUBDIR + orgId;
+        new File(parentPath).mkdirs();
+        File conflict = new File(parentPath, courseId);
+        if (!conflict.exists()) {
+            conflict.createNewFile();
+        }
+        try {
+            Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+            stubBatchDetails(batchDetails);
+            stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+            service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+            ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+            verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                    eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+            assertEquals(Constants.FAILED_UPPERCASE, captor.getValue().get(Constants.STATUS));
+            verify(storageService, never()).uploadFile(any(File.class), anyString(), anyString());
+        } finally {
+            conflict.delete();
+            new File(parentPath).delete();
+        }
+    }
+
+    private void deleteRecursively(File file) {
+        if (file == null || !file.exists()) {
+            return;
+        }
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteRecursively(child);
+            }
+        }
+        file.delete();
+    }
+
+    private void runMinimalDatePipeline(String courseId, String batchId, String orgId,
+                                        Object startDateVal, Object endDateVal) {
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
+        if (startDateVal == null) {
+            batchDetails.remove(Constants.START_DATE_COLUMN);
+        } else {
+            batchDetails.put(Constants.START_DATE_COLUMN, startDateVal);
+        }
+        if (endDateVal == null) {
+            batchDetails.remove(Constants.END_DATE_COLUMN);
+        } else {
+            batchDetails.put(Constants.END_DATE_COLUMN, endDateVal);
+        }
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void computeBatchDuration_missingDates_returnsEmptyStringAndNullParsing() {
+        runMinimalDatePipeline("course1", "batch1", "org1", null, null);
+    }
+
+    @Test
+    void computeBatchDuration_localDateTypedDates_computesDuration() {
+        runMinimalDatePipeline("course1", "batch1", "org1",
+                LocalDate.of(2024, 1, 1), LocalDate.of(2024, 1, 10));
+    }
+
+    @Test
+    void computeBatchDuration_javaUtilDateTypedDates_computesDuration() {
+        runMinimalDatePipeline("course1", "batch1", "org1",
+                new Date(1704067200000L), new Date(1704844800000L));
+    }
+
+    @Test
+    void computeBatchDuration_blankStringDates_returnsNullFromParsing() {
+        runMinimalDatePipeline("course1", "batch1", "org1", "", "   ");
+    }
+
+    @Test
+    void computeBatchDuration_malformedStringDates_handledGracefully() {
+        runMinimalDatePipeline("course1", "batch1", "org1", "not-a-date", "also-bad");
+    }
+
+    @Test
+    void computeBatchDuration_longIsoDateTimeStrings_truncatesAndParses() {
+        runMinimalDatePipeline("course1", "batch1", "org1",
+                "2024-01-01T10:00:00", "2024-01-10T23:59:59");
+    }
+
+    @Test
+    void computeBatchDuration_unsupportedDateType_returnsNull() {
+        runMinimalDatePipeline("course1", "batch1", "org1", 12345, 67890);
+    }
+
+    @Test
+    void getBPReportList_v1ReportsNull_handledGracefully() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSameOrgUser("user1", "org1");
+
+        List<Map<String, Object>> v2Reports = Collections.singletonList(new HashMap<>());
+        when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.BP_ENROLMENT_REPORT_TABLE), anyMap(), isNull()))
+                .thenReturn(null);
+        when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), anyMap(), isNull()))
+                .thenReturn(v2Reports);
+
+        SBApiResponse response = service.getBPReportList(validGenerateRequest(), "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void getBPReportList_v2ReportsNull_handledGracefully() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockSameOrgUser("user1", "org1");
+
+        List<Map<String, Object>> v1Reports = Collections.singletonList(new HashMap<>());
+        when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.BP_ENROLMENT_REPORT_TABLE), anyMap(), isNull()))
+                .thenReturn(v1Reports);
+        when(cassandraOperation.getRecordsByProperties(anyString(), eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), anyMap(), isNull()))
+                .thenReturn(null);
+
+        SBApiResponse response = service.getBPReportList(validGenerateRequest(), "token");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void processBPReportV2_profileSurveyEsThrowsIOException_handledGracefully() throws Exception {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        String batchAttributes = "{\"" + Constants.PROFILE_SURVEY_ID + "\":\"survey123\"}";
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, batchAttributes);
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any()))
+                .thenThrow(new IOException("es down"));
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBPReportV2_profileSurveyHitsWithEmptySourceAndNoResponses_skipsGracefully() throws Exception {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        String batchAttributes = "{\"" + Constants.PROFILE_SURVEY_ID + "\":\"survey123\"}";
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, batchAttributes);
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        SearchHit emptySourceHit = mock(SearchHit.class);
+        when(emptySourceHit.getSourceAsMap()).thenReturn(Collections.emptyMap());
+        when(emptySourceHit.getSortValues()).thenReturn(new Object[]{"sort1"});
+
+        Map<String, Object> sourceNoResponses = new HashMap<>();
+        sourceNoResponses.put(Constants.SUBMITTED_BY, "userY");
+        SearchHit noResponsesHit = mock(SearchHit.class);
+        when(noResponsesHit.getSourceAsMap()).thenReturn(sourceNoResponses);
+        when(noResponsesHit.getSortValues()).thenReturn(new Object[]{"sort2"});
+
+        SearchHits hitsWithData = mock(SearchHits.class);
+        when(hitsWithData.getHits()).thenReturn(new SearchHit[]{emptySourceHit, noResponsesHit});
+        SearchResponse responseWithData = mock(SearchResponse.class);
+        when(responseWithData.getHits()).thenReturn(hitsWithData);
+
+        SearchHits emptyHits = mock(SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new SearchHit[0]);
+        SearchResponse emptyResponse = mock(SearchResponse.class);
+        when(emptyResponse.getHits()).thenReturn(emptyHits);
+
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any()))
+                .thenReturn(responseWithData)
+                .thenReturn(emptyResponse);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
+        verify(indexerService, times(2)).getEsResult(anyString(), anyString(), any(), any());
+    }
+
+    @Test
+    void processBPReportV2_profileSurveyDuplicateQuestionKeys_mergeFunctionInvoked() throws Exception {
+        String courseId = "course1";
+        String batchId = "batch1";
+        String orgId = "org1";
+
+        String batchAttributes = "{\"" + Constants.PROFILE_SURVEY_ID + "\":\"survey123\"}";
+        Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, batchAttributes);
+        stubBatchDetails(batchDetails);
+        stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        Map<String, Object> qaFirst = new HashMap<>();
+        qaFirst.put(Constants.QUESTION, Constants.GROUP_TITLE_CASE);
+        qaFirst.put(Constants.ANSWER, "first");
+        Map<String, Object> qaSecond = new HashMap<>();
+        qaSecond.put(Constants.QUESTION, Constants.GROUP_TITLE_CASE);
+        qaSecond.put(Constants.ANSWER, "second");
+        Map<String, Object> sourceMap = new HashMap<>();
+        sourceMap.put(Constants.RESPONSES, Arrays.asList(qaFirst, qaSecond));
+        sourceMap.put(Constants.SUBMITTED_BY, "userDup");
+
+        SearchHit hit = mock(SearchHit.class);
+        when(hit.getSourceAsMap()).thenReturn(sourceMap);
+        when(hit.getSortValues()).thenReturn(new Object[]{"sortval"});
+
+        SearchHits hitsWithData = mock(SearchHits.class);
+        when(hitsWithData.getHits()).thenReturn(new SearchHit[]{hit});
+        SearchResponse responseWithData = mock(SearchResponse.class);
+        when(responseWithData.getHits()).thenReturn(hitsWithData);
+
+        SearchHits emptyHits = mock(SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new SearchHit[0]);
+        SearchResponse emptyResponse = mock(SearchResponse.class);
+        when(emptyResponse.getHits()).thenReturn(emptyHits);
+
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any()))
+                .thenReturn(responseWithData)
+                .thenReturn(emptyResponse);
+
+        service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME),
+                eq(Constants.BP_ENROLMENT_REPORT_TABLE_V2), captor.capture(), anyMap());
+        assertEquals(Constants.COMPLETED_UPPER_CASE, captor.getValue().get(Constants.STATUS));
     }
 }

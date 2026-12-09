@@ -53,8 +53,10 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ProfileServiceImplTest {
@@ -3817,5 +3819,250 @@ class ProfileServiceImplTest {
         MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
         SBApiResponse response = service.bulkUpload(file, "org1", "channel1", "user1", "authToken");
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ================= additional branch-coverage tests =================
+
+    @Test
+    void profileUpdateV3_exceptionThrown_returnsInternalServerError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(eq("userToken"), any(SBApiResponse.class)))
+                .thenThrow(new RuntimeException("token service down"));
+
+        SBApiResponse response = service.profileUpdateV3(wrapRequest(new HashMap<>()), "userToken", "authToken", "root1");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals(Constants.FAILED, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileUpdate_employmentDetailsWithoutAboutMeKey_proceedsPastValidation() {
+        Map<String, Object> empDetails = new HashMap<>();
+        empDetails.put("someOtherField", "value");
+
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.PRIMARY_EMAIL, "dup@test.com");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.EMPLOYMENTDETAILS, empDetails);
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(userUtilityService.isUserExist(Constants.EMAIL, "dup@test.com")).thenReturn(true);
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.EMAIL_EXIST_ERROR, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileUpdate_employmentDetailsAboutMeNotAString_proceedsPastValidation() {
+        Map<String, Object> empDetails = new HashMap<>();
+        empDetails.put(Constants.ABOUT_ME, Integer.valueOf(123));
+
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.PRIMARY_EMAIL, "dup2@test.com");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.EMPLOYMENTDETAILS, empDetails);
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(userUtilityService.isUserExist(Constants.EMAIL, "dup2@test.com")).thenReturn(true);
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.EMAIL_EXIST_ERROR, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void profileUpdate_employmentDetailsAboutMeNull_proceedsPastValidation() {
+        Map<String, Object> empDetails = new HashMap<>();
+        empDetails.put(Constants.ABOUT_ME, null);
+
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.PRIMARY_EMAIL, "dup3@test.com");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.EMPLOYMENTDETAILS, empDetails);
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(userUtilityService.isUserExist(Constants.EMAIL, "dup3@test.com")).thenReturn(true);
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.EMAIL_EXIST_ERROR, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void checkDepartment_professionalDetailsMissingNameKey_returnsNull() throws Exception {
+        Map<String, Object> prof = new HashMap<>();
+        prof.put("otherKey", "val");
+        Map<String, Object> profile = new HashMap<>();
+        profile.put(Constants.PROFESSIONAL_DETAILS, Collections.singletonList(prof));
+        assertNull(service.checkDepartment(profile));
+    }
+
+    @Test
+    void approvalFields_foundButBlankValue_returnsEmptyList() {
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(null);
+        Map<String, Object> data = new HashMap<>();
+        data.put(Constants.VALUE, "");
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_SYSTEM_SETTINGS), anyMap(), eq(null)))
+                .thenReturn(Collections.singletonList(data));
+
+        assertEquals(new ArrayList<>(), service.approvalFields());
+    }
+
+    @Test
+    void getBulkUploadDetails_blankOrgId_doesNotAddRootOrgIdFilter() {
+        List<Map<String, Object>> list = new ArrayList<>();
+        list.add(new HashMap<>());
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD),
+                argThat(map -> !map.containsKey(Constants.ROOT_ORG_ID)), anyList())).thenReturn(list);
+
+        SBApiResponse response = service.getBulkUploadDetails("");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(1, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void getBulkUploadDetails_nullList_returnsZeroCount() {
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD),
+                anyMap(), anyList())).thenReturn(null);
+
+        SBApiResponse response = service.getBulkUploadDetails("org1");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(0, response.getResult().get(Constants.COUNT));
+    }
+
+    @Test
+    void profileUpdate_personalDetailsEmptyMap_noOpAndSucceeds() {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PERSONAL_DETAILS, new HashMap<>());
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void profileUpdate_personalDetailsFirstNameNotAString_exceptionSwallowed_succeeds() {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put(Constants.FIRST_NAME_LOWER_CASE, Integer.valueOf(123));
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
+
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.USER_ID, "user1");
+        inner.put(Constants.PROFILE_DETAILS, profileDetails);
+        Map<String, Object> request = wrapRequest(inner);
+
+        when(accessTokenValidator.fetchUserIdFromAccessToken("token")).thenReturn("user1");
+        when(dataCacheMgr.getObjectFromCache(Constants.PROFILE_APPROVAL_FIELDS_KEY)).thenReturn(new ArrayList<>());
+
+        Map<String, Object> usersReadData = new HashMap<>();
+        usersReadData.put(Constants.CHANNEL, "someDept");
+        usersReadData.put(Constants.PROFILE_DETAILS, new HashMap<>());
+        when(userUtilityService.getUsersReadData("user1", "", "")).thenReturn(usersReadData);
+
+        when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/update"), any(), anyMap()))
+                .thenReturn(patchOkResponse());
+
+        SBApiResponse response = service.profileUpdate(request, "token", "auth", "root1", true);
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESS, response.getParams().getStatus());
+    }
+
+    @Test
+    void bulkUpload_notificationListWithBlankEmail_skipsNotificationAndSucceeds() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        when(serverConfig.getBulkUploadEmailNotificationList()).thenReturn(Arrays.asList("valid@test.com", ""));
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUpload(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(Constants.SUCCESSFUL, response.getParams().getStatus());
+    }
+
+    @Test
+    void bulkUpload_notificationListAllValidEmails_sendsNotification() throws Exception {
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(eq(Constants.KEYSPACE_SUNBIRD),
+                eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap(), anyList())).thenReturn(new ArrayList<>());
+
+        SBApiResponse successUpload = new SBApiResponse();
+        successUpload.setResponseCode(HttpStatus.OK);
+        successUpload.getResult().put(Constants.NAME, "data.csv");
+        successUpload.getResult().put(Constants.URL, "http://storage/data.csv");
+        when(storageService.uploadFile(any(), anyString())).thenReturn(successUpload);
+
+        SBApiResponse insertResponse = new SBApiResponse();
+        insertResponse.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(cassandraOperation.insertRecord(eq(Constants.DATABASE), eq(Constants.TABLE_USER_BULK_UPLOAD), anyMap()))
+                .thenReturn(insertResponse);
+
+        when(serverConfig.getBulkUploadEmailNotificationList()).thenReturn(Arrays.asList("valid1@test.com", "valid2@test.com"));
+
+        MockMultipartFile file = new MockMultipartFile("file", "data.csv", "text/csv", new byte[0]);
+        SBApiResponse response = service.bulkUpload(file, "org1", "channel1", "user1", "authToken");
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        verify(outboundRequestHandlerService).fetchResultUsingPost(eq("http://sb/notify"), anyMap(), anyMap());
+    }
+
+    @Test
+    void orgProfileUpdate_missingProfileDetailsOnly_returnsBadRequestWithProfileDetailsMsg() throws Exception {
+        Map<String, Object> inner = new HashMap<>();
+        inner.put(Constants.ORG_ID, "org1");
+        Map<String, Object> request = wrapRequest(inner);
+
+        SBApiResponse response = service.orgProfileUpdate(request);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertTrue(response.getParams().getErrmsg().contains(Constants.PROFILE_DETAILS));
+        assertFalse(response.getParams().getErrmsg().contains(Constants.ORG_ID));
     }
 }

@@ -1,6 +1,13 @@
 package org.sunbird.user.registration.service;
 
+import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.action.search.SearchResponseSections;
+import org.elasticsearch.action.search.ShardSearchFailure;
+import org.elasticsearch.common.bytes.BytesArray;
 import org.elasticsearch.rest.RestStatus;
+import org.elasticsearch.search.SearchHit;
+import org.elasticsearch.search.SearchHits;
+import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -13,11 +20,15 @@ import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.IndexerService;
+import org.sunbird.common.util.ProjectUtil.ESIndexType;
 import org.sunbird.core.producer.Producer;
 import org.sunbird.org.repository.CustomSelfRegistrationRepository;
 import org.sunbird.org.service.ExtendedOrgService;
 import org.sunbird.user.registration.model.UserRegistrationInfo;
+import org.sunbird.user.registration.util.UserRegistrationStatus;
 import org.sunbird.user.service.UserUtilityService;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -891,5 +902,256 @@ class UserRegistrationServiceImplTest {
         Object result = method.invoke(service, "example.com", Constants.USER_REGISTRATION_DOMAIN);
 
         assertEquals(false, result);
+    }
+
+    // ---------- registerUser (ES-backed branches: getUserRegistrationDocument / create-vs-update / status outcomes) ----------
+    // These build REAL org.elasticsearch SearchResponse/SearchHits/SearchHit instances (rather than mocking those
+    // final classes directly) so that getUserRegistrationDocument(...) can be driven to return both a null result
+    // and a populated UserRegistration, exercising the previously-unreached create/update/status branches below it.
+
+    private SearchResponse buildSearchResponseWithSource(Map<String, Object> sourceMap) throws Exception {
+        SearchHit[] hitArray;
+        long total;
+        if (sourceMap == null) {
+            hitArray = new SearchHit[0];
+            total = 0L;
+        } else {
+            SearchHit hit = new SearchHit(0);
+            byte[] json = new ObjectMapper().writeValueAsBytes(sourceMap);
+            hit.sourceRef(new BytesArray(json));
+            hitArray = new SearchHit[] { hit };
+            total = 1L;
+        }
+        SearchHits hits = new SearchHits(hitArray, total, 1f);
+        SearchResponseSections sections = new SearchResponseSections(hits, null, null, false, null, null, 1);
+        return new SearchResponse(sections, null, 1, 1, 0, 1L, new ShardSearchFailure[0], SearchResponse.Clusters.EMPTY);
+    }
+
+    @Test
+    void registerUser_newRegistration_blankSbOrgIdWithMapId_createSuccess_firesRegisterEvent() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        info.setSbOrgId("");
+        info.setMapId("map1");
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(null));
+        when(serverProperties.getUserRegCodePrefix()).thenReturn("REG");
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.CREATED);
+        when(userUtilityService.isApprovedDomains(anyString(), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationTopic()).thenReturn("register-topic");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.ACCEPTED, response.getResponseCode());
+        assertNotNull(response.getResult().get(Constants.RESULT));
+        verify(indexerService).addEntity(anyString(), anyString(), anyString(), anyMap());
+        verify(indexerService, never()).updateEntity(anyString(), anyString(), anyString(), anyMap());
+        verify(kafkaProducer).push(eq("register-topic"), any());
+    }
+
+    @Test
+    void registerUser_newRegistration_preApprovedDomain_firesAutoCreateEvent() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(null));
+        when(serverProperties.getUserRegCodePrefix()).thenReturn("REG");
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+        when(userUtilityService.isApprovedDomains(anyString(), anyString())).thenReturn(true);
+        when(serverProperties.getUserRegistrationAutoCreateUserTopic()).thenReturn("auto-topic");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.ACCEPTED, response.getResponseCode());
+        verify(kafkaProducer).push(eq("auto-topic"), any());
+    }
+
+    @Test
+    void registerUser_newRegistration_indexingFails_returnsInternalServerError() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(null));
+        when(serverProperties.getUserRegCodePrefix()).thenReturn("REG");
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.NOT_FOUND);
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+        assertEquals("Failed to add details to ES Service", response.getParams().getErrmsg());
+        verify(kafkaProducer, never()).push(any(), any());
+    }
+
+    @Test
+    void registerUser_existingFailedRegistration_updatesDocAndFiresRegisterEvent() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+
+        Map<String, Object> existingDoc = new HashMap<>();
+        existingDoc.put("email", "john@example.com");
+        existingDoc.put("registrationCode", "REG-EXIST-1");
+        existingDoc.put("status", UserRegistrationStatus.FAILED.name());
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(existingDoc));
+        when(indexerService.updateEntity(anyString(), anyString(), eq("REG-EXIST-1"), anyMap())).thenReturn(RestStatus.OK);
+        when(userUtilityService.isApprovedDomains(anyString(), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationTopic()).thenReturn("register-topic");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.ACCEPTED, response.getResponseCode());
+        verify(indexerService).updateEntity(anyString(), anyString(), eq("REG-EXIST-1"), anyMap());
+        verify(indexerService, never()).addEntity(anyString(), anyString(), anyString(), anyMap());
+        verify(kafkaProducer).push(eq("register-topic"), any());
+    }
+
+    @Test
+    void registerUser_existingActiveRegistration_emailExistsError() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+
+        Map<String, Object> existingDoc = new HashMap<>();
+        existingDoc.put("email", "john@example.com");
+        existingDoc.put("registrationCode", "REG-EXIST-2");
+        existingDoc.put("status", UserRegistrationStatus.CREATED.name());
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(existingDoc));
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.EMAIL_EXIST_ERROR, response.getParams().getErrmsg());
+        verify(indexerService, never()).addEntity(anyString(), anyString(), anyString(), anyMap());
+        verify(indexerService, never()).updateEntity(anyString(), anyString(), anyString(), anyMap());
+    }
+
+    @Test
+    void registerUser_withInvalidRegistrationLink_returnsOkWithValidationMessage() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        info.setRegistrationLink("https://example.com/crp/123");
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(null));
+        when(qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId("org1", "123")).thenReturn(null);
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals("No registration data found", response.getResult().get(Constants.RESULT));
+        verify(indexerService, never()).addEntity(anyString(), anyString(), anyString(), anyMap());
+        verify(kafkaProducer, never()).push(any(), any());
+    }
+
+    @Test
+    void registerUser_withValidRegistrationLinkNoCrpId_firesAutoCreateEvent() throws Exception {
+        UserRegistrationInfo info = validRegInfo();
+        info.setRegistrationLink("https://example.com/other/123");
+        when(userUtilityService.emailValidation(anyString(), any(Boolean.class))).thenReturn("");
+        when(userUtilityService.isUserExist(eq(Constants.EMAIL), anyString())).thenReturn(false);
+        when(userUtilityService.isUserExist(eq(Constants.PHONE), anyString())).thenReturn(false);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.getEsResult(anyString(), anyString(), any(SearchSourceBuilder.class), any(ESIndexType.class)))
+                .thenReturn(buildSearchResponseWithSource(null));
+        when(serverProperties.getUserRegCodePrefix()).thenReturn("REG");
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.CREATED);
+        when(serverProperties.getUserRegistrationAutoCreateUserTopic()).thenReturn("auto-topic2");
+
+        SBApiResponse response = service.registerUser(info);
+
+        assertEquals(HttpStatus.ACCEPTED, response.getResponseCode());
+        verify(kafkaProducer).push(eq("auto-topic2"), any());
+    }
+
+    // ---------- initiateCreateUserFlow (interrupted during org-creation settle delay) ----------
+
+    @Test
+    void initiateCreateUserFlow_newOrgCreationSucceeds_interruptedDuringSleep_logsAndContinues() {
+        when(indexerService.readEntity(anyString(), anyString(), eq("REG-1")))
+                .thenReturn(userRegEsDoc("null", null));
+        SBApiResponse orgResponse = new SBApiResponse();
+        orgResponse.setResponseCode(HttpStatus.OK);
+        orgResponse.getResult().put(Constants.ORGANIZATION_ID, "newOrg1");
+        when(extOrgService.createOrgForUserRegistration(anyMap())).thenReturn(orgResponse);
+        when(userUtilityService.selfRegisterUser(any())).thenReturn(true);
+        when(serverProperties.getUserRegistrationIndex()).thenReturn("userreg");
+        when(serverProperties.getEsProfileIndexType()).thenReturn("_doc");
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Thread.currentThread().interrupt();
+        try {
+            service.initiateCreateUserFlow("REG-1");
+        } finally {
+            Thread.interrupted(); // clear interrupt flag so it doesn't bleed into other tests
+        }
+
+        verify(userUtilityService).selfRegisterUser(any());
+    }
+
+    // ---------- getDeptDetails (real master-org-list file read on cache miss) ----------
+
+    @Test
+    void getDeptDetails_cacheMissReadsRealMasterOrgListFile_addsNonDuplicateOrgs() {
+        when(redisCacheMgr.getCache(Constants.DEPARTMENT_LIST_CACHE_NAME)).thenReturn(null);
+        when(serverProperties.getSbUrl()).thenReturn("http://sb");
+        when(serverProperties.getSbOrgSearchPath()).thenReturn("/org/search");
+
+        Map<String, Object> content = new HashMap<>();
+        content.put("identifier", "org1");
+        content.put("channel", "Ministry of Coal");
+        Map<String, Object> responseMap = new HashMap<>();
+        responseMap.put("count", 1);
+        responseMap.put("content", Collections.singletonList(content));
+        Map<String, Object> resultMap = new HashMap<>();
+        resultMap.put("response", responseMap);
+        Map<String, Object> apiResponse = new HashMap<>();
+        apiResponse.put("result", resultMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://sb/org/search"), anyMap())).thenReturn(apiResponse);
+        when(serverProperties.getUserRegistrationDeptExcludeList()).thenReturn(Collections.singletonList("someOtherId"));
+        // Real resource file (src/main/resources/OrgMasterList.txt) with 705 non-blank entries, one of which
+        // ("Ministry of Coal") matches the API-returned channel above and must be skipped as a duplicate.
+        when(serverProperties.getMasterOrgListFileName()).thenReturn("OrgMasterList.txt");
+
+        SBApiResponse response = service.getDeptDetails();
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(705, response.getResult().get(Constants.COUNT));
+        verify(redisCacheMgr).putCache(eq(Constants.DEPARTMENT_LIST_CACHE_NAME), any());
+    }
+
+    // ---------- generateOTP (email-type validation failure path) ----------
+
+    @Test
+    void generateOTP_emailValidationFails_returnsBadRequestWithValidationError() {
+        when(userUtilityService.emailValidation(anyString(), eq(true))).thenReturn("Invalid email address");
+
+        SBApiResponse response = service.generateOTP(otpRequest("bad-email", Constants.EMAIL));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid email address", response.getParams().getErrmsg());
     }
 }

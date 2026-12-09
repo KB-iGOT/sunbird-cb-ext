@@ -31,9 +31,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
+
+import org.mockito.MockedStatic;
 
 class PdfGeneratorServiceImplTest {
 
@@ -762,5 +768,470 @@ class PdfGeneratorServiceImplTest {
 
         assertNotNull(path);
         assertTrue(path.startsWith(blockingFile.getAbsolutePath()));
+    }
+
+    // ---------- generatePdf(PdfGeneratorRequest): makePdf throws, catch swallows (lines 136-137) ----------
+
+    @Test
+    void generatePdfRequest_makePdfThrows_catchLogsThenFinalReadFails() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        doThrow(new RuntimeException("make pdf boom")).when(spyService).makePdf(anyMap());
+
+        org.sunbird.workallocation.model.PdfGeneratorRequest request =
+                new org.sunbird.workallocation.model.PdfGeneratorRequest();
+        request.setTemplateId("workallocationdraft");
+        Map<String, Object> tagValuePair = new HashMap<>();
+        tagValuePair.put("deptId", "1");
+        tagValuePair.put("deptName", "Dept1");
+        tagValuePair.put("deptImgUrl", "http://img");
+        request.setTagValuePair(tagValuePair);
+
+        assertThrows(Exception.class, () -> spyService.generatePdf(request));
+    }
+
+    // ---------- getPDFFilePath: default logo load fails when File.createTempFile throws (lines 227-228) ----------
+
+    @Test
+    void generatePdfWoId_publishedStatus_logoTempFileCreationFails_stillSucceeds() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-pdf-logo-fail", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "logo-fail-dummy-pdf".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "PUBLISHED");
+        workOrder.put("deptId", 1);
+        workOrder.put("id", "wo1");
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        try (MockedStatic<java.io.File> fileMock = mockStatic(java.io.File.class, CALLS_REAL_METHODS)) {
+            fileMock.when(() -> java.io.File.createTempFile(
+                            org.mockito.ArgumentMatchers.eq("government-of-india"),
+                            org.mockito.ArgumentMatchers.eq(".jpg")))
+                    .thenThrow(new IOException("temp file boom"));
+
+            byte[] result = spyService.generatePdf("wo1");
+
+            assertNotNull(result);
+            assertEquals("logo-fail-dummy-pdf", new String(result));
+        }
+    }
+
+    // ---------- getPDFFilePath: inner makePdf catch (lines 255-256) ----------
+
+    @Test
+    void generatePdfAndGetFilePath_draftStatus_makePdfThrows_returnsEmptyPath() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        doThrow(new RuntimeException("make pdf boom")).when(spyService).makePdf(anyMap());
+
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "DRAFT");
+        workOrder.put("deptId", 1);
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        String result = spyService.generatePdfAndGetFilePath("wo1");
+
+        assertEquals("", result);
+    }
+
+    // ---------- generatePdfAndGetFilePath: outer catch + final return null (lines 265-266, 268) ----------
+
+    @Test
+    void generatePdfAndGetFilePath_invalidTemplate_npePropagates_catchReturnsNull() throws Exception {
+        setField("draftTemplateName", "nonexistent-template-xyz");
+        Map<String, Object> workOrder = new HashMap<>();
+        workOrder.put("status", "DRAFT");
+        workOrder.put("deptId", 1);
+        when(allocationService.getWorkOrderObject("wo1")).thenReturn(workOrder);
+
+        String result = service.generatePdfAndGetFilePath("wo1");
+
+        assertEquals(null, result);
+    }
+
+    // ---------- createHTMLFile: html directory does not exist (line 275-276) ----------
+
+    @Test
+    void createHTMLFile_htmlDirectoryDoesNotExist_createsIt() throws Exception {
+        java.io.File nonExistentDir = new java.io.File(
+                System.getProperty("java.io.tmpdir"), "pdf-html-dir-" + System.currentTimeMillis());
+        setField("htmlFolderPath", nonExistentDir.getAbsolutePath());
+
+        String path = service.createHTMLFile("newdir-test", "content");
+
+        assertNotNull(path);
+        assertTrue(nonExistentDir.exists());
+    }
+
+    // ---------- makePdf: non "ud_" prefixed param appended to command line (lines 352-354) ----------
+
+    @Test
+    void makePdf_withNonUdPrefixedParam_appendsToCommandLine() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out2");
+        paramMap.put("ud_htmlHeaderFilePath", "/tmp/header.html");
+        paramMap.put("ud_htmlFooterFilePath", "/tmp/footer.html");
+        paramMap.put("--custom-flag", "value");
+
+        String result = service.makePdf(paramMap);
+
+        assertTrue(result.endsWith(".pdf"));
+    }
+
+    // ---------- makePdf: pdf directory does not exist (lines 367-368) ----------
+
+    @Test
+    void makePdf_pdfDirectoryDoesNotExist_createsIt() throws Exception {
+        java.io.File nonExistentDir = new java.io.File(
+                System.getProperty("java.io.tmpdir"), "pdf-out-dir-" + System.currentTimeMillis());
+        setField("pdfFolderPath", nonExistentDir.getAbsolutePath());
+
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out3");
+        paramMap.put("ud_htmlHeaderFilePath", "/tmp/header.html");
+        paramMap.put("ud_htmlFooterFilePath", "/tmp/footer.html");
+
+        String result = service.makePdf(paramMap);
+
+        assertTrue(result.endsWith(".pdf"));
+        assertTrue(nonExistentDir.exists());
+    }
+
+    // ---------- makePng: non "ud_" prefixed param appended to command line (lines 616-618) ----------
+
+    @Test
+    void makePng_withNonUdPrefixedParam_appendsToCommandLine() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out2");
+        paramMap.put("--custom-flag", "value");
+
+        String result = service.makePng(paramMap);
+
+        assertTrue(result.endsWith(".png"));
+    }
+
+    // ---------- makePng: image directory does not exist (lines 632-633) ----------
+
+    @Test
+    void makePng_imgDirectoryDoesNotExist_createsIt() throws Exception {
+        java.io.File nonExistentDir = new java.io.File(
+                System.getProperty("java.io.tmpdir"), "png-out-dir-" + System.currentTimeMillis());
+        setField("imgFolderPath", nonExistentDir.getAbsolutePath());
+
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", "/tmp/some.html");
+        paramMap.put("ud_fileName", "out3");
+
+        String result = service.makePng(paramMap);
+
+        assertTrue(result.endsWith(".png"));
+        assertTrue(nonExistentDir.exists());
+    }
+
+    // ---------- makeJpg: non "ud_" prefixed param appended to command line (lines 678-680) ----------
+
+    @Test
+    void makeJpg_withNonUdPrefixedParam_appendsToCommandLine() throws Exception {
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", System.getProperty("java.io.tmpdir"));
+        paramMap.put("ud_fileName", "out2");
+        paramMap.put("--custom-flag", "value");
+
+        String result = service.makeJpg(paramMap);
+
+        assertTrue(result.endsWith(".jpg"));
+    }
+
+    // ---------- makeJpg: "directory" (derived from htmlFilePath) does not exist (lines 693-694) ----------
+
+    @Test
+    void makeJpg_htmlFilePathDirectoryDoesNotExist_createsIt() throws Exception {
+        java.io.File nonExistentDir = new java.io.File(
+                System.getProperty("java.io.tmpdir"), "jpg-html-dir-" + System.currentTimeMillis());
+
+        Map<String, String> paramMap = new HashMap<>();
+        paramMap.put("ud_htmlFilePath", nonExistentDir.getAbsolutePath());
+        paramMap.put("ud_fileName", "out3");
+
+        String result = service.makeJpg(paramMap);
+
+        assertTrue(result.endsWith(".jpg"));
+        assertTrue(nonExistentDir.exists());
+    }
+
+    // ---------- getBatchSessionQRPdf: null batches (line 416) ----------
+
+    @Test
+    void getBatchSessionQRPdf_nullBatches_throws() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(null);
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", "batch1"));
+    }
+
+    // ---------- getBatchSessionQRPdf: empty sessionDetails list (line 437 for-loop zero iterations) ----------
+
+    @Test
+    void getBatchSessionQRPdf_emptySessionDetailsList_completesLoopWithZeroIterations() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        String attrJson = "{\"sessionDetails_v2\":[]}";
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, attrJson);
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.NAME, "Course 1");
+        List<Map<String, Object>> contentList = new ArrayList<>();
+        contentList.add(content);
+        searchResult.put(Constants.CONTENT, contentList);
+        Map<String, Object> compositeSearchRes = new HashMap<>();
+        compositeSearchRes.put(Constants.RESULT, searchResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(compositeSearchRes);
+
+        assertThrows(Exception.class,
+                () -> service.getBatchSessionQRPdf("token", "course1", "batch1"));
+    }
+
+    // ---------- getBatchSessionQRPdf: full success path (lines 442 final return, generatePdf flow) ----------
+
+    @Test
+    void getBatchSessionQRPdf_fullSuccess_returnsPdfBytes() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-session-pdf", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "session-dummy-pdf".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        Map<String, Object> session = new HashMap<>();
+        session.put(Constants.SESSION_TYPE, Constants.SESSION_TYPE_OFFLINE);
+        session.put(Constants.START_DATE, "01-01-2026");
+        session.put(Constants.START_TIME_KEY, "10:00");
+        session.put(Constants.END_TIME_KEY, "11:00");
+        session.put(Constants.TITLE, "Session 1");
+        session.put("sessionId", "sess1");
+        List<Map<String, Object>> sessions = new ArrayList<>();
+        sessions.add(session);
+        String attrJson = "{\"sessionDetails_v2\":" + toJson(sessions) + "}";
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, attrJson);
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        Map<String, Object> content = new HashMap<>();
+        content.put(Constants.NAME, "Course 1");
+        List<Map<String, Object>> contentList = new ArrayList<>();
+        contentList.add(content);
+        searchResult.put(Constants.CONTENT, contentList);
+        Map<String, Object> compositeSearchRes = new HashMap<>();
+        compositeSearchRes.put(Constants.RESULT, searchResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), any(), anyMap()))
+                .thenReturn(compositeSearchRes);
+        when(serverProperties.getSbApiKey()).thenReturn("key");
+        when(serverProperties.getKmBaseHost()).thenReturn("http://host");
+        when(serverProperties.getKmCompositeSearchPath()).thenReturn("/search");
+
+        byte[] result = spyService.getBatchSessionQRPdf("token", "course1", "batch1");
+
+        assertNotNull(result);
+        assertEquals("session-dummy-pdf", new String(result));
+    }
+
+    // ---------- getBatchEnrollmentQRPdf: null batches (line 780) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_nullBatches_throws() {
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(null);
+        assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+    }
+
+    // ---------- getBatchEnrollmentQRPdf: full success path (line 819 final return) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_fullSuccess_returnsPdfBytes() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        java.io.File realPdf = java.io.File.createTempFile("unit-test-enroll-pdf", ".pdf");
+        java.nio.file.Files.write(realPdf.toPath(), "enroll-dummy-pdf".getBytes());
+        realPdf.deleteOnExit();
+        doReturn(realPdf.getAbsolutePath()).when(spyService).makePdf(anyMap());
+
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "{}");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap()))
+                .thenReturn(new HashMap<>());
+
+        byte[] result = spyService.getBatchEnrollmentQRPdf("token", "course1", "batch1");
+
+        assertNotNull(result);
+        assertEquals("enroll-dummy-pdf", new String(result));
+    }
+
+    // ---------- updateBatchAttribute: null batches during update (line 829) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_updateBatchAttribute_nullBatchesDuringUpdate_throws() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        List<Map<String, Object>> firstCallBatches = new ArrayList<>();
+        firstCallBatches.add(batch);
+
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(firstCallBatches)
+                .thenReturn(null);
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+        assertTrue(ex.getMessage().contains("Batch not exist"));
+    }
+
+    // ---------- generateBatchEnrollmentQRCode: JsonProcessingException wrapped as RuntimeException (lines 877-878) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_qrCodeJsonProcessingException_wrapsAsRuntimeException() throws Exception {
+        ObjectMapper badMapper = mock(ObjectMapper.class);
+        com.fasterxml.jackson.core.JsonProcessingException badJsonException =
+                new com.fasterxml.jackson.core.JsonProcessingException("bad json") {};
+        when(badMapper.writeValueAsString(any())).thenThrow(badJsonException);
+        PdfGeneratorServiceImpl badService = new PdfGeneratorServiceImpl(badMapper, restTemplate, allocationService,
+                cassandraOperation, serverProperties, outboundRequestHandlerService, contentService);
+
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "{}");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> badService.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
+        assertNotNull(ex.getCause());
+    }
+
+    // ---------- generateBatchSessionQRCode: JsonProcessingException wrapped as RuntimeException (lines 464-465) ----------
+
+    @Test
+    void generateBatchSessionQRCode_jsonProcessingException_wrapsAsRuntimeException() throws Exception {
+        ObjectMapper badMapper = mock(ObjectMapper.class);
+        com.fasterxml.jackson.core.JsonProcessingException badJsonException =
+                new com.fasterxml.jackson.core.JsonProcessingException("bad json") {};
+        when(badMapper.writeValueAsString(any())).thenThrow(badJsonException);
+        PdfGeneratorServiceImpl badService = new PdfGeneratorServiceImpl(badMapper, restTemplate, allocationService,
+                cassandraOperation, serverProperties, outboundRequestHandlerService, contentService);
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> badService.generateBatchSessionQRCode("course1", "batch1", "session1"));
+        assertNotNull(ex.getCause());
+    }
+
+    // ---------- generatePdf(HashMap,HashMap): makePdf throws, catch swallows (lines 504-505) ----------
+
+    @Test
+    void generatePdfDetailsParams_makePdfThrows_catchLogsThenFinalReadFails() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        doThrow(new RuntimeException("make pdf boom")).when(spyService).makePdf(anyMap());
+
+        HashMap<String, HashMap<String, String>> pdfDetails = new HashMap<>();
+        HashMap<String, String> headerDetails = new HashMap<>();
+        headerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "literal");
+        headerDetails.put(Constants.BUDGET_DOC_FILE_NAME, "header.html");
+        pdfDetails.put(Constants.HEADER, headerDetails);
+        HashMap<String, String> footerDetails = new HashMap<>();
+        footerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "literal");
+        footerDetails.put(Constants.BUDGET_DOC_FILE_NAME, "footer.html");
+        pdfDetails.put(Constants.FOOTER, footerDetails);
+
+        HashMap<String, HashMap> params = new HashMap<>();
+
+        assertThrows(Exception.class, () -> spyService.generatePdf(pdfDetails, params));
+    }
+
+    // ---------- generatePdfV2: makeJpg throws, catch swallows (lines 600-601) ----------
+
+    @Test
+    void generatePdfV2_makeJpgThrows_catchLogsAndReturnsFileWithEmptyPath() throws Exception {
+        PdfGeneratorServiceImpl spyService = spy(service);
+        doThrow(new RuntimeException("make jpg boom")).when(spyService).makeJpg(anyMap());
+
+        HashMap<String, HashMap<String, String>> pdfDetails = new HashMap<>();
+        HashMap<String, String> headerDetails = new HashMap<>();
+        headerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, Constants.VM);
+        headerDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_HEADER);
+        pdfDetails.put(Constants.HEADER, headerDetails);
+        HashMap<String, String> footerDetails = new HashMap<>();
+        footerDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "text");
+        footerDetails.put(Constants.BUDGET_DOC_FILE_NAME, "staticFooterPath");
+        pdfDetails.put(Constants.FOOTER, footerDetails);
+        HashMap<String, String> bodyDetails = new HashMap<>();
+        bodyDetails.put(Constants.BUDGET_DOC_FILE_TYPE, "text");
+        bodyDetails.put(Constants.BUDGET_DOC_FILE_NAME, Constants.BATCH_SESSION_BODY);
+        pdfDetails.put("content", bodyDetails);
+
+        HashMap<String, HashMap> params = new HashMap<>();
+        params.put(Constants.HEADER, new HashMap<>());
+        params.put("session1", new HashMap<>());
+
+        File result = spyService.generatePdfV2(pdfDetails, params);
+
+        assertNotNull(result);
+        assertEquals("", result.getPath());
+    }
+
+    // ---------- updateBatchAttribute: existing attributes is an empty string (line 838 compound condition) ----------
+
+    @Test
+    void getBatchEnrollmentQRPdf_updateBatchAttribute_emptyStringExistingAttributes_createsNew() {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put(Constants.NAME, "Batch 1");
+        batch.put(Constants.TABLE_COURSE_BATCH_ATTRIBUTES, "");
+        List<Map<String, Object>> batches = new ArrayList<>();
+        batches.add(batch);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(batches);
+        Map<String, Object> programContent = new HashMap<>();
+        programContent.put(Constants.NAME, "Course 1");
+        programContent.put("selfEnrollment", "Yes");
+        when(contentService.readContentFromRedisCache(anyString(), any()))
+                .thenReturn(programContent);
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap()))
+                .thenReturn(new HashMap<>());
+
+        assertThrows(Exception.class,
+                () -> service.getBatchEnrollmentQRPdf("token", "course1", "batch1"));
     }
 }

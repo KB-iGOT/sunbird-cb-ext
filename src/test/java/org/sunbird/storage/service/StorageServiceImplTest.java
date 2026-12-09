@@ -1401,4 +1401,387 @@ class StorageServiceImplTest {
         SBApiResponse response = service.uploadUserAchievement(mFile, "goodfolder", "container1");
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
     }
+
+    // ---------------- init(): storageService already set branch ----------------
+
+    @Test
+    void init_doesNothingWhenStorageServiceAlreadySet() throws Exception {
+        service.init();
+        java.lang.reflect.Field field = StorageServiceImpl.class.getDeclaredField("storageService");
+        field.setAccessible(true);
+        assertEquals(baseStorageService, field.get(service));
+    }
+
+    // ---------------- locked-file delete-failure branches (finally-block warn logs) ----------------
+
+    @Test
+    void uploadFileFile_fileLocked_deleteFails_warnLogged_stillOk() throws Exception {
+        File file = File.createTempFile("lockedFile", ".txt");
+        createdLocalFiles.add(file.getAbsolutePath());
+        try (FileOutputStream lock = new FileOutputStream(file, true)) {
+            SBApiResponse response = service.uploadFile(file, "folder", "container1");
+            assertEquals(HttpStatus.OK, response.getResponseCode());
+        }
+    }
+
+    @Test
+    void uploadCiosLogsFile_sourceFileLocked_deleteFails_warnLogged_stillOk() throws Exception {
+        File logFile = File.createTempFile("lockedlog", ".log");
+        createdLocalFiles.add(logFile.getAbsolutePath());
+        Files.write(logFile.toPath(), "log content".getBytes());
+        try (FileOutputStream lock = new FileOutputStream(logFile, true)) {
+            SBApiResponse response = service.uploadCiosLogsFile(logFile.getAbsolutePath(), "f.log", "container1", "folder1");
+            assertEquals(HttpStatus.OK, response.getResponseCode());
+        }
+    }
+
+    @Test
+    void downloadFormReport_localFileLocked_deleteFails_stillOk() throws Exception {
+        String fileName = "formreport-locked-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "data".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        String path = Constants.LOCAL_BASE_PATH + fileName;
+        try (FileOutputStream lock = new FileOutputStream(path, true)) {
+            ResponseEntity<Resource> response = service.downloadFormReport("report", "2024-01-01", "form1", fileName, "token");
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+        }
+    }
+
+    @Test
+    void downloadFileWithOrgId_localFileLocked_deleteFails_stillOk() throws Exception {
+        String fileName = "orgfile-locked-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "hello".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+        String path = Constants.LOCAL_BASE_PATH + fileName;
+        try (FileOutputStream lock = new FileOutputStream(path, true)) {
+            ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "orgA", fileName, "token");
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+        }
+    }
+
+    @Test
+    void downloadFileSpv_localFileLocked_deleteFails_stillOk() throws Exception {
+        String fileName = "spvfile-locked-" + System.nanoTime() + ".csv";
+        createLocalFile(fileName, "data".getBytes());
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put(fileName, "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+        String path = Constants.LOCAL_BASE_PATH + fileName;
+        try (FileOutputStream lock = new FileOutputStream(path, true)) {
+            ResponseEntity<?> response = service.downloadFile("report", "2024-01-01", fileName, "token");
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+        }
+    }
+
+    @Test
+    void downloadCiosContractFile_localFileLocked_deleteFails_stillOk() throws Exception {
+        String fileName = "cios-locked-" + System.nanoTime() + ".pdf";
+        createLocalFile(fileName, "data".getBytes());
+        String path = Constants.LOCAL_BASE_PATH + fileName;
+        try (FileOutputStream lock = new FileOutputStream(path, true)) {
+            ResponseEntity<?> response = service.downloadCiosContractFile(fileName);
+            assertEquals(HttpStatus.OK, response.getStatusCode());
+        }
+    }
+
+    // ---------------- isValidFolderName: remaining traversal/whitelist branches ----------------
+
+    @Test
+    void uploadProfilePhoto_folderWithDotDot_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "bad..folder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_folderWithBackslash_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "bad\\folder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_folderWithPercent_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "bad%folder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_folderFailsWhitelistRegex_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "bad folder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    // ---------------- validateUploadedFile(ForUserAchievement): null-file / empty-filename branches ----------------
+
+    @Test
+    void uploadProfilePhoto_nullFile_badRequest() {
+        SBApiResponse response = service.uploadProfilePhoto(null, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadProfilePhoto_emptyOriginalFilename_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadProfilePhoto(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_nullFile_badRequest() {
+        SBApiResponse response = service.uploadUserAchievement(null, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_emptyOriginalFilename_badRequest() {
+        MockMultipartFile file = new MockMultipartFile("file", "", "image/png", PNG_BYTES);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    // ---------------- downloadFile(reportType,date,orgId,fileName,userToken): blank orgId branch ----------------
+
+    @Test
+    void downloadFileWithOrgId_blankOrgId_unauthorized() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.ROOT_ORG_ID, "orgA"));
+        ResponseEntity<Resource> response = service.downloadFile("report", "2024-01-01", "", "file.csv", "token");
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+    }
+
+    // ---------------- getFileInfoSpv: blob-null and no-dot-filename branches ----------------
+
+    @Test
+    void getFileInfoSpv_blobNull_resourceMapEmpty() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "report1.csv");
+        when(serverProperties.getSpvReportMap()).thenReturn(reportMap);
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put("report1.csv", "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+        when(baseStorageService.getObject(anyString(), anyString(), any())).thenReturn(null);
+
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    void getFileInfoSpv_fileNameWithoutDot_reportTypeBlank() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        mockUserDetails("user1", mapOf(Constants.CHANNEL, "spvChannel"));
+        Map<String, String> reportMap = new HashMap<>();
+        reportMap.put("type1", "reportNoExtension");
+        when(serverProperties.getSpvReportMap()).thenReturn(reportMap);
+        Map<String, String> subFolderMap = new HashMap<>();
+        subFolderMap.put("reportNoExtension", "subfolder");
+        when(serverProperties.getSpvReportSubFolderTypeMap()).thenReturn(subFolderMap);
+        when(baseStorageService.getObject(anyString(), anyString(), any()))
+                .thenThrow(new RuntimeException("not found"));
+
+        ResponseEntity<?> response = service.getFileInfoSpv("token", "2024-01-01");
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    // ---------------- getUserRoles: scope neither List nor String branch ----------------
+
+    @Test
+    void getUserRoles_scopeNeitherListNorString_skipsRole() {
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_ADMIN);
+        roleRecord.put(Constants.SCOPE, 12345);
+        roleRecords.add(roleRecord);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        List<String> roles = service.getUserRoles("user1", "orgA");
+        assertTrue(roles.isEmpty());
+    }
+
+    // ---------------- readAssignmentAnsFile: directory / zero-length local file branches ----------------
+
+    @Test
+    void readAssignmentAnsFile_localPathIsDirectory_notFound() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        String fileName = "assignment-dir-" + System.nanoTime();
+        java.nio.file.Path dirPath = Paths.get(Constants.LOCAL_BASE_PATH + fileName);
+        Files.createDirectories(dirPath);
+        try {
+            ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", fileName, "token");
+            assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        } finally {
+            Files.deleteIfExists(dirPath);
+        }
+    }
+
+    @Test
+    void readAssignmentAnsFile_localFileZeroLength_notFound() throws Exception {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        String fileName = "assignment-empty-" + System.nanoTime() + ".pdf";
+        createLocalFile(fileName, new byte[0]);
+        ResponseEntity<?> response = service.readAssignmentAnsFile("content1", "batch1", "form1", fileName, "token");
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    // ---------------- uploadAssignmentAnsFile: null-file branch ----------------
+
+    @Test
+    void uploadAssignmentAnsFile_nullFile_badRequest() {
+        SBApiResponse response = service.uploadAssignmentAnsFile(null, "content1", "batch1", "form1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    // ---------------- peerValidationReportDownload: MDO_LEADER / SPV_ADMIN role branches ----------------
+
+    @Test
+    void peerValidationReportDownload_mdoLeaderRole_passesRoleCheck() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        List<Map<String, Object>> userRecords = new ArrayList<>();
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID, "orgA");
+        userRecords.add(userRecord);
+
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.MDO_LEADER);
+        List<Map<String, Object>> scopeList = new ArrayList<>();
+        Map<String, Object> scopeEntry = new HashMap<>();
+        scopeEntry.put(Constants.ORGANISATION_ID, "orgA");
+        scopeList.add(scopeEntry);
+        roleRecord.put(Constants.SCOPE, scopeList);
+        roleRecords.add(roleRecord);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER), anyMap(), anyList()))
+                .thenReturn(userRecords);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER_ROLES), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    @Test
+    void peerValidationReportDownload_spvAdminRole_passesRoleCheck() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+
+        List<Map<String, Object>> userRecords = new ArrayList<>();
+        Map<String, Object> userRecord = new HashMap<>();
+        userRecord.put(Constants.ROOT_ORG_ID, "orgA");
+        userRecords.add(userRecord);
+
+        List<Map<String, Object>> roleRecords = new ArrayList<>();
+        Map<String, Object> roleRecord = new HashMap<>();
+        roleRecord.put(Constants.ROLE, Constants.SPV_ADMIN);
+        List<Map<String, Object>> scopeList = new ArrayList<>();
+        Map<String, Object> scopeEntry = new HashMap<>();
+        scopeEntry.put(Constants.ORGANISATION_ID, "orgA");
+        scopeList.add(scopeEntry);
+        roleRecord.put(Constants.SCOPE, scopeList);
+        roleRecords.add(roleRecord);
+
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER), anyMap(), anyList()))
+                .thenReturn(userRecords);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(
+                org.mockito.ArgumentMatchers.eq(Constants.KEYSPACE_SUNBIRD),
+                org.mockito.ArgumentMatchers.eq(Constants.TABLE_USER_ROLES), anyMap(), anyList()))
+                .thenReturn(roleRecords);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.FORM_ID, "form1");
+        request.put(Constants.FILE_NAME, "file.csv");
+        ResponseEntity<?> response = service.peerValidationReportDownload(request, "token");
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+    }
+
+    // ---------------- detectImageTypeFromMagicBytes: additional partial-match branches ----------------
+
+    @Test
+    void uploadUserAchievement_fourByteNonMatchingContent_badRequest() {
+        byte[] bytes = new byte[]{1, 2, 3, 4};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_eightByteAllZeroContent_badRequest() {
+        byte[] bytes = new byte[]{0, 0, 0, 0, 0, 0, 0, 0};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_pngByte4Mismatch_badRequest() {
+        byte[] bytes = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x00, 0x0A, 0x1A, 0x0A};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_jpegByte1Mismatch_badRequest() {
+        byte[] bytes = new byte[]{(byte) 0xFF, 0x00, (byte) 0xFF, 0x01};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_jpegByte2Mismatch_badRequest() {
+        byte[] bytes = new byte[]{(byte) 0xFF, (byte) 0xD8, 0x00, 0x01, 0x02};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_pdfByte1Mismatch_badRequest() {
+        byte[] bytes = new byte[]{0x25, 0x00, 0x44, 0x46, 0x2D, 1};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_pdfByte2Mismatch_badRequest() {
+        byte[] bytes = new byte[]{0x25, 0x50, 0x00, 0x46, 0x2D, 1};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_pdfByte3Mismatch_badRequest() {
+        byte[] bytes = new byte[]{0x25, 0x50, 0x44, 0x00, 0x2D, 1};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
+
+    @Test
+    void uploadUserAchievement_pdfByte4Mismatch_badRequest() {
+        byte[] bytes = new byte[]{0x25, 0x50, 0x44, 0x46, 0x00, 1};
+        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", bytes);
+        SBApiResponse response = service.uploadUserAchievement(file, "goodfolder", "container1");
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    }
 }

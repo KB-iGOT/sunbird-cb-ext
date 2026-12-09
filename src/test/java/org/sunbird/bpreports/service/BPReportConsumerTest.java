@@ -2,6 +2,7 @@ package org.sunbird.bpreports.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.poi.ss.usermodel.Workbook;
 import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.search.SearchHits;
 import org.junit.jupiter.api.AfterEach;
@@ -1076,6 +1077,532 @@ class BPReportConsumerTest {
         java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("processBPReportGenerationMessage", ConsumerRecord.class);
         method.setAccessible(true);
         method.invoke(consumer, consumerRecord);
+    }
+
+    // ---------- additional branch-coverage tests ----------
+
+    @Test
+    void processBPReportGenerationMessage_dataValueThrowsIsCaughtByOuterCatch() throws Exception {
+        ConsumerRecord<String, String> consumerRecord = mock(ConsumerRecord.class);
+        when(consumerRecord.value()).thenThrow(new RuntimeException("boom reading value"));
+
+        invokeProcessMessage(consumerRecord);
+
+        verifyNoInteractions(cassandraOperation);
+    }
+
+    @Test
+    void processBPReportGenerationMessage_initiateThrowsIsCaughtInsideAsyncTask() throws Exception {
+        BPReportConsumer spyConsumer = org.mockito.Mockito.spy(consumer);
+        org.mockito.Mockito.doThrow(new RuntimeException("boom in async task"))
+                .when(spyConsumer).initiateBPReportGeneration(anyString());
+
+        ConsumerRecord<String, String> consumerRecord = new ConsumerRecord<>("topic", 0, 0, "key", "some-value");
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("processBPReportGenerationMessage", ConsumerRecord.class);
+        method.setAccessible(true);
+        method.invoke(spyConsumer, consumerRecord);
+
+        org.mockito.Mockito.verify(spyConsumer, timeout(3000)).initiateBPReportGeneration("some-value");
+    }
+
+    @Test
+    void generateBPReport_mdoLeaderRequesterUsesDefaultFieldsMapping() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 100), 0));
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_LEADER);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
+    }
+
+    @Test
+    void generateBPReport_contentOrgMismatchButUserOrgMatchesAdminStillProcessesUser() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String contentOrgId = "content-org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(contentOrgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+
+        WfStatusEntity approvedUser = entity("user1", Constants.APPROVED_UPPER_CASE);
+        Page<WfStatusEntity> page = new PageImpl<>(Collections.singletonList(approvedUser), PageRequest.of(0, 100), 1);
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class))).thenReturn(page);
+
+        // userOrgId equals adminOrgId even though contentOrgId differs from adminOrgId:
+        // the overall skip condition must evaluate to false and processing must continue.
+        Map<String, Object> user1Details = new HashMap<>();
+        user1Details.put(Constants.FIRSTNAME, "User One");
+        user1Details.put(Constants.ROOT_ORG_ID, orgId);
+        Map<String, Object> user1Wrapper = new HashMap<>();
+        user1Wrapper.put("user1", user1Details);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), any(), eq(Constants.ID))).thenReturn(user1Wrapper);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        // user1 must have been processed (not skipped), so cassandra lookup for it was performed.
+        verify(cassandraOperation).getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                argThatPropertyMapIdIs("user1"), any(), eq(Constants.ID));
+    }
+
+    @Test
+    void getUserQuestionsAnswer_emptySurveyIdReturnsEmptyMapDirectly() throws Exception {
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod(
+                "getUserQuestionsAnswer", String.class, String.class, String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) method.invoke(consumer, "", "user1", "course1");
+
+        assertEquals(0, result.size());
+    }
+
+    @Test
+    void generateBPReport_userFormResponseMissingResponsesKeySkipsAnswerExtraction() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+        String surveyId = "survey-" + System.nanoTime();
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+
+        WfStatusEntity approvedUser = entity("user1", Constants.APPROVED_UPPER_CASE);
+        Page<WfStatusEntity> page = new PageImpl<>(Collections.singletonList(approvedUser), PageRequest.of(0, 100), 1);
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class))).thenReturn(page);
+
+        Map<String, Object> user1Details = new HashMap<>();
+        user1Details.put(Constants.FIRSTNAME, "User One");
+        user1Details.put(Constants.ROOT_ORG_ID, orgId);
+        Map<String, Object> user1Wrapper = new HashMap<>();
+        user1Wrapper.put("user1", user1Details);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), any(), eq(Constants.ID))).thenReturn(user1Wrapper);
+
+        // Hit for getUserFormData has no RESPONSES key at all, so firstResponse.get(RESPONSES) is null.
+        Map<String, Object> hitSourceNoResponses = new HashMap<>();
+        org.elasticsearch.search.SearchHit userFormHit = mock(org.elasticsearch.search.SearchHit.class);
+        when(userFormHit.getSourceAsMap()).thenReturn(hitSourceNoResponses);
+        SearchHits userFormHits = mock(SearchHits.class);
+        when(userFormHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{userFormHit});
+        SearchResponse userFormSearchResponse = mock(SearchResponse.class);
+        when(userFormSearchResponse.getHits()).thenReturn(userFormHits);
+
+        SearchHits emptyHits = mock(SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[0]);
+        SearchResponse emptyResponse = mock(SearchResponse.class);
+        when(emptyResponse.getHits()).thenReturn(emptyHits);
+
+        when(indexerService.getEsResult(any(), any(), any(), any())).thenReturn(emptyResponse, userFormSearchResponse);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        request.put(Constants.SURVEY_ID, surveyId);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
+    }
+
+    @Test
+    void getUserQuestionsAnswer_duplicateQuestionKeysUseMergeFunctionKeepingLatest() throws Exception {
+        java.lang.reflect.Method getUserFormDataMethod = BPReportConsumer.class.getDeclaredMethod(
+                "getUserFormData", String.class, String.class, String.class);
+        getUserFormDataMethod.setAccessible(true);
+
+        Map<String, Object> qa1 = new HashMap<>();
+        qa1.put(Constants.QUESTION, "q1");
+        qa1.put(Constants.ANSWER, "firstAnswer");
+        Map<String, Object> qa2 = new HashMap<>();
+        qa2.put(Constants.QUESTION, "q1");
+        qa2.put(Constants.ANSWER, "secondAnswer");
+        Map<String, Object> hitSource = new HashMap<>();
+        hitSource.put(Constants.RESPONSES, java.util.Arrays.asList(qa1, qa2));
+
+        org.elasticsearch.search.SearchHit userFormHit = mock(org.elasticsearch.search.SearchHit.class);
+        when(userFormHit.getSourceAsMap()).thenReturn(hitSource);
+        SearchHits userFormHits = mock(SearchHits.class);
+        when(userFormHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{userFormHit});
+        SearchResponse userFormSearchResponse = mock(SearchResponse.class);
+        when(userFormSearchResponse.getHits()).thenReturn(userFormHits);
+        when(indexerService.getEsResult(any(), any(), any(), any())).thenReturn(userFormSearchResponse);
+
+        java.lang.reflect.Method getUserQuestionsAnswerMethod = BPReportConsumer.class.getDeclaredMethod(
+                "getUserQuestionsAnswer", String.class, String.class, String.class);
+        getUserQuestionsAnswerMethod.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) getUserQuestionsAnswerMethod.invoke(
+                consumer, "survey1", "user1", "course1");
+
+        assertEquals("secondAnswer", result.get("q1"));
+    }
+
+    @Test
+    void getFormQuestionsList_formReadResponseMissingResultKeyReturnsEmptyList() throws Exception {
+        Map<String, Object> formReadResponseWithoutResult = new HashMap<>();
+        formReadResponseWithoutResult.put("someOtherKey", "someValue");
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap()))
+                .thenReturn(formReadResponseWithoutResult);
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("getFormQuestionsList", String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> result = (List<Map<String, Object>>) method.invoke(consumer, "formId1");
+
+        assertEquals(0, result.size());
+    }
+
+    @Test
+    void getFormQuestionsList_responseMissingFieldsKeyReturnsEmptyList() throws Exception {
+        Map<String, Object> resultWithoutResponse = new HashMap<>();
+        resultWithoutResponse.put("someOtherKey", "someValue");
+        Map<String, Object> formReadResponse = new HashMap<>();
+        formReadResponse.put(Constants.RESULT, resultWithoutResponse);
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(formReadResponse);
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("getFormQuestionsList", String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> result = (List<Map<String, Object>>) method.invoke(consumer, "formId1");
+
+        assertEquals(0, result.size());
+    }
+
+    @Test
+    void getFormQuestionsList_emptyFieldsListReturnsEmptyList() throws Exception {
+        Map<String, Object> responseWithEmptyFields = new HashMap<>();
+        responseWithEmptyFields.put(Constants.FIELDS, new ArrayList<>());
+        Map<String, Object> result = new HashMap<>();
+        result.put(Constants.RESPONSE, responseWithEmptyFields);
+        Map<String, Object> formReadResponse = new HashMap<>();
+        formReadResponse.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(formReadResponse);
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("getFormQuestionsList", String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> fieldsResult = (List<Map<String, Object>>) method.invoke(consumer, "formId1");
+
+        assertEquals(0, fieldsResult.size());
+    }
+
+    @Test
+    void uploadBPReportAndUpdateDatabase_workbookWriteThrowsIOExceptionReturnsEarlyWithoutUpdatingDatabase() throws Exception {
+        String orgId = "org-fail-" + System.nanoTime();
+        String courseId = "course-fail-" + System.nanoTime();
+        String batchId = "batch-fail-" + System.nanoTime();
+
+        Workbook mockWorkbook = mock(Workbook.class);
+        org.mockito.Mockito.doThrow(new java.io.IOException("disk full"))
+                .when(mockWorkbook).write(any(java.io.OutputStream.class));
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod(
+                "uploadBPReportAndUpdateDatabase", String.class, String.class, String.class, String.class,
+                Workbook.class, int.class, int.class, int.class);
+        method.setAccessible(true);
+        method.invoke(consumer, orgId, courseId, batchId, Constants.MDO_ADMIN, mockWorkbook, 0, 0, 0);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verifyNoInteractions(cassandraOperation);
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void getUserBatchFormData_duplicateQuestionKeysUseMergeFunctionKeepingLatest() throws Exception {
+        Map<String, Object> qa1 = new HashMap<>();
+        qa1.put(Constants.QUESTION, "q1");
+        qa1.put(Constants.ANSWER, "firstAnswer");
+        Map<String, Object> qa2 = new HashMap<>();
+        qa2.put(Constants.QUESTION, "q1");
+        qa2.put(Constants.ANSWER, "secondAnswer");
+        Map<String, Object> batchFormSource = new HashMap<>();
+        batchFormSource.put(Constants.RESPONSES, java.util.Arrays.asList(qa1, qa2));
+        batchFormSource.put(Constants.SUBMITTED_BY, "user1");
+
+        org.elasticsearch.search.SearchHit batchFormHit = mock(org.elasticsearch.search.SearchHit.class);
+        when(batchFormHit.getSourceAsMap()).thenReturn(batchFormSource);
+        when(batchFormHit.getSortValues()).thenReturn(new Object[]{"sort-1"});
+        SearchHits firstPageHits = mock(SearchHits.class);
+        when(firstPageHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{batchFormHit});
+        SearchResponse firstPageResponse = mock(SearchResponse.class);
+        when(firstPageResponse.getHits()).thenReturn(firstPageHits);
+
+        SearchHits emptyHits = mock(SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[0]);
+        SearchResponse emptyResponse = mock(SearchResponse.class);
+        when(emptyResponse.getHits()).thenReturn(emptyHits);
+
+        when(indexerService.getEsResult(any(), any(), any(), any())).thenReturn(firstPageResponse, emptyResponse);
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("getUserBatchFormData", String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> resultMap = (Map<String, Object>) method.invoke(consumer, "survey1");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> user1Answers = (Map<String, Object>) resultMap.get("user1");
+        assertEquals("secondAnswer", user1Answers.get("q1"));
+    }
+
+    @Test
+    void getUserFormData_hitWithNullSourceMapIsSkipped() throws Exception {
+        org.elasticsearch.search.SearchHit hitWithNullSource = mock(org.elasticsearch.search.SearchHit.class);
+        when(hitWithNullSource.getSourceAsMap()).thenReturn(null);
+        SearchHits hits = mock(SearchHits.class);
+        when(hits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{hitWithNullSource});
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(hits);
+        when(indexerService.getEsResult(any(), any(), any(), any())).thenReturn(searchResponse);
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod(
+                "getUserFormData", String.class, String.class, String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> result = (List<Map<String, Object>>) method.invoke(consumer, "survey1", "user1", "course1");
+
+        assertEquals(0, result.size());
+    }
+
+    @Test
+    void getUserInfo_blankGroupStatusFallsBackToNotVerified() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        // PROFILE_GROUP_STATUS intentionally omitted so groupStatus is null/blank.
+        Map<String, Object> userDetails = new HashMap<>();
+        userDetails.put(Constants.FIRSTNAME, "User One");
+        userDetails.put(Constants.PROFILE_DETAILS_LOWER, mapper.writeValueAsString(profileDetails));
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("getUserInfo", Map.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) method.invoke(consumer, userDetails);
+
+        assertEquals("User One", result.get(Constants.FIRSTNAME));
+    }
+
+    @Test
+    void getUserInfo_professionalDetailsMissingGroupAndDesignationFieldsAreSkipped() throws Exception {
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put(Constants.PROFILE_GROUP_STATUS, Constants.VERIFIED);
+        profileDetails.put(Constants.PROFILE_DESIGNATION_STATUS, Constants.VERIFIED);
+        List<Map<String, Object>> professionalDetails = new ArrayList<>();
+        // Neither GROUP nor DESIGNATION keys present, so both the group and designation
+        // "isNotEmpty" conditions must evaluate to false.
+        professionalDetails.add(new HashMap<>());
+        profileDetails.put(Constants.PROFESSIONAL_DETAILS, professionalDetails);
+
+        Map<String, Object> userDetails = new HashMap<>();
+        userDetails.put(Constants.FIRSTNAME, "User One");
+        userDetails.put(Constants.PROFILE_DETAILS_LOWER, mapper.writeValueAsString(profileDetails));
+
+        java.lang.reflect.Method method = BPReportConsumer.class.getDeclaredMethod("getUserInfo", Map.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) method.invoke(consumer, userDetails);
+
+        assertEquals("", result.get(Constants.GROUP));
+        assertEquals("", result.get(Constants.DESIGNATION));
+    }
+
+    @Test
+    void createHeaderRow_formQuestionAlreadyMappedIsSkippedWhileNewQuestionIsAdded() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+        String surveyId = "survey-" + System.nanoTime();
+
+        List<Map<String, Object>> mandatoryFields = new ArrayList<>();
+        Map<String, Object> field = new HashMap<>();
+        field.put(Constants.FIELD, "profile.firstName");
+        field.put(Constants.DISPLAY_NAME, "First Name");
+        mandatoryFields.add(field);
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        batchAttributes.put(Constants.BATCH_ENROL_MANDATORY_PROFILE_FIELDS, mandatoryFields);
+
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 100), 0));
+
+        // One form question key already mapped (firstName, duplicate -> skip branch) and one new (add branch).
+        Map<String, Object> dupField = new HashMap<>();
+        dupField.put(Constants.CONTEXT_TYPE, Constants.QUESTION);
+        dupField.put(Constants.NAME, Constants.FIRSTNAME);
+        Map<String, Object> newField = new HashMap<>();
+        newField.put(Constants.CONTEXT_TYPE, Constants.QUESTION);
+        newField.put(Constants.NAME, "newQuestionKey");
+        Map<String, Object> formResponseInner = new HashMap<>();
+        formResponseInner.put(Constants.FIELDS, java.util.Arrays.asList(dupField, newField));
+        Map<String, Object> formResult = new HashMap<>();
+        formResult.put(Constants.RESPONSE, formResponseInner);
+        Map<String, Object> formReadResponse = new HashMap<>();
+        formReadResponse.put(Constants.RESULT, formResult);
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(formReadResponse);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, "PROGRAM_COORDINATOR");
+        request.put(Constants.SURVEY_ID, surveyId);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
+    }
+
+    @Test
+    void fillDataRows_emptyAnswerValueFallsBackToNotAvailablePlaceholder() throws Exception {
+        String orgId = "org-" + System.nanoTime();
+        String courseId = "course-" + System.nanoTime();
+        String batchId = "batch1";
+        String surveyId = "survey-" + System.nanoTime();
+
+        Map<String, Object> batchAttributes = new HashMap<>();
+        batchAttributes.put(Constants.PROFILE_SURVEY_ID, "profileSurvey1");
+        Map<String, Object> batchReadResp = new HashMap<>();
+        batchReadResp.put(Constants.CREATED_FOR, Collections.singletonList(orgId));
+        batchReadResp.put(Constants.BATCH_ATTRIBUTES, mapper.writeValueAsString(batchAttributes));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), any()))
+                .thenReturn(Collections.singletonList(batchReadResp));
+
+        WfStatusEntity approvedUser = entity("user1", Constants.APPROVED_UPPER_CASE);
+        Page<WfStatusEntity> page = new PageImpl<>(Collections.singletonList(approvedUser), PageRequest.of(0, 100), 1);
+        when(wfStatusEntityRepository.findByApplicationId(eq(batchId), any(Pageable.class))).thenReturn(page);
+
+        Map<String, Object> user1Details = new HashMap<>();
+        user1Details.put(Constants.FIRSTNAME, "User One");
+        user1Details.put(Constants.ROOT_ORG_ID, orgId);
+        Map<String, Object> user1Wrapper = new HashMap<>();
+        user1Wrapper.put("user1", user1Details);
+        when(cassandraOperation.getRecordsByProperties(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.TABLE_USER),
+                anyMap(), any(), eq(Constants.ID))).thenReturn(user1Wrapper);
+
+        Map<String, Object> formField = new HashMap<>();
+        formField.put(Constants.CONTEXT_TYPE, Constants.QUESTION);
+        formField.put(Constants.NAME, "q1");
+        Map<String, Object> formResponseInner = new HashMap<>();
+        formResponseInner.put(Constants.FIELDS, Collections.singletonList(formField));
+        Map<String, Object> formResult = new HashMap<>();
+        formResult.put(Constants.RESPONSE, formResponseInner);
+        Map<String, Object> formReadResponse = new HashMap<>();
+        formReadResponse.put(Constants.RESULT, formResult);
+        when(outboundRequestHandlerService.fetchResultUsingGet(anyString(), anyMap())).thenReturn(formReadResponse);
+
+        Map<String, Object> qa = new HashMap<>();
+        qa.put(Constants.QUESTION, "q1");
+        qa.put(Constants.ANSWER, "");
+        Map<String, Object> hitSource = new HashMap<>();
+        hitSource.put(Constants.RESPONSES, Collections.singletonList(qa));
+        org.elasticsearch.search.SearchHit userFormHit = mock(org.elasticsearch.search.SearchHit.class);
+        when(userFormHit.getSourceAsMap()).thenReturn(hitSource);
+        SearchHits userFormHits = mock(SearchHits.class);
+        when(userFormHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[]{userFormHit});
+        SearchResponse userFormSearchResponse = mock(SearchResponse.class);
+        when(userFormSearchResponse.getHits()).thenReturn(userFormHits);
+
+        SearchHits emptyHits = mock(SearchHits.class);
+        when(emptyHits.getHits()).thenReturn(new org.elasticsearch.search.SearchHit[0]);
+        SearchResponse emptyResponse = mock(SearchResponse.class);
+        when(emptyResponse.getHits()).thenReturn(emptyHits);
+
+        when(indexerService.getEsResult(any(), any(), any(), any())).thenReturn(emptyResponse, userFormSearchResponse);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.getResult().put(Constants.URL, "http://cloud/bp-report.xlsx");
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.COURSE_ID, courseId);
+        request.put(Constants.BATCH_ID, batchId);
+        request.put(Constants.ORG_ID, orgId);
+        request.put(Constants.REPORT_REQUESTER, Constants.MDO_ADMIN);
+        request.put(Constants.SURVEY_ID, surveyId);
+
+        consumer.generateBPReport(request);
+
+        createdDirsToClean.add(new File(Constants.LOCAL_BASE_PATH + "bpreports" + "/" + orgId));
+
+        verify(cassandraOperation).updateRecord(eq(Constants.SUNBIRD_KEY_SPACE_NAME), eq(Constants.BP_ENROLMENT_REPORT_TABLE),
+                argThatStatusIs(Constants.COMPLETED_UPPER_CASE), anyMap());
     }
 
     // ---------- helper matchers ----------
