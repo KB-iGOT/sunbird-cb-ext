@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -1547,6 +1548,261 @@ class CQFAssessmentServiceImplTest {
 
         service.processCQFPostPublish("assess-1");
 
+        verify(indexerService).addEntity(anyString(), anyString(), anyString(), anyMap());
+    }
+
+    // ================== Additional branch-coverage tests ==================
+
+    @Test
+    void readAssessment_levelAndSectionParamsNotPresentAreSkipped() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> detail = assessmentAllDetailPractice();
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), eq(false), anyString())).thenReturn(detail);
+        // Include a level param and a section param that are absent from the detail/section maps
+        // respectively, to exercise the containsKey(...) == false branches in
+        // readAssessmentLevelData/readSectionLevelParams.
+        when(serverProperties.getAssessmentLevelParams()).thenReturn(Arrays.asList(Constants.PRIMARY_CATEGORY, "missingLevelParam"));
+        when(serverProperties.getAssessmentSectionParams()).thenReturn(Arrays.asList(Constants.IDENTIFIER, "missingSectionParam"));
+
+        SBApiResponse response = service.readAssessment("assess-1", "token", false, "content-1", "v1");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        Map<?, ?> questionSet = (Map<?, ?>) response.getResult().get(Constants.QUESTION_SET);
+        assertEquals(Constants.PRACTICE_QUESTION_SET, questionSet.get(Constants.PRIMARY_CATEGORY));
+        assertFalse(questionSet.containsKey("missingLevelParam"));
+    }
+
+    @Test
+    void submitCQFAssessment_practiceWithNonMatchingSectionIdSkipsScoring() throws IOException {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> hierarchy = hierarchyWithSections(Constants.PRACTICE_QUESTION_SET, Constants.QUESTION_OPTION_WEIGHTAGE);
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), eq(false), anyString())).thenReturn(hierarchy);
+
+        Map<String, Object> req = baseSubmitRequest();
+        List<Map<String, Object>> children = new ArrayList<>();
+        Map<String, Object> section = new HashMap<>();
+        // Deliberately does not match the hierarchy section's identifier ("sec1"), so the inner
+        // matching loop in submitCQFAssessment never breaks and userSectionData stays empty.
+        section.put(Constants.IDENTIFIER, "different-section");
+        List<Map<String, Object>> questions = new ArrayList<>();
+        questions.add(userSubmittedQuestion("q1", "1"));
+        section.put(Constants.CHILDREN, questions);
+        children.add(section);
+        req.put(Constants.CHILDREN, children);
+
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", mcqMcaWQuestion("q1", "1", 10, 2));
+        when(assessUtilServ.readQListfromCache(anyList(), anyString(), eq(false), anyString())).thenReturn(questionMap);
+
+        SBApiResponse response = service.submitCQFAssessment(req, "token", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(0.0, (double) response.getResult().get(Constants.OVERALL_ASSESSMENT_SCORE), 0.001);
+    }
+
+    @Test
+    void submitCQFAssessment_nonWeightageAssessmentTypeSkipsScoringForSection() throws IOException {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> hierarchy = hierarchyWithSections(Constants.PRACTICE_QUESTION_SET, "subjective-type");
+        when(assessUtilServ.readAssessmentHierarchyFromCache(anyString(), eq(false), anyString())).thenReturn(hierarchy);
+
+        SBApiResponse response = service.submitCQFAssessment(submitRequestSection("1"), "token", false);
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(0.0, (double) response.getResult().get(Constants.OVERALL_ASSESSMENT_SCORE), 0.001);
+        verify(assessUtilServ, never()).readQListfromCache(anyList(), anyString(), anyBoolean(), anyString());
+    }
+
+    @Test
+    void validateCQFAssessment_belowThresholdScoreResultsInFail() {
+        Map<String, Object> questionSetDetailsMap = new HashMap<>();
+        questionSetDetailsMap.put(Constants.ASSESSMENT_TYPE, Constants.QUESTION_OPTION_WEIGHTAGE);
+        questionSetDetailsMap.put(Constants.MINIMUM_PASS_PERCENTAGE, 60);
+        questionSetDetailsMap.put(Constants.SECTION_WEIGHTAGE, 100.0);
+
+        List<String> originalQuestionList = Arrays.asList("q1", "q2");
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", mcqMcaWQuestion("q1", "1", 10, 2));
+        questionMap.put("q2", mcqMcaWQuestion("q2", "1", 10, 2));
+
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(userSubmittedQuestion("q1", "1")); // matches correct option -> full marks
+        userQuestionList.add(userSubmittedQuestion("q2", "0")); // does not match -> zero marks, still counted in total
+
+        Map<String, Object> result = service.validateCQFAssessment(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(20, result.get(Constants.TOTAL_MARKS_FOR_SECTION));
+        assertEquals(10.0, (double) result.get(Constants.ACHIEVED_MARKS_FOR_SECTION), 0.001);
+        assertEquals(Constants.FAIL, result.get(Constants.SECTION_RESULT));
+    }
+
+    @Test
+    void validateCQFAssessment_questionWithoutQuestionTypeIsTreatedAsBlank() {
+        Map<String, Object> questionSetDetailsMap = new HashMap<>();
+        questionSetDetailsMap.put(Constants.ASSESSMENT_TYPE, Constants.QUESTION_OPTION_WEIGHTAGE);
+        questionSetDetailsMap.put(Constants.MINIMUM_PASS_PERCENTAGE, 0);
+        questionSetDetailsMap.put(Constants.SECTION_WEIGHTAGE, 100.0);
+
+        List<String> originalQuestionList = Collections.singletonList("q1");
+        Map<String, Object> questionWithoutType = new HashMap<>();
+        questionWithoutType.put(Constants.IDENTIFIER, "q1");
+        // Deliberately no QUESTION_TYPE key, to exercise the containsKey(QUESTION_TYPE) == false
+        // branches in both getOptionWeightages and handleqTypeQuestion.
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", questionWithoutType);
+
+        Map<String, Object> userQuestion = new HashMap<>();
+        userQuestion.put(Constants.IDENTIFIER, "q1");
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(userQuestion);
+
+        Map<String, Object> result = service.validateCQFAssessment(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.BLANK));
+        assertEquals(Constants.BLANK, userQuestion.get(Constants.RESULT));
+    }
+
+    @Test
+    void validateCQFAssessment_nonMcqMcaWQuestionTypeSkipsMarkedIndexAndWeightage() {
+        Map<String, Object> questionSetDetailsMap = new HashMap<>();
+        questionSetDetailsMap.put(Constants.ASSESSMENT_TYPE, Constants.QUESTION_OPTION_WEIGHTAGE);
+        questionSetDetailsMap.put(Constants.MINIMUM_PASS_PERCENTAGE, 0);
+        questionSetDetailsMap.put(Constants.SECTION_WEIGHTAGE, 100.0);
+
+        List<String> originalQuestionList = Collections.singletonList("q1");
+        Map<String, Object> question = new HashMap<>();
+        question.put(Constants.IDENTIFIER, "q1");
+        // Not MCQ_SCA / MCQ_MCA / MCQ_MCA_W, exercising the switch "default" case in
+        // getOptionWeightages and the questionType-mismatch branch in getMarkedIndexForEachQuestion.
+        question.put(Constants.QUESTION_TYPE, "subjective");
+        Map<String, Object> editorState = new HashMap<>();
+        editorState.put(Constants.OPTIONS, new ArrayList<>());
+        question.put(Constants.EDITOR_STATE, editorState);
+        Map<String, Object> questionMap = new HashMap<>();
+        questionMap.put("q1", question);
+
+        Map<String, Object> userQuestion = new HashMap<>();
+        userQuestion.put(Constants.IDENTIFIER, "q1");
+        userQuestion.put(Constants.QUESTION_TYPE, "subjective");
+        Map<String, Object> userEditorState = new HashMap<>();
+        List<Map<String, Object>> userOptions = new ArrayList<>();
+        Map<String, Object> userOption = new HashMap<>();
+        userOption.put(Constants.INDEX, "0");
+        userOptions.add(userOption);
+        userEditorState.put(Constants.OPTIONS, userOptions);
+        userQuestion.put(Constants.EDITOR_STATE, userEditorState);
+        List<Map<String, Object>> userQuestionList = new ArrayList<>();
+        userQuestionList.add(userQuestion);
+
+        Map<String, Object> result = service.validateCQFAssessment(questionSetDetailsMap, originalQuestionList, userQuestionList, questionMap);
+
+        assertEquals(1, result.get(Constants.BLANK));
+    }
+
+    @Test
+    void getCQFAssessmentsByIds_exceptionReturnsEmptyMap() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenThrow(new RuntimeException("es failure"));
+
+        Map<String, Object> result = service.getCQFAssessmentsByIds("assess-1");
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void readQuestionList_requestPresentButSearchKeyMissingReturnsEmptyIdentifierError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.ASSESSMENT_ID_KEY, "assess-1");
+        requestBody.put(Constants.CONTENT_ID_KEY, "content-1");
+        requestBody.put(Constants.VERSION_KEY, "v1");
+        Map<String, Object> request = new HashMap<>();
+        request.put("someOtherKey", "value"); // non-empty, but missing the SEARCH key
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.readQuestionList(requestBody, "token", false);
+
+        assertEquals(Constants.IDENTIFIER_LIST_IS_EMPTY, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void readQuestionList_searchPresentButIdentifierKeyMissingReturnsEmptyIdentifierError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.ASSESSMENT_ID_KEY, "assess-1");
+        requestBody.put(Constants.CONTENT_ID_KEY, "content-1");
+        requestBody.put(Constants.VERSION_KEY, "v1");
+        Map<String, Object> searchObj = new HashMap<>();
+        searchObj.put("unrelatedKey", "value"); // present and non-empty, but missing Constants.IDENTIFIER
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.SEARCH, searchObj);
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.readQuestionList(requestBody, "token", false);
+
+        assertEquals(Constants.IDENTIFIER_LIST_IS_EMPTY, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void readQuestionList_emptyIdentifierCollectionReturnsEmptyIdentifierError() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.ASSESSMENT_ID_KEY, "assess-1");
+        requestBody.put(Constants.CONTENT_ID_KEY, "content-1");
+        requestBody.put(Constants.VERSION_KEY, "v1");
+        Map<String, Object> searchObj = new HashMap<>();
+        searchObj.put(Constants.IDENTIFIER, new ArrayList<String>());
+        Map<String, Object> request = new HashMap<>();
+        request.put(Constants.SEARCH, searchObj);
+        requestBody.put(Constants.REQUEST, request);
+
+        SBApiResponse response = service.readQuestionList(requestBody, "token", false);
+
+        assertEquals(Constants.IDENTIFIER_LIST_IS_EMPTY, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void readQuestionList_malformedRequestObjectIsCaughtAndTreatedAsEmptyIdentifierList() {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put(Constants.ASSESSMENT_ID_KEY, "assess-1");
+        requestBody.put(Constants.CONTENT_ID_KEY, "content-1");
+        requestBody.put(Constants.VERSION_KEY, "v1");
+        // Not a Map, triggers a ClassCastException inside getQuestionIdList's own try/catch.
+        requestBody.put(Constants.REQUEST, "not-a-map");
+
+        SBApiResponse response = service.readQuestionList(requestBody, "token", false);
+
+        assertEquals(Constants.IDENTIFIER_LIST_IS_EMPTY, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void processCQFPostPublish_malformedChoicesAreCaughtAndEsFailureIsLogged() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+
+        Map<String, Object> grandChild = new HashMap<>();
+        // Not valid JSON, triggers objectMapper.readTree(...) to throw, caught internally.
+        grandChild.put(Constants.CHOICES, "not-valid-json");
+        ArrayList<Object> childChildren = new ArrayList<>();
+        childChildren.add(grandChild);
+        HashMap<String, Object> child = new HashMap<>();
+        child.put(Constants.CHILDREN, childChildren);
+        ArrayList<Object> children = new ArrayList<>();
+        children.add(child);
+        Map<String, Object> questionSetData = new HashMap<>();
+        questionSetData.put(Constants.CHILDREN, children);
+
+        Map<String, Object> hierarchyResultMap = new HashMap<>();
+        hierarchyResultMap.put("QuestionSet", questionSetData);
+        Map<String, Object> fetchResultWrapper = new HashMap<>();
+        fetchResultWrapper.put(Constants.RESULT, hierarchyResultMap);
+        when(outboundRequestHandlerService.fetchResult(anyString())).thenReturn(fetchResultWrapper);
+
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(org.elasticsearch.rest.RestStatus.BAD_REQUEST);
+
+        service.processCQFPostPublish("assess-1");
+
+        // Choices remains the original malformed string because the parse failure was caught.
+        assertEquals("not-valid-json", grandChild.get(Constants.CHOICES));
         verify(indexerService).addEntity(anyString(), anyString(), anyString(), anyMap());
     }
 }

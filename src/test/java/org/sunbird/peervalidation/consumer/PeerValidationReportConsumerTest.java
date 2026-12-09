@@ -35,6 +35,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -439,5 +440,101 @@ class PeerValidationReportConsumerTest {
         Object result = invokePrivate("countLinesInFile", new Class<?>[]{File.class}, missing);
 
         assertEquals(0, result);
+    }
+
+    // ---------- additional branch coverage ----------
+
+    @Test
+    void fetchQuestions_missingAndPresentOrderField_sortsAscendingByOrder() throws Exception {
+        SearchHit hitWithoutOrder = mock(SearchHit.class);
+        when(hitWithoutOrder.getId()).thenReturn("qNoOrder");
+        Map<String, Object> srcWithoutOrder = new HashMap<>();
+        srcWithoutOrder.put(Constants.NAME, "No Order Question");
+        // ORDER intentionally absent -> exercises the "null order defaults to 0" ternary branch
+        when(hitWithoutOrder.getSourceAsMap()).thenReturn(srcWithoutOrder);
+
+        SearchHit hitWithOrder = mock(SearchHit.class);
+        when(hitWithOrder.getId()).thenReturn("qOrder10");
+        Map<String, Object> srcWithOrder = new HashMap<>();
+        srcWithOrder.put(Constants.NAME, "Ordered Question");
+        srcWithOrder.put(Constants.ORDER, 10);
+        when(hitWithOrder.getSourceAsMap()).thenReturn(srcWithOrder);
+
+        SearchHits hits = mock(SearchHits.class);
+        when(hits.getHits()).thenReturn(new SearchHit[]{hitWithOrder, hitWithoutOrder});
+        when(hits.getTotalHits()).thenReturn(2L);
+        SearchResponse response = mock(SearchResponse.class);
+        when(response.getHits()).thenReturn(hits);
+        when(indexerService.getEsResult(eq("form-meta-index"), anyString(), any(), eq(ProjectUtil.ESIndexType.IGOT_ES)))
+                .thenReturn(response);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> questions = (List<Map<String, Object>>) invokePrivate(
+                "fetchQuestions", new Class<?>[]{String.class}, "form1");
+
+        assertEquals(2, questions.size());
+        assertEquals("qNoOrder", questions.get(0).get(Constants.SUBMISSION_QUESTION_ID));
+        assertEquals("qOrder10", questions.get(1).get(Constants.SUBMISSION_QUESTION_ID));
+    }
+
+    @Test
+    void buildRowValues_submittedDateAsNumericString_parsesTimestampIntoColumn() throws Exception {
+        Map<String, Object> submission = new HashMap<>();
+        submission.put(Constants.SUBMITTED_DATE, String.valueOf(System.currentTimeMillis()));
+
+        @SuppressWarnings("unchecked")
+        List<String> row = (List<String>) invokePrivate("buildRowValues",
+                new Class<?>[]{Map.class, List.class, Map.class, Map.class},
+                submission, new ArrayList<Map<String, Object>>(), new HashMap<String, Integer>(), new HashMap<String, String>());
+
+        assertTrue(row.get(2).length() > 0);
+    }
+
+    @Test
+    void buildRowValues_submittedDateAsUnparsableString_isCaughtAndLeavesColumnBlank() throws Exception {
+        Map<String, Object> submission = new HashMap<>();
+        submission.put(Constants.SUBMITTED_DATE, "not-a-number");
+
+        @SuppressWarnings("unchecked")
+        List<String> row = (List<String>) invokePrivate("buildRowValues",
+                new Class<?>[]{Map.class, List.class, Map.class, Map.class},
+                submission, new ArrayList<Map<String, Object>>(), new HashMap<String, Integer>(), new HashMap<String, String>());
+
+        assertEquals("", row.get(2));
+    }
+
+    @Test
+    void getStringValue_nonStringNonListObject_usesObjectToString() throws Exception {
+        Object result = invokePrivate("getStringValue", new Class<?>[]{Object.class}, Integer.valueOf(42));
+
+        assertEquals("42", result);
+    }
+
+    @Test
+    void updateCassandraStatus_nonBlankFilePath_includesFilePathInUpdateRecord() throws Exception {
+        invokePrivate("updateCassandraStatus",
+                new Class<?>[]{String.class, String.class, String.class, String.class, String.class,
+                        int.class, int.class, int.class, String.class, String.class, String.class, String.class},
+                "org1", "form1", "id1", Constants.COMPLETED_STATUS, null, 1, 1, 0,
+                "report.csv", "/path/to/report.csv", "http://artifact", "admin1");
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecordWithTTL(eq(Constants.KEYSPACE_SUNBIRD), eq(Constants.USER_SURVEY_REPORT),
+                captor.capture(), any(), eq(600));
+        assertEquals("/path/to/report.csv", captor.getValue().get(Constants.FILE_PATH_LOWER));
+    }
+
+    @Test
+    void updateCassandraStatus_cassandraThrows_isCaughtGracefully() throws Exception {
+        when(cassandraOperation.updateRecordWithTTL(anyString(), anyString(), anyMap(), anyMap(), anyInt()))
+                .thenThrow(new RuntimeException("cassandra down"));
+
+        invokePrivate("updateCassandraStatus",
+                new Class<?>[]{String.class, String.class, String.class, String.class, String.class,
+                        int.class, int.class, int.class, String.class, String.class, String.class, String.class},
+                "org1", "form1", "id1", Constants.FAILED_UPPERCASE, "err", 0, 0, 0,
+                null, null, null, "admin1");
+
+        verify(cassandraOperation).updateRecordWithTTL(anyString(), anyString(), anyMap(), anyMap(), anyInt());
     }
 }

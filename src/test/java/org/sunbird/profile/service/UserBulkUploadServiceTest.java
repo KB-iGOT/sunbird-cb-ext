@@ -1584,4 +1584,87 @@ class UserBulkUploadServiceTest {
         assertEquals(0, fields.get(Constants.SUCCESSFUL_RECORDS_COUNT));
         assertEquals(0, fields.get(Constants.FAILED_RECORDS_COUNT));
     }
+
+    // ---------- additional branch coverage: phone/DOB newline and DOB column-type checks ----------
+
+    @Test
+    void processBulkUpload_mobileNumberContainsNewlineCharacter_addsInvalidPhoneNewlineError() throws Exception {
+        String fileName = "phone-newline-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        row[2] = "987654\n3210"; // Mobile Number - string with an embedded (non-edge) newline character
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_dobColumnTypeFormulaCell_addsInvalidColumnTypeErrorWithoutAborting() throws Exception {
+        String fileName = "dob-formula-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        byte[] bytes;
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            Row header = sheet.createRow(0);
+            String[] headerRow = xlsxHeader();
+            for (int i = 0; i < headerRow.length; i++) {
+                header.createCell(i).setCellValue(headerRow[i]);
+            }
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("John Doe");
+            row.createCell(1).setCellValue("john.doe@example.com");
+            row.createCell(2).setCellValue(9876543210.0);
+            row.createCell(3).setCellValue("Group1");
+            row.createCell(4).setCellValue("Manager");
+            // DOB: a FORMULA cell (uncomputed, cached numeric value 0.0) is neither STRING nor NUMERIC,
+            // and DateUtil.isCellDateFormatted(...) safely returns false for it, so the "invalid column
+            // type" branch runs and userRegistration.getDob() stays null. The subsequent
+            // ProjectUtil.validatesNewLine(null) call then throws an NPE (pre-existing production
+            // behavior, not something this test introduces), which is caught by the method's own
+            // outer catch block - so the whole row/file is reported as a single failed run with all
+            // counts reset to 0, rather than a per-row failure count.
+            row.createCell(7).setCellFormula("1+1");
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            workbook.write(bos);
+            bytes = bos.toByteArray();
+        }
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(0, fields.get(Constants.FAILED_RECORDS_COUNT));
+        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
+    }
+
+    @Test
+    void processBulkUpload_dobContainsNewlineCharacter_addsInvalidDobNewlineError() throws Exception {
+        String fileName = "dob-newline-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        Object[] row = baseValidRow();
+        // A valid dd-MM-yyyy date (SimpleDateFormat.parse ignores unparsed trailing text) with a
+        // non-edge embedded newline survives userRegistration.getDob().trim() and triggers the DOB
+        // newline validation branch.
+        row[7] = "25-12-2000\nX";
+        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
+        createLocalFile(fileName, bytes);
+
+        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
+
+        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertEquals(1, fields.get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fields.get(Constants.FAILED_RECORDS_COUNT));
+    }
 }

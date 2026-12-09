@@ -3,7 +3,9 @@ package org.sunbird.migrate.consumer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
@@ -27,6 +30,7 @@ import org.sunbird.storage.service.StorageServiceImpl;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -51,6 +55,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.timeout;
@@ -1118,5 +1124,846 @@ class UserMigrationBulkConsumerTest {
         Object result = invokePrivate("getUserByEmailAndOrg", new Class[]{String.class, String.class}, "user@example.com", "org1");
 
         assertNull(result);
+    }
+
+    @Test
+    void getUserByEmailAndOrg_okResponseWithoutResultReturnsNull() throws Exception {
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.RESPONSE_CODE, Constants.OK); // no RESULT key at all
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), any(), isNull())).thenReturn(response);
+
+        Object result = invokePrivate("getUserByEmailAndOrg", new Class[]{String.class, String.class}, "user@example.com", "org1");
+
+        assertNull(result);
+    }
+
+    @Test
+    void getUserByEmailAndOrg_resultWithoutResponseReturnsNull() throws Exception {
+        Map<String, Object> result = new HashMap<>(); // no RESPONSE key
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.RESPONSE_CODE, Constants.OK);
+        response.put(Constants.RESULT, result);
+        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), any(), isNull())).thenReturn(response);
+
+        Object out = invokePrivate("getUserByEmailAndOrg", new Class[]{String.class, String.class}, "user@example.com", "org1");
+
+        assertNull(out);
+    }
+
+    // ================= additional coverage: static instance accessor =================
+
+    @Test
+    void init_setsStaticInstanceAccessibleViaGetInstance() {
+        consumer.init();
+
+        assertEquals(consumer, UserMigrationBulkConsumer.getInstance());
+    }
+
+    // ================= additional coverage: Kafka listener outer catch blocks =================
+
+    @Test
+    void processBulkUserTransferMessage_exceptionInTryBlockIsCaughtAndLogged() throws Exception {
+        @SuppressWarnings("unchecked")
+        ConsumerRecord<String, String> data = mock(ConsumerRecord.class);
+        when(data.value()).thenReturn("msg").thenThrow(new RuntimeException("boom"));
+
+        consumer.processBulkUserTransferMessage(data);
+
+        Field bufferField = UserMigrationBulkConsumer.class.getDeclaredField("messageBuffer");
+        bufferField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> buffer = (List<String>) bufferField.get(consumer);
+        assertTrue(buffer.isEmpty());
+    }
+
+    @Test
+    void processBulkUserTransferMessageV2_exceptionInTryBlockIsCaughtAndLogged() throws Exception {
+        @SuppressWarnings("unchecked")
+        ConsumerRecord<String, String> data = mock(ConsumerRecord.class);
+        when(data.value()).thenReturn("msg").thenThrow(new RuntimeException("boom"));
+
+        consumer.processBulkUserTransferMessageV2(data);
+
+        Field bufferField = UserMigrationBulkConsumer.class.getDeclaredField("messageBuffer");
+        bufferField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> buffer = (List<String>) bufferField.get(consumer);
+        assertTrue(buffer.isEmpty());
+    }
+
+    // ================= additional coverage: zero-byte / corrupt file / locked-file branches (V1) =================
+
+    @Test
+    void initiateBulkUserTransferProcess_zeroByteFileUpdatesFailedStatusWithEmptyFileMessage() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        String fileName = stubDownload(new byte[0]); // file exists but has zero length
+
+        consumer.initiateBulkUserTransferProcess(message("REG-51", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.FAILED_UPPERCASE, finalUpdate.get(Constants.STATUS));
+        assertEquals(Constants.EMPTY_FILE, finalUpdate.get(Constants.COMMENT));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_corruptWorkbookFileLeavesWorkbookNullInFinally() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        byte[] corruptBytes = {1, 2, 3, 4, 5};
+        String fileName = stubDownload(corruptBytes);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-52", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.FAILED_UPPERCASE, finalUpdate.get(Constants.STATUS));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_fileDeletionFailureLogsWarningButCompletesSuccessfully() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        stubUserSearch("org1", "u1", true);
+
+        SBApiResponse migrateResp = new SBApiResponse();
+        migrateResp.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(migrateResp);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+
+        String fileName = "test-" + UUID.randomUUID() + ".xlsx";
+        writtenFiles.add(fileName);
+        AtomicReference<FileInputStream> lockHolder = new AtomicReference<>();
+        doAnswer(invocation -> {
+            Files.write(Paths.get(Constants.LOCAL_BASE_PATH + fileName), wbBytes);
+            lockHolder.set(new FileInputStream(Constants.LOCAL_BASE_PATH + fileName));
+            return new SBApiResponse();
+        }).when(storageService).downloadFile(eq(fileName), anyString());
+        stubUploadCapture(true);
+
+        try {
+            consumer.initiateBulkUserTransferProcess(message("REG-50", "org1", fileName, "token", "fw1"));
+
+            File localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+            assertTrue(localFile.exists());
+        } finally {
+            FileInputStream lock = lockHolder.get();
+            if (lock != null) {
+                lock.close();
+            }
+        }
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_migrateResponseNullMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_ADMIN);
+        stubUserSearch("org1", "u1", true);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(null);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-54", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_TRANSFER_FAILED, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcess_mdoLeaderRoleUsesFrameworkValidation() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        stubRoles(Constants.MDO_LEADER);
+        stubUserSearch("org1", "u1", true);
+
+        SBApiResponse migrateResp = new SBApiResponse();
+        migrateResp.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(migrateResp);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcess(message("REG-53", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.SUCCESS_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+    }
+
+    // ================= additional coverage: V2 missing branches mirroring V1 =================
+
+    @Test
+    void initiateBulkUserTransferProcessV2_exceptionDuringProcessingUpdatesFailedStatus() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenThrow(new RuntimeException("fw service down"));
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-61", "org1", "whatever.xlsx", "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, captor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_missingFileUpdatesFailedStatusWithEmptyFileMessage() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        String fileName = stubDownload(null); // no bytes written -> file does not exist
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-62", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.FAILED_UPPERCASE, finalUpdate.get(Constants.STATUS));
+        assertEquals(Constants.EMPTY_FILE, finalUpdate.get(Constants.COMMENT));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_zeroByteFileUpdatesFailedStatusWithEmptyFileMessage() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        String fileName = stubDownload(new byte[0]);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-63", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.FAILED_UPPERCASE, finalUpdate.get(Constants.STATUS));
+        assertEquals(Constants.EMPTY_FILE, finalUpdate.get(Constants.COMMENT));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_headerRowMissingUpdatesFailedStatus() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        byte[] bytes;
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.createSheet("Sheet1"); // no rows at all -> getRow(0) is null
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            wb.write(bos);
+            bytes = bos.toByteArray();
+        }
+        String fileName = stubDownload(bytes);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-64", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.FAILED_UPPERCASE, finalUpdate.get(Constants.STATUS));
+        assertEquals(Constants.HEADER_ROW_NOT_FOUND, finalUpdate.get(Constants.COMMENT));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_emptyRowsAreSkippedFromTotalCount() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+        stubUserSearch("org1", "u1", true);
+        SBApiResponse migrateResp = new SBApiResponse();
+        migrateResp.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(migrateResp);
+
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"});
+        rows.add(new String[]{null, null, null, null});
+        byte[] wbBytes = buildWorkbook(rows);
+        String fileName = stubDownload(wbBytes);
+        stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-65", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(1, finalUpdate.get(Constants.TOTAL_RECORDS));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_corruptWorkbookFileLeavesWorkbookNullInFinally() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        byte[] corruptBytes = {1, 2, 3, 4, 5};
+        String fileName = stubDownload(corruptBytes);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-66", "org1", fileName, "token", "fw1"));
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        Map<String, Object> finalUpdate = captor.getAllValues().get(captor.getAllValues().size() - 1);
+        assertEquals(Constants.FAILED_UPPERCASE, finalUpdate.get(Constants.STATUS));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_fileDeletionFailureLogsWarningButCompletesSuccessfully() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+        stubUserSearch("org1", "u1", true);
+
+        SBApiResponse migrateResp = new SBApiResponse();
+        migrateResp.put(Constants.RESPONSE, Constants.SUCCESS);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(migrateResp);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+
+        String fileName = "test-" + UUID.randomUUID() + ".xlsx";
+        writtenFiles.add(fileName);
+        AtomicReference<FileInputStream> lockHolder = new AtomicReference<>();
+        doAnswer(invocation -> {
+            Files.write(Paths.get(Constants.LOCAL_BASE_PATH + fileName), wbBytes);
+            lockHolder.set(new FileInputStream(Constants.LOCAL_BASE_PATH + fileName));
+            return new SBApiResponse();
+        }).when(storageService).downloadFile(eq(fileName), anyString());
+        stubUploadCapture(true);
+
+        try {
+            consumer.initiateBulkUserTransferProcessV2(message("REG-67", "org1", fileName, "token", "fw1"));
+
+            File localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
+            assertTrue(localFile.exists());
+        } finally {
+            FileInputStream lock = lockHolder.get();
+            if (lock != null) {
+                lock.close();
+            }
+        }
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_missingRequiredFieldsMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-68", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.MISSING_REQUIRED_FIELDS, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_organizationMismatchMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-69", "orgOTHER", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.ORGANIZATION_MISMATCH, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_currentOrgNotFoundMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString())).thenReturn(Collections.emptyMap());
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-70", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.CURRENT_ORG_NOT_FOUND, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_userNotFoundInCurrentOrgMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+        stubUserSearch("org1", "u1", false);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-71", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_NOT_FOUND_IN_CURRENT_ORG, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_emptyUserRolesMarksTransferNotAllowed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles(); // empty roles list
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-72", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.TRANSFER_NOT_ALLOWED, getCellString(uploaded.get(), 1, 5));
+    }
+
+    @Test
+    void initiateBulkUserTransferProcessV2_migrateResponseNullMarksRowFailed() throws Exception {
+        when(userMigrationService.getCompleteFrameworkDataFromUtil(anyString()))
+                .thenReturn(frameworkData("org1", "Current Org", "org2", "Target Org"));
+        when(serverProperties.getBulkUserMigrationNoRestrictionRoles()).thenReturn("SUPER_ADMIN");
+        when(serverProperties.getBulkUserMigrationRestrictionRoles()).thenReturn("");
+        when(serverProperties.getBulkUserMigrationStrictForwardPathAllowedRoles()).thenReturn("");
+        stubRoles("SUPER_ADMIN");
+        stubUserSearch("org1", "u1", true);
+        when(profileService.migrateUser(anyMap(), anyString(), anyString())).thenReturn(null);
+
+        byte[] wbBytes = buildWorkbook(Collections.singletonList(
+                new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
+        String fileName = stubDownload(wbBytes);
+        AtomicReference<byte[]> uploaded = stubUploadCapture(true);
+
+        consumer.initiateBulkUserTransferProcessV2(message("REG-73", "org1", fileName, "token", "fw1"));
+
+        assertEquals(Constants.FAILED_UPPERCASE, getCellString(uploaded.get(), 1, 4));
+        assertEquals(Constants.USER_TRANSFER_FAILED, getCellString(uploaded.get(), 1, 5));
+    }
+
+    // ================= additional coverage: processRowWithStatusUpdate outer catch (reflection) =================
+
+    @Test
+    void processRowWithStatusUpdate_unexpectedExceptionMarksRowFailed() throws Exception {
+        Row mockRow = mock(Row.class);
+        when(mockRow.getCell(0)).thenThrow(new RuntimeException("cell read failure"));
+        Sheet mockSheet = mock(Sheet.class);
+        when(mockSheet.iterator()).thenReturn(Collections.<Row>emptyList().iterator());
+        when(mockRow.getSheet()).thenReturn(mockSheet);
+        Cell mockStatusCell = mock(Cell.class);
+        Cell mockErrorCell = mock(Cell.class);
+        when(mockRow.getCell(eq(4), any(Row.MissingCellPolicy.class))).thenReturn(mockStatusCell);
+        when(mockRow.getCell(eq(5), any(Row.MissingCellPolicy.class))).thenReturn(mockErrorCell);
+
+        Map<String, Set<String>> hierarchyMap = Collections.emptyMap();
+        Map<String, String> channelMap = Collections.emptyMap();
+        List<String> roles = Collections.singletonList(Constants.MDO_ADMIN);
+
+        Object result = invokePrivate("processRowWithStatusUpdate",
+                new Class[]{Row.class, Map.class, Map.class, String.class, String.class, List.class, int.class, int.class},
+                mockRow, hierarchyMap, channelMap, "org1", "token", roles, 4, 5);
+
+        assertEquals(false, result);
+        verify(mockStatusCell).setCellValue(Constants.FAILED_UPPERCASE);
+    }
+
+    @Test
+    void processRowWithStatusUpdateV2_unexpectedExceptionMarksRowFailed() throws Exception {
+        Row mockRow = mock(Row.class);
+        when(mockRow.getCell(0)).thenThrow(new RuntimeException("cell read failure"));
+        Sheet mockSheet = mock(Sheet.class);
+        when(mockSheet.iterator()).thenReturn(Collections.<Row>emptyList().iterator());
+        when(mockRow.getSheet()).thenReturn(mockSheet);
+        Cell mockStatusCell = mock(Cell.class);
+        Cell mockErrorCell = mock(Cell.class);
+        when(mockRow.getCell(eq(4), any(Row.MissingCellPolicy.class))).thenReturn(mockStatusCell);
+        when(mockRow.getCell(eq(5), any(Row.MissingCellPolicy.class))).thenReturn(mockErrorCell);
+
+        Map<String, Set<String>> hierarchyMap = Collections.emptyMap();
+        Map<String, String> channelMap = Collections.emptyMap();
+        List<String> roles = Collections.singletonList(Constants.MDO_ADMIN);
+        Map<String, Map<String, Object>> orgCache = new HashMap<>();
+
+        Object result = invokePrivate("processRowWithStatusUpdateV2",
+                new Class[]{Row.class, Map.class, Map.class, String.class, String.class, List.class, int.class, int.class, Map.class},
+                mockRow, hierarchyMap, channelMap, "org1", "token", roles, 4, 5, orgCache);
+
+        assertEquals(false, result);
+        verify(mockStatusCell).setCellValue(Constants.FAILED_UPPERCASE);
+    }
+
+    // ================= additional coverage: private helper branch combinations (reflection) =================
+
+    @Test
+    void buildOrgHierarchyMap_missingResultReturnsEmptyMap() throws Exception {
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("someOtherKey", "value"); // non-empty but no RESULT key
+        Object out = invokePrivate("buildOrgHierarchyMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgHierarchyMap_missingFrameworkReturnsEmptyMap() throws Exception {
+        Map<String, Object> result = new HashMap<>();
+        result.put("someKey", "value");
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+        Object out = invokePrivate("buildOrgHierarchyMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgHierarchyMap_missingCategoriesReturnsEmptyMap() throws Exception {
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("someKey", "value");
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+        Object out = invokePrivate("buildOrgHierarchyMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgHierarchyMap_categoryWithEmptyTermsIsSkipped() throws Exception {
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Collections.emptyList());
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+
+        Object out = invokePrivate("buildOrgHierarchyMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgHierarchyMap_termWithoutOrgIdIsSkipped() throws Exception {
+        Map<String, Object> termWithoutOrgId = new HashMap<>(); // no additionalProperties -> extractOrgIdFromTerm returns null
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Collections.singletonList(termWithoutOrgId));
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+
+        Object out = invokePrivate("buildOrgHierarchyMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgHierarchyMap_associationWithoutOrgIdIsNotAddedAsChild() throws Exception {
+        Map<String, Object> assocWithoutOrgId = new HashMap<>();
+        Map<String, Object> parentTerm = new HashMap<>();
+        Map<String, Object> parentProps = new HashMap<>();
+        parentProps.put("orgId", "orgParent");
+        parentTerm.put("additionalProperties", parentProps);
+        parentTerm.put("associations", Collections.singletonList(assocWithoutOrgId));
+
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Collections.singletonList(parentTerm));
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+
+        Object out = invokePrivate("buildOrgHierarchyMap", new Class[]{Map.class}, frameworkData);
+        @SuppressWarnings("unchecked")
+        Map<String, Set<String>> hierarchyMap = (Map<String, Set<String>>) out;
+        assertTrue(hierarchyMap.get("orgParent").isEmpty());
+    }
+
+    @Test
+    void buildFullHierarchy_cycleStopsRevisitingSameNode() throws Exception {
+        Map<String, Set<String>> immediateChildren = new HashMap<>();
+        immediateChildren.put("orgA", new HashSet<>(Collections.singletonList("orgB")));
+        immediateChildren.put("orgB", new HashSet<>(Collections.singletonList("orgA")));
+        Set<String> allDescendants = new HashSet<>();
+        Set<String> visited = new HashSet<>();
+
+        invokePrivate("buildFullHierarchy", new Class[]{String.class, Map.class, Set.class, Set.class},
+                "orgA", immediateChildren, allDescendants, visited);
+
+        assertTrue(allDescendants.contains("orgB"));
+        assertTrue(allDescendants.contains("orgA"));
+    }
+
+    @Test
+    void buildOrgIdToChannelMap_missingResultReturnsEmptyMap() throws Exception {
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("someOtherKey", "value");
+        Object out = invokePrivate("buildOrgIdToChannelMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgIdToChannelMap_missingFrameworkReturnsEmptyMap() throws Exception {
+        Map<String, Object> result = new HashMap<>();
+        result.put("someKey", "value");
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+        Object out = invokePrivate("buildOrgIdToChannelMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgIdToChannelMap_missingCategoriesReturnsEmptyMap() throws Exception {
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("someKey", "value");
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+        Object out = invokePrivate("buildOrgIdToChannelMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgIdToChannelMap_categoryWithEmptyTermsIsSkipped() throws Exception {
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Collections.emptyList());
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+        Object out = invokePrivate("buildOrgIdToChannelMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void buildOrgIdToChannelMap_termAndAssociationWithoutNameOrOrgIdAreSkipped() throws Exception {
+        Map<String, Object> assocNoName = new HashMap<>();
+        Map<String, Object> assocProps = new HashMap<>();
+        assocProps.put("orgId", "assocOrg");
+        assocNoName.put("additionalProperties", assocProps); // no "name" key -> assocOrgName null
+
+        Map<String, Object> term = new HashMap<>();
+        Map<String, Object> termProps = new HashMap<>();
+        termProps.put("orgId", "termOrg");
+        term.put("additionalProperties", termProps); // no "name" key -> orgName null
+        term.put("associations", Collections.singletonList(assocNoName));
+
+        Map<String, Object> category = new HashMap<>();
+        category.put("terms", Collections.singletonList(term));
+        Map<String, Object> framework = new HashMap<>();
+        framework.put("categories", Collections.singletonList(category));
+        Map<String, Object> result = new HashMap<>();
+        result.put("framework", framework);
+        Map<String, Object> frameworkData = new HashMap<>();
+        frameworkData.put("result", result);
+
+        Object out = invokePrivate("buildOrgIdToChannelMap", new Class[]{Map.class}, frameworkData);
+        assertTrue(((Map<?, ?>) out).isEmpty());
+    }
+
+    @Test
+    void findForwardPath_noChildrenReturnsFalse() throws Exception {
+        Map<String, Set<String>> hierarchyMap = new HashMap<>();
+        Set<String> visited = new HashSet<>();
+
+        Object found = invokePrivate("findForwardPath",
+                new Class[]{String.class, String.class, Map.class, Set.class}, "orgLeaf", "orgTarget", hierarchyMap, visited);
+
+        assertEquals(false, found);
+    }
+
+    @Test
+    void findForwardPath_multiLevelPathReturnsTrueViaRecursion() throws Exception {
+        Map<String, Set<String>> hierarchyMap = new HashMap<>();
+        hierarchyMap.put("orgA", new HashSet<>(Collections.singletonList("orgB")));
+        hierarchyMap.put("orgB", new HashSet<>(Collections.singletonList("orgC")));
+        Set<String> visited = new HashSet<>();
+
+        Object found = invokePrivate("findForwardPath",
+                new Class[]{String.class, String.class, Map.class, Set.class}, "orgA", "orgC", hierarchyMap, visited);
+
+        assertEquals(true, found);
+    }
+
+    @Test
+    void isInSameHierarchyPath_trueWhenTargetIsAncestorOfCurrent() throws Exception {
+        Map<String, Set<String>> hierarchyMap = new HashMap<>();
+        hierarchyMap.put("orgParent", new HashSet<>(Collections.singletonList("orgChild")));
+
+        Object result = invokePrivate("isInSameHierarchyPath",
+                new Class[]{String.class, String.class, Map.class}, "orgChild", "orgParent", hierarchyMap);
+
+        assertEquals(true, result);
+    }
+
+    @Test
+    void isAncestor_falseWhenKeyMatchesButDoesNotContainCurrentOrg() throws Exception {
+        Map<String, Set<String>> ancestorMap = new HashMap<>();
+        ancestorMap.put("orgX", new HashSet<>(Collections.singletonList("orgZ"))); // does not contain "orgY"
+
+        Object result = invokePrivate("isAncestor",
+                new Class[]{String.class, String.class, Map.class}, "orgX", "orgY", ancestorMap);
+
+        assertEquals(false, result);
+    }
+
+    @Test
+    void findOrAddColumn_skipsNullCellsWhileSearching() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            Row header = sheet.createRow(0);
+            header.createCell(0).setCellValue("Email");
+            // intentionally skip cell index 1 to leave a null cell gap
+            header.createCell(2).setCellValue(Constants.PASCALCASESTATUS);
+
+            Object index = invokePrivate("findOrAddColumn", new Class[]{Row.class, String.class}, header, Constants.PASCALCASESTATUS);
+
+            assertEquals(2, index);
+        }
+    }
+
+    @Test
+    void isEmptyRow_blankCellTypeAndWhitespaceOnlyCellsAreTreatedAsEmpty() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            Row row = sheet.createRow(0);
+            row.createCell(0, CellType.BLANK);
+            Cell whitespaceCell = row.createCell(1);
+            whitespaceCell.setCellValue("   ");
+
+            Object result = invokePrivate("isEmptyRow", new Class[]{Row.class}, row);
+
+            assertEquals(true, result);
+        }
+    }
+
+    @Test
+    void getCellStringValue_handlesStringAndDefaultCellTypes() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            Row row = sheet.createRow(0);
+            Cell stringCell = row.createCell(0);
+            stringCell.setCellValue("  Hello  ");
+            Cell blankTypeCell = row.createCell(1, CellType.BLANK);
+
+            Object stringResult = invokePrivate("getCellStringValue", new Class[]{Cell.class}, stringCell);
+            Object blankResult = invokePrivate("getCellStringValue", new Class[]{Cell.class}, blankTypeCell);
+
+            assertEquals("Hello", stringResult);
+            assertEquals("", blankResult);
+        }
+    }
+
+    @Test
+    void extractOrgIdFromName_containsOpenBracketButNoClosingBracketReturnsInputUnchanged() throws Exception {
+        Object out = invokePrivate("extractOrgIdFromName", new Class[]{String.class}, "Current Org <org1");
+        assertEquals("Current Org <org1", out);
+    }
+
+    @Test
+    void extractOrgIdFromName_emptyInputReturnsEmptyString() throws Exception {
+        Object out = invokePrivate("extractOrgIdFromName", new Class[]{String.class}, "");
+        assertEquals("", out);
+    }
+
+    @Test
+    void extractOrgNameFromInput_containsOpenBracketButNoClosingBracketReturnsTrimmedInput() throws Exception {
+        Object out = invokePrivate("extractOrgNameFromInput", new Class[]{String.class}, "  Target Org <org2  ");
+        assertEquals("Target Org <org2", out);
+    }
+
+    @Test
+    void extractOrgNameFromInput_emptyInputReturnsEmptyString() throws Exception {
+        Object out = invokePrivate("extractOrgNameFromInput", new Class[]{String.class}, "");
+        assertEquals("", out);
+    }
+
+    @Test
+    void clearStatusErrorColumns_convertsFormulaCellsToBlank() throws Exception {
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            XSSFSheet sheet = wb.createSheet();
+            sheet.createRow(0); // header row, skipped
+            Row dataRow = sheet.createRow(1);
+            Cell statusCell = dataRow.createCell(4);
+            statusCell.setCellFormula("1+1");
+            Cell errorCell = dataRow.createCell(5);
+            errorCell.setCellFormula("2+2");
+
+            invokePrivate("clearStatusErrorColumns", new Class[]{Sheet.class, int.class, int.class}, sheet, 4, 5);
+
+            assertEquals(CellType.BLANK, statusCell.getCellType());
+            assertEquals(CellType.BLANK, errorCell.getCellType());
+        }
+    }
+
+    @Test
+    void updateBulkTransferFilePathAndStatus_populatesFilePathWhenProvided() throws Exception {
+        invokePrivate("updateBulkTransferFilePathAndStatus",
+                new Class[]{String.class, String.class, String.class, String.class, int.class, int.class, int.class, String.class},
+                "org1", "REG-60", "path/to/file.xlsx", Constants.COMPLETED, 0, 0, 0, null);
+
+        ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), captor.capture(), anyMap());
+        assertEquals("path/to/file.xlsx", captor.getValue().get(Constants.FILE_PATH));
+    }
+
+    @Test
+    void updateBulkTransferFilePathAndStatus_cassandraExceptionIsSwallowed() throws Exception {
+        when(cassandraOperation.updateRecord(anyString(), anyString(), anyMap(), anyMap()))
+                .thenThrow(new RuntimeException("cassandra write failed"));
+
+        invokePrivate("updateBulkTransferFilePathAndStatus",
+                new Class[]{String.class, String.class, String.class, String.class, int.class, int.class, int.class, String.class},
+                "org1", "REG-74", null, Constants.COMPLETED, 0, 0, 0, null);
+
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void shutdownHook_exceptionDuringMessageProcessingIsLoggedAndLoopContinues() throws Exception {
+        Logger mockLogger = mock(Logger.class);
+        doThrow(new RuntimeException("logger boom")).when(mockLogger)
+                .info(eq("Successfully processed message during shutdown: {}"), anyString());
+
+        Field loggerField = UserMigrationBulkConsumer.class.getDeclaredField("logger");
+        loggerField.setAccessible(true);
+        loggerField.set(consumer, mockLogger);
+
+        Field bufferField = UserMigrationBulkConsumer.class.getDeclaredField("messageBuffer");
+        bufferField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        List<String> buffer = (List<String>) bufferField.get(consumer);
+        buffer.add("{\"identifier\":\"REG-75\",\"rootOrgId\":\"org1\"}");
+
+        consumer.shutdownHook();
+
+        verify(mockLogger).error(eq("Error processing message during shutdown: {}"), anyString(), any(Exception.class));
+        assertTrue(buffer.isEmpty());
     }
 }

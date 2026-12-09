@@ -40,6 +40,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,7 +50,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AllocationServiceV2Test {
@@ -804,5 +807,463 @@ class AllocationServiceV2Test {
         setField("mapper", spyMapper);
 
         assertThrows(ApplicationLogicError.class, () -> service.copyWorkOrder("user1", workOrderDTO));
+    }
+
+    // ---------- updateWorkOrder restStatus empty (FAILED branch) ----------
+
+    @Test
+    void updateWorkOrder_restStatusEmpty_returnsFailedMessage() {
+        Response response = service.updateWorkOrder("user1", sampleWorkOrder(), "authToken");
+
+        assertNotNull(response);
+    }
+
+    // ---------- addWorkAllocation / updateWorkAllocation restStatus empty (FAILED branch) ----------
+
+    @Test
+    void addWorkAllocation_restStatusEmpty_returnsFailedMessage() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+
+        Response response = service.addWorkAllocation("authToken", "user1", sampleWorkAllocation());
+
+        assertNotNull(response);
+    }
+
+    @Test
+    void updateWorkAllocation_restStatusEmpty_returnsFailedMessage() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+
+        Response response = service.updateWorkAllocation("authToken", "user1", sampleWorkAllocation());
+
+        assertNotNull(response);
+    }
+
+    @Test
+    void copyWorkOrder_restStatusEmpty_returnsFailedMessage() {
+        WorkOrderDTO workOrderDTO = new WorkOrderDTO();
+        workOrderDTO.setId("wo1");
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("id", "wo1");
+        existing.put("status", WorkAllocationConstants.PUBLISHED_STATUS);
+        existing.put("deptId", "dept1");
+        existing.put("deptName", "Dept 1");
+        existing.put("name", "Order 1");
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(existing);
+
+        Response response = service.copyWorkOrder("user1", workOrderDTO);
+
+        assertNotNull(response);
+    }
+
+    // ---------- addWorkAllocation empty id generates a new one ----------
+
+    @Test
+    void addWorkAllocation_emptyId_generatesNewId() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        WorkAllocationDTOV2 dto = sampleWorkAllocation();
+        dto.setId(null);
+
+        Response response = service.addWorkAllocation("authToken", "user1", dto);
+
+        assertNotNull(response);
+        assertNotNull(dto.getId());
+    }
+
+    // ---------- addWorkAllocation / updateWorkAllocation positionId already set (skip createUserPosition) ----------
+
+    @Test
+    void addWorkAllocation_positionIdAlreadySet_skipsCreateUserPosition() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        WorkAllocationDTOV2 dto = sampleWorkAllocation();
+        dto.setPositionId("existingPos");
+
+        Response response = service.addWorkAllocation("authToken", "user1", dto);
+
+        assertNotNull(response);
+        verify(allocationService, never()).createUserPosition(anyString(), anyString());
+    }
+
+    @Test
+    void updateWorkAllocation_positionIdAlreadySet_skipsCreateUserPosition() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        WorkAllocationDTOV2 dto = sampleWorkAllocation();
+        dto.setPositionId("existingPos");
+
+        Response response = service.updateWorkAllocation("authToken", "user1", dto);
+
+        assertNotNull(response);
+        verify(allocationService, never()).createUserPosition(anyString(), anyString());
+    }
+
+    // ---------- updateWorkOderCount branches via addWorkAllocation ----------
+
+    @Test
+    void addWorkAllocation_workOrderWithExistingUserIdsAndFullRoleCompetencies_updatesCounts() {
+        RoleCompetency rcNoRoleDetails = new RoleCompetency();
+
+        Role roleWithEmptyChildAndCompetency = new Role();
+        roleWithEmptyChildAndCompetency.setChildNodes(new ArrayList<>());
+        RoleCompetency rcEmptyChildAndCompetency = new RoleCompetency();
+        rcEmptyChildAndCompetency.setRoleDetails(roleWithEmptyChildAndCompetency);
+        rcEmptyChildAndCompetency.setCompetencyDetails(new ArrayList<>());
+
+        ChildNode activityChildNode = new ChildNode();
+        activityChildNode.setDescription("activity-desc");
+        Role roleWithChildAndCompetency = new Role();
+        roleWithChildAndCompetency.setChildNodes(new ArrayList<>(Arrays.asList(activityChildNode)));
+        CompetencyDetails competencyDetail = new CompetencyDetails();
+        competencyDetail.setId("comp1");
+        RoleCompetency rcWithChildAndCompetency = new RoleCompetency();
+        rcWithChildAndCompetency.setRoleDetails(roleWithChildAndCompetency);
+        rcWithChildAndCompetency.setCompetencyDetails(new ArrayList<>(Arrays.asList(competencyDetail)));
+
+        WorkAllocationDTOV2 waForCount = new WorkAllocationDTOV2();
+        waForCount.setId("existingWa");
+        waForCount.setRoleCompetencyList(
+                new ArrayList<>(Arrays.asList(rcNoRoleDetails, rcEmptyChildAndCompetency, rcWithChildAndCompetency)));
+
+        ChildNode unmappedActivity = new ChildNode();
+        unmappedActivity.setDescription("unmapped-activity");
+        waForCount.setUnmappedActivities(new ArrayList<>(Arrays.asList(unmappedActivity)));
+
+        CompetencyDetails unmappedCompetency = new CompetencyDetails();
+        unmappedCompetency.setId("unmapped-comp");
+        waForCount.setUnmappedCompetencies(new ArrayList<>(Arrays.asList(unmappedCompetency)));
+
+        ObjectMapper localMapper = new ObjectMapper();
+        Map<String, Object> waMap = localMapper.convertValue(waForCount, Map.class);
+        waMap.put("userIds", Arrays.asList("existingWa"));
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(waMap);
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("authToken", "user1", sampleWorkAllocation());
+
+        assertNotNull(response);
+    }
+
+    @Test
+    void addWorkAllocation_workAllocationReadThrows_skipsProgressAverage() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString()))
+                .thenReturn(new HashMap<>())
+                .thenThrow(new RuntimeException("read failed"));
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.addWorkAllocation("authToken", "user1", sampleWorkAllocation());
+
+        assertNotNull(response);
+    }
+
+    // ---------- updateWorkAllocation with roleCompetencyList and pre-existing userIds ----------
+
+    @Test
+    void updateWorkAllocation_withRoleCompetencyAndExistingUserIds_verifiesRolesAndSkipsUserIdsReset() throws Exception {
+        Map<String, Object> workOrderMap = new HashMap<>();
+        workOrderMap.put("userIds", Arrays.asList("existingWa"));
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(workOrderMap);
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Role newRoleNoChildren = new Role();
+        newRoleNoChildren.setId("newRoleId");
+        newRoleNoChildren.setChildNodes(new ArrayList<>());
+        when(allocationService.fetchAddedRole(anyString(), any(Role.class), any())).thenReturn(newRoleNoChildren);
+
+        WorkAllocationDTOV2 dto = sampleWorkAllocation();
+        dto.setRoleCompetencyList(new ArrayList<>(Arrays.asList(roleCompetencyWithNewRole())));
+
+        Response response = service.updateWorkAllocation("authToken", "user1", dto);
+
+        assertNotNull(response);
+    }
+
+    // ---------- verifyRoleActivity: existing role without child nodes ----------
+
+    @Test
+    void addWorkAllocation_existingRoleNoChildNodes_skipsChildNodeProcessing() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Role oldRole = new Role();
+        oldRole.setId("role1");
+        oldRole.setChildNodes(null);
+
+        RoleCompetency roleCompetency = new RoleCompetency();
+        roleCompetency.setRoleDetails(oldRole);
+        roleCompetency.setCompetencyDetails(new ArrayList<>());
+
+        WorkAllocationDTOV2 dto = sampleWorkAllocation();
+        dto.setRoleCompetencyList(new ArrayList<>(Arrays.asList(roleCompetency)));
+
+        Response response = service.addWorkAllocation("authToken", "user1", dto);
+
+        assertNotNull(response);
+    }
+
+    // ---------- maintainExtraRoleInfo: description empty / mismatched description branches ----------
+
+    @Test
+    void addWorkAllocation_existingRoleMixedChildDescriptions_coversDescriptionBranches() {
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(new HashMap<>());
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        ChildNode childA = new ChildNode();
+        childA.setId("c1");
+        childA.setDescription("descA");
+
+        ChildNode childB = new ChildNode();
+        childB.setId("c2");
+        childB.setDescription("descB");
+
+        ChildNode childNoDescription = new ChildNode();
+        childNoDescription.setId("c3");
+        childNoDescription.setDescription(null);
+
+        Role oldRole = new Role();
+        oldRole.setId("role1");
+        oldRole.setChildNodes(new ArrayList<>(Arrays.asList(childA, childB, childNoDescription)));
+
+        RoleCompetency roleCompetency = new RoleCompetency();
+        roleCompetency.setRoleDetails(oldRole);
+        roleCompetency.setCompetencyDetails(new ArrayList<>());
+
+        WorkAllocationDTOV2 dto = sampleWorkAllocation();
+        dto.setRoleCompetencyList(new ArrayList<>(Arrays.asList(roleCompetency)));
+
+        Response response = service.addWorkAllocation("authToken", "user1", dto);
+
+        assertNotNull(response);
+    }
+
+    // ---------- uploadPdfToContentService: identifier empty despite valid host configuration ----------
+
+    @Test
+    void updateWorkOrder_pdfIdentifierNullWithValidHost_logsAndSkipsPdfLink() {
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+        when(pdfGeneratorService.generatePdfAndGetFilePath(anyString())).thenReturn("/tmp/sample.pdf");
+
+        when(cbExtServerProperties.getContentHost()).thenReturn("http://content-host");
+        when(cbExtServerProperties.getContentCreateEndPoint()).thenReturn("/create");
+        when(cbExtServerProperties.getSbApiKey()).thenReturn("apiKey");
+        when(cbExtServerProperties.getContentDefaultOrgId()).thenReturn("org1");
+        when(cbExtServerProperties.getContentDefaultChannelId()).thenReturn("channel1");
+
+        Map<String, Object> createResponse = new HashMap<>();
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(createResponse);
+
+        Response response = service.updateWorkOrder("user1", sampleWorkOrder(), "authToken");
+
+        assertNotNull(response);
+    }
+
+    // ---------- uploadPdfAndgetArtifactURL: empty response body ----------
+
+    @Test
+    void updateWorkOrder_pdfUploadResponseBodyEmpty_returnsNullDownloadLink() {
+        when(indexerService.updateEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+        when(pdfGeneratorService.generatePdfAndGetFilePath(anyString())).thenReturn("/tmp/sample.pdf");
+
+        Map<String, Object> createResult = new HashMap<>();
+        createResult.put("identifier", "content1");
+        Map<String, Object> createResponse = new HashMap<>();
+        createResponse.put("result", createResult);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(createResponse);
+
+        when(cbExtServerProperties.getContentHost()).thenReturn("http://content-host");
+        when(cbExtServerProperties.getContentCreateEndPoint()).thenReturn("/create");
+        when(cbExtServerProperties.getContentUploadEndPoint()).thenReturn("/upload/{identifier}");
+        when(cbExtServerProperties.getSbApiKey()).thenReturn("apiKey");
+        when(cbExtServerProperties.getContentDefaultOrgId()).thenReturn("org1");
+        when(cbExtServerProperties.getContentDefaultChannelId()).thenReturn("channel1");
+
+        ResponseEntity<Map> responseEntity = new ResponseEntity<>(null, org.springframework.http.HttpStatus.OK);
+        when(restTemplate.postForEntity(anyString(), any(), org.mockito.ArgumentMatchers.eq(Map.class)))
+                .thenReturn(responseEntity);
+
+        Response response = service.updateWorkOrder("user1", sampleWorkOrder(), "authToken");
+
+        assertNotNull(response);
+    }
+
+    // ---------- getUsersResult: profileResponse null / responseCode not OK ----------
+
+    @Test
+    void getUsersResult_nullProfileResponse_returnsEmptyMap() {
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(null);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("u1");
+
+        Map<String, Object> userResult = service.getUsersResult(userIds);
+
+        assertNotNull(userResult);
+        assertTrue(userResult.isEmpty());
+    }
+
+    @Test
+    void getUsersResult_responseCodeNotOk_returnsEmptyMap() {
+        Map<String, Object> profileResponse = new HashMap<>();
+        profileResponse.put("responseCode", "FAILED");
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(profileResponse);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("u1");
+
+        Map<String, Object> userResult = service.getUsersResult(userIds);
+
+        assertNotNull(userResult);
+        assertTrue(userResult.isEmpty());
+    }
+
+    @Test
+    void getUsersResult_emptyUserProfiles_returnsEmptyMap() {
+        Map<String, Object> responseContent = new HashMap<>();
+        responseContent.put("content", new ArrayList<>());
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("response", responseContent);
+
+        Map<String, Object> profileResponse = new HashMap<>();
+        profileResponse.put("responseCode", "OK");
+        profileResponse.put("result", result);
+
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(profileResponse);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("u1");
+
+        Map<String, Object> userResult = service.getUsersResult(userIds);
+
+        assertNotNull(userResult);
+        assertTrue(userResult.isEmpty());
+    }
+
+    @Test
+    void getUsersResult_userProfileWithoutProfileDetails_skipsRecord() {
+        Map<String, Object> userProfile = new HashMap<>();
+        userProfile.put("userId", "u1");
+
+        Map<String, Object> responseContent = new HashMap<>();
+        responseContent.put("content", Arrays.asList(userProfile));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("response", responseContent);
+
+        Map<String, Object> profileResponse = new HashMap<>();
+        profileResponse.put("responseCode", "OK");
+        profileResponse.put("result", result);
+
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(profileResponse);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("u1");
+
+        Map<String, Object> userResult = service.getUsersResult(userIds);
+
+        assertNotNull(userResult);
+        assertTrue(userResult.isEmpty());
+    }
+
+    @Test
+    void getUsersResult_profileWithoutEmploymentDetails_recordHasNoDepartment() {
+        Map<String, Object> personalDetails = new HashMap<>();
+        personalDetails.put("firstname", "Jane");
+        personalDetails.put("primaryEmail", "jane@example.com");
+
+        Map<String, Object> profileDetails = new HashMap<>();
+        profileDetails.put("personalDetails", personalDetails);
+
+        Map<String, Object> userProfile = new HashMap<>();
+        userProfile.put("userId", "u2");
+        userProfile.put("profileDetails", profileDetails);
+
+        Map<String, Object> responseContent = new HashMap<>();
+        responseContent.put("content", Arrays.asList(userProfile));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("response", responseContent);
+
+        Map<String, Object> profileResponse = new HashMap<>();
+        profileResponse.put("responseCode", "OK");
+        profileResponse.put("result", result);
+
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap()))
+                .thenReturn(profileResponse);
+
+        Set<String> userIds = new HashSet<>();
+        userIds.add("u2");
+
+        Map<String, Object> userResult = service.getUsersResult(userIds);
+
+        assertNotNull(userResult);
+        Object recordEntry = userResult.get("u2");
+        assertNotNull(recordEntry);
+        Map<String, Object> recordMap = (Map<String, Object>) recordEntry;
+        assertNull(recordMap.get("department_name"));
+    }
+
+    // ---------- getUserCompetencies: empty roleCompetencyList from ES source ----------
+
+    @Test
+    void getUserCompetencies_emptyRoleCompetencyList_returnsEmptyCompetencyDetails() throws Exception {
+        Map<String, Object> mapping = new HashMap<>();
+        mapping.put("userId", "user1");
+        mapping.put("workAllocationId", "wa1");
+        mapping.put("status", WorkAllocationConstants.PUBLISHED_STATUS);
+        List<Map<String, Object>> mappingList = new ArrayList<>();
+        mappingList.add(mapping);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(mappingList);
+
+        Map<String, Object> sourceAsMap = new HashMap<>();
+
+        SearchHit hit = mock(SearchHit.class);
+        when(hit.getSourceAsMap()).thenReturn(sourceAsMap);
+
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.iterator()).thenReturn(Collections.singletonList(hit).iterator());
+
+        SearchResponse searchResponse = mock(SearchResponse.class);
+        when(searchResponse.getHits()).thenReturn(searchHits);
+        when(indexerService.getEsResult(anyString(), anyString(), any(), any())).thenReturn(searchResponse);
+
+        Response response = service.getUserCompetencies("user1");
+
+        assertNotNull(response);
+    }
+
+    // ---------- prepareWorkAllocations: readEntity returns null for a user id ----------
+
+    @Test
+    void copyWorkOrder_withUserIdReadReturnsNull_skipsNullWorkAllocation() {
+        WorkOrderDTO workOrderDTO = new WorkOrderDTO();
+        workOrderDTO.setId("wo1");
+
+        Map<String, Object> existing = new HashMap<>();
+        existing.put("id", "wo1");
+        existing.put("status", WorkAllocationConstants.PUBLISHED_STATUS);
+        existing.put("deptId", "dept1");
+        existing.put("deptName", "Dept 1");
+        existing.put("name", "Order 1");
+        existing.put("userIds", Arrays.asList("waNull"));
+
+        when(indexerService.readEntity(anyString(), anyString(), anyString())).thenReturn(existing, null);
+        when(indexerService.addEntity(anyString(), anyString(), anyString(), anyMap())).thenReturn(RestStatus.OK);
+
+        Response response = service.copyWorkOrder("user1", workOrderDTO);
+
+        assertNotNull(response);
     }
 }

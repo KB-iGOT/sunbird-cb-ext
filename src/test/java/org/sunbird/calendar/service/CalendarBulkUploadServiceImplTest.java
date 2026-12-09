@@ -697,6 +697,186 @@ class CalendarBulkUploadServiceImplTest {
         assertEquals(0, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
     }
 
+    // ---------- processBulkUpload additional branch coverage ----------
+
+    @Test
+    void processBulkUpload_partialMissingDateTimeFields_hitsGenericFailureBranch() throws Exception {
+        String fileName = "calendar-partial1-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            sheet.createRow(0); // header
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("Training A");
+            row.createCell(1).setCellValue("http://link");
+            row.createCell(2).setCellValue("Description A");
+            row.createCell(3).setCellValue("Webinar");
+            // cells 4 (Start date), 5 (End date), 6 (Start time) intentionally left absent -> 3 errors,
+            // not the special-cased 4, so this exercises the generic "!errList.isEmpty()" failure branch.
+            row.createCell(7).setCellValue(0.6);
+            row.createCell(8).setCellValue("Venue A");
+            saveWorkbook(workbook, fileName);
+        }
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getValue().get(Constants.STATUS));
+        verify(eventUtilityService, never()).createEvent(anyMap(), anyString());
+    }
+
+    @Test
+    void processBulkUpload_missingEndTimeAndVenue_hitsGenericFailureBranch() throws Exception {
+        String fileName = "calendar-partial2-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        try (XSSFWorkbook workbook = new XSSFWorkbook()) {
+            Sheet sheet = workbook.createSheet("Sheet1");
+            sheet.createRow(0); // header
+            Row row = sheet.createRow(1);
+            row.createCell(0).setCellValue("Training A");
+            row.createCell(1).setCellValue("http://link");
+            row.createCell(2).setCellValue("Description A");
+            row.createCell(3).setCellValue("Webinar");
+            setDateCell(row, 4, daysFromNow(1));
+            setDateCell(row, 5, daysFromNow(2));
+            row.createCell(6).setCellValue(0.3);
+            // cells 7 (End time) and 8 (Venue) intentionally left absent -> 2 errors
+            saveWorkbook(workbook, fileName);
+        }
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.TOTAL_RECORDS));
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getValue().get(Constants.STATUS));
+    }
+
+    @Test
+    void processBulkUpload_eventFoundButSearchListEmpty_marksUpdateFailure() throws Exception {
+        String fileName = "calendar-emptysearchlist-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        writeValidWorkbook(fileName);
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        searchResult.put(Constants.COUNT, Integer.valueOf(1));
+        searchResult.put(Constants.EVENT_KEY, new ArrayList<Map<String, Object>>());
+        when(eventUtilityService.compositeSearchForEvent(anyMap(), anyString())).thenReturn(searchResult);
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        verify(eventUtilityService, never()).updateEvent(anyMap(), anyString());
+        verify(eventUtilityService, never()).createEvent(anyMap(), anyString());
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getValue().get(Constants.STATUS));
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_updateEventSucceeds_publishEventFails_marksUpdateRecordFailed() throws Exception {
+        String fileName = "calendar-updatepublishfail-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        writeValidWorkbook(fileName);
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+
+        Map<String, Object> existingEvent = new HashMap<>();
+        existingEvent.put(Constants.IDENTIFIER, "event1");
+        existingEvent.put(Constants.VERSION_KEY, "v1");
+        List<Map<String, Object>> searchList = new ArrayList<>();
+        searchList.add(existingEvent);
+        Map<String, Object> searchResult = new HashMap<>();
+        searchResult.put(Constants.COUNT, Integer.valueOf(1));
+        searchResult.put(Constants.EVENT_KEY, searchList);
+        when(eventUtilityService.compositeSearchForEvent(anyMap(), anyString())).thenReturn(searchResult);
+
+        Map<String, Object> updatedEvent = new HashMap<>();
+        updatedEvent.put(Constants.IDENTIFIER, "event1");
+        updatedEvent.put(Constants.VERSION_KEY, "v2");
+        when(eventUtilityService.updateEvent(anyMap(), anyString())).thenReturn(updatedEvent);
+        when(eventUtilityService.publishEvent(anyMap(), anyString())).thenReturn(new HashMap<>());
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        verify(eventUtilityService, times(1)).publishEvent(anyMap(), anyString());
+        verify(eventUtilityService, never()).createEvent(anyMap(), anyString());
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getValue().get(Constants.STATUS));
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void processBulkUpload_createEventReturnsEmptyMap_marksCreateFailure() throws Exception {
+        String fileName = "calendar-createfail-" + System.nanoTime() + ".xlsx";
+        createdFiles.add(fileName);
+        writeValidWorkbook(fileName);
+
+        HashMap<String, String> inputMap = baseInputMap(fileName);
+
+        Map<String, Object> searchResult = new HashMap<>();
+        searchResult.put(Constants.COUNT, Integer.valueOf(0));
+        when(eventUtilityService.compositeSearchForEvent(anyMap(), anyString())).thenReturn(searchResult);
+        when(eventUtilityService.createEvent(anyMap(), anyString())).thenReturn(new HashMap<>());
+
+        SBApiResponse uploadResponse = new SBApiResponse();
+        uploadResponse.setResponseCode(HttpStatus.OK);
+        when(storageService.uploadFile(any(File.class), anyString(), anyString())).thenReturn(uploadResponse);
+
+        invokeProcessBulkUpload(inputMap);
+
+        verify(eventUtilityService, never()).publishEvent(anyMap(), anyString());
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getValue().get(Constants.STATUS));
+        assertEquals(1, fieldsCaptor.getValue().get(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    // ---------- validateReceivedKafkaMessage additional branch coverage ----------
+
+    @Test
+    void initiateCalendarEventBulkUploadProcess_missingRootOrgId_doesNotDownloadFile() {
+        HashMap<String, String> inputMap = new HashMap<>();
+        // ROOT_ORG_ID intentionally omitted -> exercises the "RootOrgId is not present" validation branch
+        inputMap.put(Constants.IDENTIFIER, "id1");
+        inputMap.put(Constants.FILE_NAME, "somefile.xlsx");
+        inputMap.put(Constants.ORG_NAME, "orgName");
+        inputMap.put(Constants.X_AUTH_TOKEN, "token1");
+        String json = toJson(inputMap);
+
+        service.initiateCalendarEventBulkUploadProcess(json);
+
+        verify(storageService, never()).downloadFile(anyString(), anyString());
+    }
+
     // ---------- helpers ----------
 
     private HashMap<String, String> baseInputMap(String fileName) {

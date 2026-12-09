@@ -17,6 +17,7 @@ import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
+import org.sunbird.nongovtuser.model.VolunteerUserRequest;
 import org.sunbird.storage.service.StorageService;
 
 import java.io.ByteArrayOutputStream;
@@ -909,5 +910,409 @@ class NonGovtUserBulkUploadProcessingServiceImplTest {
         @SuppressWarnings("unchecked")
         List<String> headers = (List<String>) invokePrivate("getResultHeaders", new Class<?>[]{});
         assertEquals(Arrays.asList("A", "B", "C"), headers);
+    }
+
+    // ===================== additional branch-coverage tests =====================
+
+    @Test
+    void initiate_missingRootOrgIdOnlyLogsAndSkips() throws Exception {
+        // Covers the StringUtils.isBlank(ROOT_ORG_ID) true branch in validateReceivedMessage,
+        // never exercised by the other validation tests which always set ROOT_ORG_ID.
+        HashMap<String, String> inputDataMap = new HashMap<>();
+        inputDataMap.put(Constants.IDENTIFIER, "identifier1");
+        inputDataMap.put(Constants.FILE_NAME, "file.csv");
+        inputDataMap.put(Constants.ORG_NAME, "OrgOne");
+        inputDataMap.put(Constants.X_AUTH_TOKEN, "token123");
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        verifyNoInteractions(cassandraOperation);
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void deleteLocalFile_nullFileHitsElseBranchAndNullTernary() throws Exception {
+        // Covers the "file == null" short-circuit of (file != null && file.exists()),
+        // and the false side of the (file != null ? file.getPath() : "null") ternary.
+        invokePrivate("deleteLocalFile", new Class<?>[]{File.class}, (File) null);
+        // No exception thrown is itself the behavior under test; nothing else to assert on
+        // for a void method that only logs, so confirm the call completed without side effects.
+        verifyNoInteractions(cassandraOperation);
+    }
+
+    @Test
+    void deleteLocalFile_nonExistentFileHitsElseBranchAndNonNullTernary() throws Exception {
+        // Covers "file != null" true but "file.exists()" false, and the true side of the ternary.
+        File nonExistent = new File(Constants.LOCAL_BASE_PATH + "does-not-exist-" + System.nanoTime() + ".csv");
+        invokePrivate("deleteLocalFile", new Class<?>[]{File.class}, nonExistent);
+        verifyNoInteractions(cassandraOperation);
+    }
+
+    @Test
+    void initiate_zeroByteExistingFileMarksFailed() throws Exception {
+        // Covers the file.length() == 0 operand of (!file.exists() || file.length() == 0)
+        // with an existing file, distinct from the "file does not exist at all" test.
+        String fileName = "zero-byte-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        createLocalFile(fileName, new byte[0]);
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(2)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getAllValues().get(1).get(Constants.STATUS));
+    }
+
+    @Test
+    void parseCsvRecords_missingFileThrowsIOExceptionAndReturnsEmptyList() throws Exception {
+        // Covers the IOException-catch branch of parseCsvRecords, unreachable through the
+        // public entry point because downloadUploadedFile already guarantees existence.
+        File missing = new File(Constants.LOCAL_BASE_PATH + "reflect-missing-" + System.nanoTime() + ".csv");
+        Object result = invokePrivate("parseCsvRecords", new Class<?>[]{File.class}, missing);
+        assertEquals(Collections.emptyList(), result);
+    }
+
+    @Test
+    void initiate_csvMissingFullNameHeaderLeavesFullNameEmptyAndFailsRow() throws Exception {
+        // Covers getCsvFieldValue's "columnName == null" branch (findMatchingHeader returns null
+        // for Full Name because no header in the file matches it) and findMatchingHeader's final
+        // "return null" line.
+        String fileName = "no-fullname-header-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String header = "Mobile Number (mandatory),Email (mandatory),External ID,Gender,Category,"
+                + "Date Of Birth (dd-mm-yyyy),Mother Tongue,Office Pin Code,Tags";
+        String row = "9876543210,john@example.com,,,,,,,";
+        createLocalFile(fileName, (header + "\n" + row + "\n").getBytes(StandardCharsets.UTF_8));
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(3)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getAllValues().get(1).get(Constants.STATUS));
+    }
+
+    @Test
+    void readExcelHeaderRow_blankHeaderCellIsSkipped() throws Exception {
+        // Covers the StringUtils.isNotBlank(headerName) false branch in readExcelHeaderRow.
+        String fileName = "blank-header-col-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String[] header = Arrays.copyOf(xlsxBareHeader(), xlsxBareHeader().length + 1);
+        header[header.length - 1] = "";
+        byte[] bytes = buildWorkbookBytes(header, new String[][]{
+                {"John Doe", "9876543210", "john@example.com", "", "", "", "", "", "", ""}
+        });
+        createLocalFile(fileName, bytes);
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(3)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getAllValues().get(1);
+        assertEquals(Constants.SUCCESSFUL_UPPERCASE, fields.get(Constants.STATUS));
+    }
+
+    @Test
+    void initiate_xlsxMissingFullNameHeaderHitsNullColumnNameBranch() throws Exception {
+        // Covers getExcelCellValue's "columnName == null" ternary branch (findMatchingHeader
+        // cannot find a Full Name column at all).
+        String fileName = "xlsx-no-fullname-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String[] header = {"Mobile Number", "Email (mandatory)", "External ID", "Gender", "Category",
+                "Date Of Birth (dd-mm-yyyy)", "Mother Tongue", "Office Pin Code", "Tags"};
+        byte[] bytes = buildWorkbookBytes(header, new String[][]{
+                {"9876543210", "john@example.com", "", "", "", "", "", "", ""}
+        });
+        createLocalFile(fileName, bytes);
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(3)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getAllValues().get(1).get(Constants.STATUS));
+    }
+
+    @Test
+    void initiate_xlsxRowWithMissingTrailingCellsHitsNullCellBranch() throws Exception {
+        // Covers getExcelCellValue's ObjectUtils.isEmpty(cell) true branch: the row object
+        // exists but a trailing column's cell was never created (shorter data row than header).
+        String fileName = "xlsx-short-row-" + System.nanoTime() + ".xlsx";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        byte[] bytes = buildWorkbookBytes(xlsxBareHeader(), new String[][]{
+                {"John Doe", "9876543210"}
+        });
+        createLocalFile(fileName, bytes);
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(3)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        // Email is mandatory and its cell was never created, so the row fails validation.
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getAllValues().get(1).get(Constants.STATUS));
+    }
+
+    @Test
+    void initiate_motherTongueWithSpecialCharactersMarksRowFailed() throws Exception {
+        // Covers hasSpecialCharacters == true in validateMotherTongueField (the other mother
+        // tongue test only exercises the "not in valid list" operand).
+        String fileName = "mother-tongue-special-char-" + System.nanoTime() + ".csv";
+        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
+        String row = csvRow("John Doe", "9876543210", "john@example.com", "", "", "", "", "Fr@nch!", "", "");
+        createLocalFile(fileName, (csvHeader() + "\n" + row + "\n").getBytes(StandardCharsets.UTF_8));
+        String json = objectMapper.writeValueAsString(inputDataMap);
+
+        service.initiateNonGovtUserBulkUploadProcess(json);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(3)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        assertEquals(Constants.FAILED_UPPERCASE, fieldsCaptor.getAllValues().get(1).get(Constants.STATUS));
+    }
+
+    @Test
+    void validateDateOfBirthField_validFormatWithEmbeddedNewlineStillFlagsError() throws Exception {
+        // SimpleDateFormat#parse does not require the whole string to be consumed, so a date
+        // string with a valid dd-MM-yyyy prefix followed by an embedded newline parses as a
+        // valid date (isInvalidFormat == false) while still matching the newline check
+        // (hasNewLineCharacters == true) -- covering that OR operand combination directly,
+        // since no realistic CSV/XLSX row value can be shaped to reach it end-to-end.
+        List<String> errors = new ArrayList<>();
+        invokePrivate("validateDateOfBirthField", new Class<?>[]{String.class, List.class}, "01-01-1990\nX", errors);
+        assertEquals(1, errors.size());
+        assertEquals(Constants.NON_GOVT_BULK_UPLOAD_INVALID_DOB_ERROR, errors.get(0));
+    }
+
+    @Test
+    void isRowCompletelyEmpty_mobileNumberPresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "9876543210", "", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_emailPresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "john@example.com", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_externalIdPresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "", "EXT-1", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_categoryPresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        rawRow.put(Constants.NON_GOVT_CSV_COLUMN_CATEGORY, "General");
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_dobPresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        rawRow.put(Constants.NON_GOVT_CSV_COLUMN_DOB, "01-01-1990");
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_motherTonguePresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        rawRow.put(Constants.NON_GOVT_CSV_COLUMN_MOTHER_TONGUE, "English");
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_officePincodePresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        rawRow.put(Constants.NON_GOVT_CSV_COLUMN_OFFICE_PINCODE, "560001");
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void isRowCompletelyEmpty_tagsPresentReturnsFalse() throws Exception {
+        Map<String, String> rawRow = new HashMap<>();
+        rawRow.put(Constants.NON_GOVT_CSV_COLUMN_TAGS, "tag1");
+        Object result = invokePrivate("isRowCompletelyEmpty",
+                new Class<?>[]{String.class, String.class, String.class, String.class, Map.class},
+                "", "", "", "", rawRow);
+        assertEquals(false, result);
+    }
+
+    @Test
+    void interpretCreateUserResponse_blankErrorMessageFallsBackToGenericError() throws Exception {
+        // Covers MapUtils.isNotEmpty(params) == true but StringUtils.isNotBlank(errorMessage) == false.
+        Map<String, Object> response = new HashMap<>();
+        response.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        Map<String, Object> params = new HashMap<>();
+        params.put(Constants.ERROR_MESSAGE, "   ");
+        response.put(Constants.PARAMS, params);
+        Object result = invokePrivate("interpretCreateUserResponse", new Class<?>[]{Map.class}, response);
+        assertEquals(Constants.NON_GOVT_USER_CREATE_ERROR, result);
+    }
+
+    @Test
+    void fetchValidValuesFromDatabase_fallsBackToContextNameColumnWhenLowercaseColumnAbsent() throws Exception {
+        // Covers the ternary's false branch: results.get(0).get(CONTEXT_NAME_LOWERCASE) == null,
+        // so the loop must read by Constants.CONTEXT_NAME instead.
+        List<Map<String, Object>> records = new ArrayList<>();
+        Map<String, Object> recordItem = new HashMap<>();
+        recordItem.put(Constants.CONTEXT_NAME, "Hindi");
+        records.add(recordItem);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(records);
+
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> validValues = (java.util.Set<String>) invokePrivate("fetchValidValuesFromDatabase", new Class<?>[]{});
+
+        assertTrue(validValues.contains("hindi"));
+    }
+
+    @Test
+    void fetchValidValuesFromDatabase_blankValueRowIsSkipped() throws Exception {
+        // Covers StringUtils.isNotBlank(value) == false inside the results loop.
+        List<Map<String, Object>> records = new ArrayList<>();
+        Map<String, Object> blankRecord = new HashMap<>();
+        blankRecord.put(Constants.CONTEXT_NAME_LOWERCASE, "   ");
+        records.add(blankRecord);
+        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(records);
+
+        @SuppressWarnings("unchecked")
+        java.util.Set<String> validValues = (java.util.Set<String>) invokePrivate("fetchValidValuesFromDatabase", new Class<?>[]{});
+
+        assertTrue(validValues.isEmpty());
+    }
+
+    @Test
+    void updateResultFilePath_cassandraExceptionIsCaught() throws Exception {
+        doThrow(new RuntimeException("cassandra down")).when(cassandraOperation)
+                .updateRecord(anyString(), anyString(), anyMap(), anyMap());
+
+        invokePrivate("updateResultFilePath", new Class<?>[]{String.class, String.class, String.class},
+                "rootOrg1", "identifier1", "http://storage/result.csv");
+
+        verify(cassandraOperation, times(1)).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void updateNonGovtUserBulkUploadStatus_blankStatusAndNegativeCountsAreOmitted() throws Exception {
+        // Covers the false branches of isNotBlank(status), totalRecordsCount >= 0,
+        // successfulRecordsCount >= 0 and failedRecordsCount >= 0 -- none of this class's own
+        // call sites ever pass a blank status or a negative count.
+        invokePrivate("updateNonGovtUserBulkUploadStatus",
+                new Class<?>[]{String.class, String.class, String.class, int.class, int.class, int.class},
+                "rootOrg1", "identifier1", null, -1, -1, -1);
+
+        ArgumentCaptor<Map> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(cassandraOperation, times(1)).updateRecord(anyString(), anyString(), (Map) fieldsCaptor.capture(), anyMap());
+        Map<String, Object> fields = fieldsCaptor.getValue();
+        assertFalse(fields.containsKey(Constants.STATUS));
+        assertFalse(fields.containsKey(Constants.TOTAL_RECORDS));
+        assertFalse(fields.containsKey(Constants.SUCCESSFUL_RECORDS_COUNT));
+        assertFalse(fields.containsKey(Constants.FAILED_RECORDS_COUNT));
+    }
+
+    @Test
+    void updateNonGovtUserBulkUploadStatus_cassandraExceptionIsCaught() throws Exception {
+        doThrow(new RuntimeException("cassandra down")).when(cassandraOperation)
+                .updateRecord(anyString(), anyString(), anyMap(), anyMap());
+
+        invokePrivate("updateNonGovtUserBulkUploadStatus",
+                new Class<?>[]{String.class, String.class, String.class, int.class, int.class, int.class},
+                "rootOrg1", "identifier1", Constants.FAILED_UPPERCASE, 0, 0, 0);
+
+        verify(cassandraOperation, times(1)).updateRecord(anyString(), anyString(), anyMap(), anyMap());
+    }
+
+    @Test
+    void buildAuthHeaders_blankTokenAndOrgIdAreOmitted() throws Exception {
+        @SuppressWarnings("unchecked")
+        Map<String, String> headers = (Map<String, String>) invokePrivate("buildAuthHeaders",
+                new Class<?>[]{String.class, String.class}, null, "");
+
+        assertFalse(headers.containsKey(Constants.X_AUTH_TOKEN));
+        assertFalse(headers.containsKey(Constants.X_AUTH_USER_ORG_ID));
+    }
+
+    @Test
+    void buildVolunteerUserCreateRequest_blankEmailOmitsEmailFields() throws Exception {
+        // Email is mandatory for any row that reaches createVolunteerUser through the public
+        // pipeline, so the blank-email branch of this builder can only be reached directly.
+        VolunteerUserRequest userRequest = VolunteerUserRequest.builder()
+                .fullName("John Doe")
+                .mobileNumber("9876543210")
+                .email("")
+                .orgName("OrgOne")
+                .rowIndex(1)
+                .build();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> request = (Map<String, Object>) invokePrivate("buildVolunteerUserCreateRequest",
+                new Class<?>[]{VolunteerUserRequest.class}, userRequest);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> requestBody = (Map<String, Object>) request.get(Constants.REQUEST);
+
+        assertFalse(requestBody.containsKey(Constants.EMAIL));
+        assertFalse(requestBody.containsKey(Constants.EMAIL_VERIFIED));
+    }
+
+    @Test
+    void buildVolunteerPersonalDetails_blankEmailOmitsPrimaryEmail() throws Exception {
+        VolunteerUserRequest userRequest = VolunteerUserRequest.builder()
+                .fullName("John Doe")
+                .mobileNumber("9876543210")
+                .email("")
+                .rowIndex(1)
+                .build();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> personalDetails = (Map<String, Object>) invokePrivate("buildVolunteerPersonalDetails",
+                new Class<?>[]{VolunteerUserRequest.class}, userRequest);
+
+        assertFalse(personalDetails.containsKey(Constants.PRIMARY_EMAIL));
+    }
+
+    @Test
+    void buildVolunteerAdditionalProperties_tagsOfOnlyDelimitersYieldsEmptyTagList() throws Exception {
+        // Covers the !tagList.isEmpty() false branch: tags is non-blank but splits/filters down
+        // to nothing.
+        VolunteerUserRequest userRequest = VolunteerUserRequest.builder()
+                .fullName("John Doe")
+                .mobileNumber("9876543210")
+                .email("john@example.com")
+                .tags(" , , ")
+                .rowIndex(1)
+                .build();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> additionalProperties = (Map<String, Object>) invokePrivate("buildVolunteerAdditionalProperties",
+                new Class<?>[]{VolunteerUserRequest.class}, userRequest);
+
+        assertFalse(additionalProperties.containsKey(Constants.TAG));
     }
 }

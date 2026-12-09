@@ -27,6 +27,7 @@ import org.sunbird.user.service.UserUtilityService;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -462,5 +463,250 @@ class CohortsServiceImplTest {
         SBApiResponse response = service.autoEnrollmentInCourseV2("token", "rootOrgId1", "rootOrg1", "content1", "user1", "en");
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getResponseCode());
+    }
+
+    // ---------- additional branch coverage ----------
+
+    @Test
+    void getTopPerformers_comparatorSortsByTsCreatedDescendingWhenBothPresent() {
+        when(contentService.getHeirarchyResponse(anyString())).thenReturn(null);
+
+        List<Map<String, Object>> topLearnerRecords = new ArrayList<>();
+        Map<String, Object> row1 = new HashMap<>();
+        row1.put("user_id", "user1");
+        row1.put(CohortsServiceImpl.TS_CREATED, new Date(1000L));
+        topLearnerRecords.add(row1);
+        Map<String, Object> row2 = new HashMap<>();
+        row2.put("user_id", "user2");
+        row2.put(CohortsServiceImpl.TS_CREATED, new Date(2000L));
+        topLearnerRecords.add(row2);
+        when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
+                .thenReturn(topLearnerRecords);
+
+        Map<String, Object> learnerMap = new HashMap<>();
+        learnerMap.put("user1", buildUserProfile("user1@test.com", "User1"));
+        learnerMap.put("user2", buildUserProfile("user2@test.com", "User2"));
+        when(userUtilService.getUsersDataFromUserIds(anyString(), anyList(), anyList())).thenReturn(learnerMap);
+
+        List<CohortUsers> result = service.getTopPerformers("rootOrg1", "content1", "noone", 5);
+
+        assertEquals(2, result.size());
+        assertEquals("user2@test.com", result.get(0).getEmail());
+        assertEquals("user1@test.com", result.get(1).getEmail());
+    }
+
+    @Test
+    void getTopPerformers_userIdMissingFromEmailMapIsSkipped() {
+        when(contentService.getHeirarchyResponse(anyString())).thenReturn(null);
+
+        List<Map<String, Object>> topLearnerRecords = new ArrayList<>();
+        Map<String, Object> row1 = new HashMap<>();
+        row1.put("user_id", "user1");
+        topLearnerRecords.add(row1);
+        Map<String, Object> row2 = new HashMap<>();
+        row2.put("user_id", "user2");
+        topLearnerRecords.add(row2);
+        when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
+                .thenReturn(topLearnerRecords);
+
+        Map<String, Object> learnerMap = new HashMap<>();
+        learnerMap.put("user1", buildUserProfile("user1@test.com", "User1"));
+        when(userUtilService.getUsersDataFromUserIds(anyString(), anyList(), anyList())).thenReturn(learnerMap);
+
+        List<CohortUsers> result = service.getTopPerformers("rootOrg1", "content1", "noone", 5);
+
+        assertEquals(1, result.size());
+        assertEquals("user1@test.com", result.get(0).getEmail());
+    }
+
+    @Test
+    void getTopPerformers_duplicateEmailForDifferentUserIdIsSkipped() {
+        when(contentService.getHeirarchyResponse(anyString())).thenReturn(null);
+
+        List<Map<String, Object>> topLearnerRecords = new ArrayList<>();
+        Map<String, Object> row1 = new HashMap<>();
+        row1.put("user_id", "user1");
+        topLearnerRecords.add(row1);
+        Map<String, Object> row2 = new HashMap<>();
+        row2.put("user_id", "user3");
+        topLearnerRecords.add(row2);
+        when(userAssessmentTopPerformerRepo.findByPrimaryKeyRootOrgAndPrimaryKeyParentSourceIdIn(anyString(), anyList()))
+                .thenReturn(topLearnerRecords);
+
+        Map<String, Object> learnerMap = new HashMap<>();
+        learnerMap.put("user1", buildUserProfile("dup@test.com", "User1"));
+        learnerMap.put("user3", buildUserProfile("dup@test.com", "User3"));
+        when(userUtilService.getUsersDataFromUserIds(anyString(), anyList(), anyList())).thenReturn(learnerMap);
+
+        List<CohortUsers> result = service.getTopPerformers("rootOrg1", "content1", "noone", 5);
+
+        assertEquals(1, result.size());
+        assertEquals("dup@test.com", result.get(0).getEmail());
+    }
+
+    @Test
+    void getActiveUsers_emptyBatchesListReturnsEmptyList() throws Exception {
+        Map<String, Object> contentResult = new HashMap<>();
+        contentResult.put(Constants.CONTENT, Arrays.asList(buildContentWithBatches(new ArrayList<>())));
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.RESULT, contentResult);
+        when(contentService.searchLiveContent(anyString(), anyString())).thenReturn(contentResponse);
+
+        List<CohortUsers> result = service.getActiveUsers("xAuth", "rootOrgId1", "rootOrg1", "content1", "user1", 5, true);
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void getActiveUsers_designationFallsBackToDesignationOtherWhenDesignationNull() throws Exception {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put("batchId", "batch1");
+        batch.put("status", 1);
+        List<Map<String, Object>> batchesList = new ArrayList<>();
+        batchesList.add(batch);
+        Map<String, Object> contentResult = new HashMap<>();
+        contentResult.put(Constants.CONTENT, Arrays.asList(buildContentWithBatches(batchesList)));
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.RESULT, contentResult);
+        when(contentService.searchLiveContent(anyString(), anyString())).thenReturn(contentResponse);
+
+        List<String> participantList = new ArrayList<>(Arrays.asList("user1"));
+        when(contentService.getParticipantsList(anyString(), anyList())).thenReturn(participantList);
+
+        SearchUserApiContent userContent = new SearchUserApiContent();
+        userContent.setUserId("user1");
+        userContent.setEmail("user1@test.com");
+        userContent.setFirstName("User1");
+        userContent.setChannel("ChannelX");
+        SunbirdUserProfileDetail profileDetail = new SunbirdUserProfileDetail();
+        SunbirdUserProfessionalDetail profDetail = new SunbirdUserProfessionalDetail();
+        profDetail.setDesignation(null);
+        profDetail.setDesignationOther("Alt Designation");
+        profileDetail.setProfessionalDetails(Arrays.asList(profDetail));
+        userContent.setProfileDetails(profileDetail);
+
+        Map<String, Object> participantMap = new HashMap<>();
+        participantMap.put("user1", userContent);
+        when(userUtilService.getUsersDataFromUserIds(anyString(), anyList(), anyList())).thenReturn(participantMap);
+
+        List<CohortUsers> result = service.getActiveUsers("xAuth", "rootOrgId1", "rootOrg1", "content1", "user1", 5, true);
+
+        assertEquals(1, result.size());
+        assertEquals("Alt Designation", result.get(0).getDepartment());
+    }
+
+    @Test
+    void getActiveUsers_userDataFetchExceptionReturnsEmptyList() throws Exception {
+        Map<String, Object> batch = new HashMap<>();
+        batch.put("batchId", "batch1");
+        batch.put("status", 1);
+        List<Map<String, Object>> batchesList = new ArrayList<>();
+        batchesList.add(batch);
+        Map<String, Object> contentResult = new HashMap<>();
+        contentResult.put(Constants.CONTENT, Arrays.asList(buildContentWithBatches(batchesList)));
+        Map<String, Object> contentResponse = new HashMap<>();
+        contentResponse.put(Constants.RESULT, contentResult);
+        when(contentService.searchLiveContent(anyString(), anyString())).thenReturn(contentResponse);
+
+        List<String> participantList = new ArrayList<>(Arrays.asList("user1"));
+        when(contentService.getParticipantsList(anyString(), anyList())).thenReturn(participantList);
+        when(userUtilService.getUsersDataFromUserIds(anyString(), anyList(), anyList())).thenThrow(new RuntimeException("boom"));
+
+        List<CohortUsers> result = service.getActiveUsers("xAuth", "rootOrgId1", "rootOrg1", "content1", "user1", 5, true);
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void autoEnrollmentInCourseV2_multipleBatchesActiveBatchSelectedSuccessfully() throws Exception {
+        List<Map<String, Object>> batches = Arrays.asList(
+                buildBatchMap("batch1", 1, false),
+                buildBatchMap("batch2", 1, true));
+        when(contentService.readContent(anyString())).thenReturn(buildAutoEnrollContentResponse("Course", batches));
+        when(cbExtServerProperties.getContentTypeAutoEnrollAccepted()).thenReturn(Arrays.asList("Course"));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        Map<String, Object> enrollResponse = new HashMap<>();
+        enrollResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap())).thenReturn(enrollResponse);
+
+        SBApiResponse response = service.autoEnrollmentInCourseV2("token", "rootOrgId1", "rootOrg1", "content1", "user1", "en");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void autoEnrollmentInCourseV2_existingInactiveEnrollmentContinuesToNewEnrollment() throws Exception {
+        List<Map<String, Object>> batches = Arrays.asList(buildBatchMap("batch1", 1, true));
+        when(contentService.readContent(anyString())).thenReturn(buildAutoEnrollContentResponse("Course", batches));
+        when(cbExtServerProperties.getContentTypeAutoEnrollAccepted()).thenReturn(Arrays.asList("Course"));
+
+        List<Map<String, Object>> activeEnrollments = new ArrayList<>();
+        Map<String, Object> enrollment = new HashMap<>();
+        enrollment.put(Constants.ACTIVE, false);
+        enrollment.put(Constants.BATCH_ID, "batch1");
+        activeEnrollments.add(enrollment);
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(activeEnrollments);
+
+        Map<String, Object> enrollResponse = new HashMap<>();
+        enrollResponse.put(Constants.RESPONSE_CODE, Constants.OK);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap())).thenReturn(enrollResponse);
+
+        SBApiResponse response = service.autoEnrollmentInCourseV2("token", "rootOrgId1", "rootOrg1", "content1", "user1", "en");
+
+        assertEquals(HttpStatus.OK, response.getResponseCode());
+    }
+
+    @Test
+    void autoEnrollmentInCourseV2_batchDetailMissingBatchIdReturnsInvalidBatchError() throws Exception {
+        List<Map<String, Object>> batches = Arrays.asList(buildBatchMap(null, 1, true));
+        when(contentService.readContent(anyString())).thenReturn(buildAutoEnrollContentResponse("Course", batches));
+        when(cbExtServerProperties.getContentTypeAutoEnrollAccepted()).thenReturn(Arrays.asList("Course"));
+
+        SBApiResponse response = service.autoEnrollmentInCourseV2("token", "rootOrgId1", "rootOrg1", "content1", "user1", "en");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Invalid batch details", response.getParams().getErrmsg());
+    }
+
+    @Test
+    void autoEnrollmentInCourseV2_enrollmentFailureWithNoParamsUsesDefaultErrorMessage() throws Exception {
+        List<Map<String, Object>> batches = Arrays.asList(buildBatchMap("batch1", 1, true));
+        when(contentService.readContent(anyString())).thenReturn(buildAutoEnrollContentResponse("Course", batches));
+        when(cbExtServerProperties.getContentTypeAutoEnrollAccepted()).thenReturn(Arrays.asList("Course"));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        Map<String, Object> enrollResponse = new HashMap<>();
+        enrollResponse.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap())).thenReturn(enrollResponse);
+
+        SBApiResponse response = service.autoEnrollmentInCourseV2("token", "rootOrgId1", "rootOrg1", "content1", "user1", "en");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals(Constants.BATCH_AUTO_ENROLL_ERROR_MSG, response.getParams().getErrmsg());
+    }
+
+    @Test
+    void autoEnrollmentInCourseV2_enrollmentFailureFallsBackToAltErrMsgKey() throws Exception {
+        List<Map<String, Object>> batches = Arrays.asList(buildBatchMap("batch1", 1, true));
+        when(contentService.readContent(anyString())).thenReturn(buildAutoEnrollContentResponse("Course", batches));
+        when(cbExtServerProperties.getContentTypeAutoEnrollAccepted()).thenReturn(Arrays.asList("Course"));
+        when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), anyString(), anyMap(), anyList()))
+                .thenReturn(new ArrayList<>());
+
+        Map<String, Object> enrollResponse = new HashMap<>();
+        enrollResponse.put(Constants.RESPONSE_CODE, "CLIENT_ERROR");
+        Map<String, Object> paramsMap = new HashMap<>();
+        paramsMap.put("errMsg", "Alternate error message");
+        enrollResponse.put(Constants.PARAMS, paramsMap);
+        when(outboundRequestHandlerService.fetchResultUsingPost(anyString(), anyMap(), anyMap())).thenReturn(enrollResponse);
+
+        SBApiResponse response = service.autoEnrollmentInCourseV2("token", "rootOrgId1", "rootOrg1", "content1", "user1", "en");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+        assertEquals("Alternate error message", response.getParams().getErrmsg());
     }
 }
