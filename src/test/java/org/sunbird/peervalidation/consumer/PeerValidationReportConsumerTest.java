@@ -487,7 +487,7 @@ class PeerValidationReportConsumerTest {
                 new Class<?>[]{Map.class, List.class, Map.class, Map.class},
                 submission, new ArrayList<Map<String, Object>>(), new HashMap<String, Integer>(), new HashMap<String, String>());
 
-        assertTrue(row.get(2).length() > 0);
+        assertTrue(!row.get(2).isEmpty());
     }
 
     @Test
