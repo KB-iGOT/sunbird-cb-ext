@@ -359,7 +359,7 @@ public CohortsServiceImpl(
 		return finalResponse;
 	}
 
-	private SBApiResponse enrollInAvailableBatch(Map<String, Object> contentResponse, String authUserToken, String rootOrgId, String contentId, String userUUID, String language) throws Exception {
+	private SBApiResponse enrollInAvailableBatch(Map<String, Object> contentResponse, String authUserToken, String rootOrgId, String contentId, String userUUID, String language) {
 
 		SBApiResponse finalResponse = ProjectUtil.createDefaultResponse(Constants.API_USER_ENROLMENT);
 		try {
@@ -391,21 +391,8 @@ public CohortsServiceImpl(
 			logger.info("Batches available for the courseId: " + contentId + " are : " + batchIds);
 			SunbirdApiBatchResp batchDetail = batchDetails.get(0);
 			if (batchDetails.size() > 1) {
-				SunbirdApiBatchResp activeBatch = batchDetails.stream()
-						.filter(batch -> {
-							Map<String, Object> batchAttributes = batch.getBatchAttributes();
-							return MapUtils.isNotEmpty(batchAttributes) &&
-									Boolean.TRUE.equals(batchAttributes.get("isActiveBatch"));
-						})
-						.findFirst()
-						.orElse(null);
-
-				if (activeBatch != null) {
-					batchDetail = activeBatch;
-					logger.info("Selected active batch for enrolment is: " + activeBatch.getBatchId() + " for userId: " + userUUID + " and courseId: " + contentId);
-				} else {
-					logger.info("Multiple batches available for enrollment. No batch is marked as active (isActiveBatch=true) for courseId: " + contentId);
-					ProjectUtil.updateErrorDetails(finalResponse, Constants.ACTIVE_BATCH_NOT_AVAILABLE_ERROR_MSG, HttpStatus.INTERNAL_SERVER_ERROR);
+				batchDetail = selectActiveBatch(batchDetails, contentId, userUUID, finalResponse);
+				if (batchDetail == null) {
 					return finalResponse;
 				}
 			}
@@ -414,7 +401,6 @@ public CohortsServiceImpl(
 			headers.put(Constants.AUTHORIZATION, cbExtServerProperties.getSbApiKey());
 			headers.put(Constants.X_AUTH_USER_ORG_ID, rootOrgId);
 			boolean isEnrolledWithBatch = false;
-			String errMsg = "";
 			SBApiResponse errResponse = isActiveEnrollmentExistsForUser(userUUID, contentId, batchDetail);
 			if (!ObjectUtils.isEmpty(errResponse)) {
 				return errResponse;
@@ -427,13 +413,7 @@ public CohortsServiceImpl(
 				isEnrolledWithBatch = true;
 			}
 			if (!isEnrolledWithBatch) {
-				Map<String, Object> errorParamsMap = (Map<String, Object>) enrollResponse.get(Constants.PARAMS);
-				if (!MapUtils.isEmpty(errorParamsMap)) {
-					errMsg = (String) errorParamsMap.get("errmsg");
-					if (StringUtils.isEmpty(errMsg)) {
-						errMsg = (String) errorParamsMap.get("errMsg");
-					}
-				}
+				String errMsg = extractAutoEnrollFailureMessage(enrollResponse);
 				ProjectUtil.updateErrorDetails(finalResponse, (!StringUtils.isEmpty(errMsg)) ? errMsg : Constants.BATCH_AUTO_ENROLL_ERROR_MSG, HttpStatus.BAD_REQUEST);
 			}
 			return finalResponse;
@@ -442,6 +422,37 @@ public CohortsServiceImpl(
 			ProjectUtil.updateErrorDetails(finalResponse, e.getMessage(), HttpStatus.INTERNAL_SERVER_ERROR);
 			return finalResponse;
 		}
+	}
+
+	private SunbirdApiBatchResp selectActiveBatch(List<SunbirdApiBatchResp> batchDetails, String contentId, String userUUID, SBApiResponse finalResponse) {
+		SunbirdApiBatchResp activeBatch = batchDetails.stream()
+				.filter(batch -> {
+					Map<String, Object> batchAttributes = batch.getBatchAttributes();
+					return MapUtils.isNotEmpty(batchAttributes) &&
+							Boolean.TRUE.equals(batchAttributes.get("isActiveBatch"));
+				})
+				.findFirst()
+				.orElse(null);
+
+		if (activeBatch != null) {
+			logger.info("Selected active batch for enrolment is: " + activeBatch.getBatchId() + " for userId: " + userUUID + " and courseId: " + contentId);
+			return activeBatch;
+		}
+		logger.info("Multiple batches available for enrollment. No batch is marked as active (isActiveBatch=true) for courseId: " + contentId);
+		ProjectUtil.updateErrorDetails(finalResponse, Constants.ACTIVE_BATCH_NOT_AVAILABLE_ERROR_MSG, HttpStatus.INTERNAL_SERVER_ERROR);
+		return null;
+	}
+
+	private String extractAutoEnrollFailureMessage(Map<String, Object> enrollResponse) {
+		String errMsg = "";
+		Map<String, Object> errorParamsMap = (Map<String, Object>) enrollResponse.get(Constants.PARAMS);
+		if (!MapUtils.isEmpty(errorParamsMap)) {
+			errMsg = (String) errorParamsMap.get("errmsg");
+			if (StringUtils.isEmpty(errMsg)) {
+				errMsg = (String) errorParamsMap.get("errMsg");
+			}
+		}
+		return errMsg;
 	}
 
 	private SBApiResponse isActiveEnrollmentExistsForUser(String userId, String courseId, SunbirdApiBatchResp batchDetail) {

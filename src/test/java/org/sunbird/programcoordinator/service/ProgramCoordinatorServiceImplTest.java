@@ -873,7 +873,7 @@ class ProgramCoordinatorServiceImplTest {
                 UUID.randomUUID(), null, null);
 
         when(programCoordinatorRepository.findCoordinatorsByUserIds(
-                eq(PROGRAM_ID), eq(Collections.singletonList(targetUserId))))
+                PROGRAM_ID, Collections.singletonList(targetUserId)))
                 .thenReturn(Collections.singletonList(dto));
         when(redisCacheMgr.getCache(anyString())).thenReturn(null);
         when(userUtilityService.getUsersDataFromUserIds(anyList(), anyList(), eq(TOKEN)))
@@ -902,7 +902,7 @@ class ProgramCoordinatorServiceImplTest {
         UUID targetUserId = UUID.randomUUID();
 
         when(programCoordinatorRepository.findCoordinatorsByUserIds(
-                eq(PROGRAM_ID), eq(Collections.singletonList(targetUserId))))
+                PROGRAM_ID, Collections.singletonList(targetUserId)))
                 .thenReturn(Collections.emptyList());
 
         Map<String, Object> requestBody = listRequestBody();
@@ -956,7 +956,7 @@ class ProgramCoordinatorServiceImplTest {
                 UUID.randomUUID(), null, null);
 
         when(programCoordinatorRepository.findCoordinatorsByUserIds(
-                eq(PROGRAM_ID), eq(Arrays.asList(firstUserId, secondUserId))))
+                PROGRAM_ID, Arrays.asList(firstUserId, secondUserId)))
                 .thenReturn(Arrays.asList(first, second));
         when(redisCacheMgr.getCache(anyString())).thenReturn(null);
         when(userUtilityService.getUsersDataFromUserIds(anyList(), anyList(), eq(TOKEN)))
@@ -1008,7 +1008,7 @@ class ProgramCoordinatorServiceImplTest {
                 UUID.randomUUID(), null, null);
 
         when(programCoordinatorRepository.findCoordinatorsByUserIds(
-                eq(PROGRAM_ID), eq(Collections.singletonList(targetUserId))))
+                PROGRAM_ID, Collections.singletonList(targetUserId)))
                 .thenReturn(Collections.singletonList(dto));
         when(redisCacheMgr.getCache(anyString())).thenReturn(null);
         when(userUtilityService.getUsersDataFromUserIds(anyList(), anyList(), eq(TOKEN)))

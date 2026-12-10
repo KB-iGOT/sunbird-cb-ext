@@ -15,7 +15,6 @@ import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.action.search.SearchScrollRequest;
 import org.elasticsearch.client.RequestOptions;
 import org.elasticsearch.client.RestHighLevelClient;
-import org.elasticsearch.common.recycler.Recycler;
 import org.elasticsearch.common.unit.TimeValue;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
@@ -246,27 +245,6 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         return response;
     }
 
-    private void handleErrorResponse(Map<String, Object> updateResponse, SBApiResponse response) {
-        // Handle error response
-        if (updateResponse != null && Constants.CLIENT_ERROR.equalsIgnoreCase((String) updateResponse.get(Constants.RESPONSE_CODE))) {
-            Map<String, Object> responseParams = (Map<String, Object>) updateResponse.get(Constants.PARAMS);
-            if (MapUtils.isNotEmpty(responseParams)) {
-                String errorMessage = (String) responseParams.get(Constants.ERROR_MESSAGE);
-                response.getParams().setErrmsg(errorMessage);
-            }
-            response.setResponseCode(HttpStatus.BAD_REQUEST);
-        } else {
-            response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
-        }
-        response.getParams().setStatus(Constants.FAILED);
-        String errMsg = response.getParams().getErrmsg();
-        if (StringUtils.isEmpty(errMsg)) {
-            errMsg = (String) ((Map<String, Object>) updateResponse.get(Constants.PARAMS)).get(Constants.ERROR_MESSAGE);
-            errMsg = PropertiesCache.getInstance().readCustomError(errMsg);
-            response.getParams().setErrmsg(errMsg);
-        }
-        log.error(errMsg, new Exception(errMsg));
-    }
     private BoolQueryBuilder buildNotMyUserQuery(String custodianOrgId) {
         ZoneId zoneId = ZoneId.of("UTC");
 
@@ -277,7 +255,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss:SSSZ");
         String formattedFortyEightHoursAgo = fortyEightHoursAgo.format(formatter);
 
-        log.info("printing formattedFortyEightHoursAgo "+formattedFortyEightHoursAgo);
+        log.info("printing formattedFortyEightHoursAgo {}", formattedFortyEightHoursAgo);
 
         BoolQueryBuilder query = QueryBuilders.boolQuery();
         query.must(QueryBuilders.termQuery(Constants.PROFILE_DETAILS_PROFILE_STATUS + ".raw", Constants.NOT_MY_USER.toLowerCase()));

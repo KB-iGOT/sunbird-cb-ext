@@ -11,7 +11,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.kafka.common.KafkaException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -699,7 +698,6 @@ public class RatingServiceImpl implements RatingService {
                 response.put(Constants.CONTENT, existingDataList);
             }
         } catch (Exception e) {
-            errMsg = String.format("Failed to read rating for %s Course. Exception: %s", activityId, e.getMessage());
             logger.error("karmaPointsUnifiedEventTopic", e);
         }
         return response;

@@ -2,7 +2,6 @@ package org.sunbird.programcoordinator.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -71,7 +70,7 @@ class ProgramCoordinatorControllerTest {
     void listCoordinators_delegatesAndPropagatesStatus() {
         Map<String, Object> requestBody = new HashMap<>();
         SBApiResponse expected = responseWith(HttpStatus.OK);
-        when(programCoordinatorService.list(eq(PROGRAM_ID), eq(requestBody), eq(TOKEN))).thenReturn(expected);
+        when(programCoordinatorService.list(PROGRAM_ID, requestBody, TOKEN)).thenReturn(expected);
 
         ResponseEntity<?> entity = controller.listCoordinators(PROGRAM_ID, requestBody, TOKEN);
 
