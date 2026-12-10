@@ -57,6 +57,10 @@ class CohortsServiceImplTest {
         service = new CohortsServiceImpl(
                 userUtilService, contentService, userAssessmentTopPerformerRepo,
                 outboundRequestHandlerService, cbExtServerProperties, cassandraOperation, indexerService);
+
+        // default: content under test is never the Comprehensive Assessment category unless a
+        // test overrides this to exercise the autoEnrollComprehensiveAssessmentViaCourseService path.
+        when(cbExtServerProperties.getComprehensiveAssessmentCategory()).thenReturn("Comprehensive Assessment");
     }
 
 

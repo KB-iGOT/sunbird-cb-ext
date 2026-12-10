@@ -32,7 +32,7 @@ class ClaimEventKarmaPointsServiceImplTest {
 
     @Test
     void generateKarmaPointEventAndPushToKafka_pushesExpectedPayload() {
-        when(serverProperties.getUserEventKarmaPointTopic()).thenReturn("karma-point-topic");
+        when(serverProperties.getKarmaPointsUnifiedEventTopic()).thenReturn("karma-point-topic");
 
         service.generateKarmaPointEventAndPushToKafka("user1", "event1", "batch1", 123456789L);
 
@@ -40,7 +40,9 @@ class ClaimEventKarmaPointsServiceImplTest {
         ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
         verify(producer).pushWithKey(org.mockito.ArgumentMatchers.eq("karma-point-topic"), captor.capture(), org.mockito.ArgumentMatchers.eq("user1"));
 
-        Map<String, Object> payload = captor.getValue();
+        Map<String, Object> envelope = captor.getValue();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = (Map<String, Object>) envelope.get("data");
         assertEquals("user1", payload.get("user_id"));
         assertEquals(123456789L, payload.get("ets"));
         assertEquals("event1", payload.get("event_id"));

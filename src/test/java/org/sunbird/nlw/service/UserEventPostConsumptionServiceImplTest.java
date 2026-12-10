@@ -56,7 +56,7 @@ class UserEventPostConsumptionServiceImplTest {
 
         when(serverProperties.getCsvDelimiter()).thenReturn(',');
         when(serverProperties.getUserEventEnrolmentTable()).thenReturn(ENROLMENT_TABLE);
-        when(serverProperties.getUserEventKarmaPointTopic()).thenReturn("karma-point-topic");
+        when(serverProperties.getKarmaPointsUnifiedEventTopic()).thenReturn("karma-point-topic");
         when(serverProperties.getUserIssueCertificateForEventTopic()).thenReturn("issue-cert-topic");
     }
 
