@@ -39,7 +39,7 @@ class RedisCacheMgrTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        redisCacheMgr = new RedisCacheMgr(jedisPool, jedisDataPopulationPool, jedisUserInsightsPool, cbExtServerProperties);
+        redisCacheMgr = new RedisCacheMgr(jedisPool, jedisDataPopulationPool, jedisUserInsightsPool, cbExtServerProperties, null);
 
         when(jedisPool.getResource()).thenReturn(jedis);
         when(jedisDataPopulationPool.getResource()).thenReturn(jedisDataPop);

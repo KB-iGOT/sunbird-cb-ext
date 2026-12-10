@@ -249,7 +249,7 @@ public class ProgramCoordinatorServiceImpl implements ProgramCoordinatorService 
             if (CollectionUtils.isNotEmpty(filterUserIds)) {
 
                 List<UUID> filterUserUuids = parseFilterUserIds(filterUserIds, response);
-                if (filterUserUuids == null) {
+                if (filterUserUuids.isEmpty()) {
                     return response;
                 }
 
@@ -332,7 +332,7 @@ public class ProgramCoordinatorServiceImpl implements ProgramCoordinatorService 
             } catch (IllegalArgumentException ex) {
                 response.getParams().setErrmsg(Constants.INVALID_USER_ID + filterUserId);
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
-                return null;
+                return Collections.emptyList();
             }
         }
         return filterUserUuids;

@@ -213,8 +213,8 @@ public class ProgramCoordinatorBulkUploadServiceImpl implements ProgramCoordinat
             logger.error("ProgramCoordinatorBulkUploadServiceImpl:: downloadFile: Failed to read downloaded file: {}", fileName, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } finally {
-            if (file.exists()) {
-                file.delete();
+            if (file.exists() && !file.delete()) {
+                logger.warn("ProgramCoordinatorBulkUploadServiceImpl:: downloadFile: Failed to delete temp file: {}", fileName);
             }
         }
     }

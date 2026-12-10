@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -38,9 +37,7 @@ public class RedisCacheMgr {
 
     private final CbExtServerProperties cbExtServerProperties;
 
-    @Autowired(required = false)
-    @Qualifier("userProfileJedisPool")
-    private JedisPool userProfileJedisPool;
+    private final JedisPool userProfileJedisPool;
 
     /** Key prefix of the per-user hash owned by sunbird-lms-service. */
     public static final String USER_PROFILE_KEY_PREFIX = "userprofile:";
@@ -52,11 +49,13 @@ public class RedisCacheMgr {
     private static int questionsCacheTtl = 84600;
 
     public RedisCacheMgr(JedisPool jedisPool, JedisPool jedisDataPopulationPool,
-            JedisPool jedisUserInsightsPool, CbExtServerProperties cbExtServerProperties) {
+            JedisPool jedisUserInsightsPool, CbExtServerProperties cbExtServerProperties,
+            @Qualifier("userProfileJedisPool") JedisPool userProfileJedisPool) {
         this.jedisPool = jedisPool;
         this.jedisDataPopulationPool = jedisDataPopulationPool;
         this.jedisUserInsightsPool = jedisUserInsightsPool;
         this.cbExtServerProperties = cbExtServerProperties;
+        this.userProfileJedisPool = userProfileJedisPool;
     }
 
     @PostConstruct
