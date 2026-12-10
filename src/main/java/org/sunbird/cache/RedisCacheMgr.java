@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -35,6 +37,13 @@ public class RedisCacheMgr {
     private final JedisPool jedisUserInsightsPool;
 
     private final CbExtServerProperties cbExtServerProperties;
+
+    @Autowired(required = false)
+    @Qualifier("userProfileJedisPool")
+    private JedisPool userProfileJedisPool;
+
+    /** Key prefix of the per-user hash owned by sunbird-lms-service. */
+    public static final String USER_PROFILE_KEY_PREFIX = "userprofile:";
 
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
@@ -94,6 +103,64 @@ public class RedisCacheMgr {
         putStringInCache(key, value, cacheTtl);
     }
 
+    /**
+     * Atomically sets {@code key} to {@code value} only if it does not already exist, expiring after
+     * {@code ttlInSeconds} (Redis {@code SET key value NX EX ttl}). Returns {@code true} when the key
+     * was newly created (the caller acquired the lock), {@code false} when the key already existed.
+     * <p>
+     * On a Redis error this fails open (returns {@code true}) so a cache outage cannot block the
+     * feature that relies on this guard; downstream de-duplication (e.g. the Kafka consumer keyed by
+     * user + event + requestId) remains the durable safety net.
+     */
+    public boolean setIfAbsent(String key, String value, int ttlInSeconds) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            String result = jedis.set(Constants.REDIS_COMMON_KEY + key, value, "NX", "EX", ttlInSeconds);
+            return Constants.OK.equalsIgnoreCase(result);
+        } catch (Exception e) {
+            logger.error(e);
+            return true;
+        }
+    }
+
+    /**
+     * Hash-field variant of {@link #setIfAbsent}: {@code HSETNX} on {@code CB_EXT_<key>} and, when the
+     * field was newly created, refreshes the key-level TTL. Redis 6 has no per-field TTL, so that TTL
+     * is only a safety net for an abandoned hash; a caller that needs per-field expiry stores a
+     * timestamp in the value and filters on read. Fails open (returns true) on Redis errors, same as
+     * {@link #setIfAbsent}.
+     */
+    public boolean hsetIfAbsent(String key, String field, String value, int ttlInSeconds) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            boolean created = jedis.hsetnx(Constants.REDIS_COMMON_KEY + key, field, value) == 1L;
+            if (created) {
+                jedis.expire(Constants.REDIS_COMMON_KEY + key, ttlInSeconds);
+            }
+            return created;
+        } catch (Exception e) {
+            logger.error(e);
+            return true;
+        }
+    }
+
+    public Map<String, String> hgetAll(String key) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            return jedis.hgetAll(Constants.REDIS_COMMON_KEY + key);
+        } catch (Exception e) {
+            logger.error(e);
+            return Collections.emptyMap();
+        }
+    }
+
+    public boolean hdel(String key, String field) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.hdel(Constants.REDIS_COMMON_KEY + key, field);
+            return true;
+        } catch (Exception e) {
+            logger.error(e);
+            return false;
+        }
+    }
+
     public boolean deleteKeyByName(String key) {
         try (Jedis jedis = jedisPool.getResource()) {
         	jedis.del(Constants.REDIS_COMMON_KEY + key);
@@ -126,6 +193,22 @@ public class RedisCacheMgr {
         } catch (Exception e) {
             logger.error(e);
             return null;
+        }
+    }
+
+    /**
+     * Same as {@link #hgetAll} but against the raw keyspace (no {@code CB_EXT_} prefix) and the given
+     * database {@code index} - for keys written by other services that share this Redis instance
+     * directly (e.g. {@code karma-points-processor-v2}'s pending-enrolment hash), as a single
+     * {@code HGETALL} on a known key instead of a keyspace-wide {@code SCAN}.
+     */
+    public Map<String, String> hgetAllRaw(String key, int index) {
+        try (Jedis jedis = jedisPool.getResource()) {
+            jedis.select(index);
+            return jedis.hgetAll(key);
+        } catch (Exception e) {
+            logger.error(e);
+            return Collections.emptyMap();
         }
     }
 
@@ -300,6 +383,22 @@ public class RedisCacheMgr {
             logger.debug(CACHE_KEY_VALUE + Constants.BASIC_PROFILE_KEY + key + SAVED_IN_REDIS);
         } catch (Exception e) {
             logger.error(e);
+        }
+    }
+
+    /**
+     * Drops the whole lms-owned user hash (info/roles/org/login/...) after a direct write to
+     * sunbird.user that bypasses lms, so lms repopulates on its next read. No-op when
+     * user_profile_redis_host is not configured; never throws.
+     */
+    public void evictUserProfileCache(String userId) {
+        if (userProfileJedisPool == null || StringUtils.isBlank(userId)) {
+            return;
+        }
+        try (Jedis jedis = userProfileJedisPool.getResource()) {
+            jedis.del(USER_PROFILE_KEY_PREFIX + userId);
+        } catch (Exception e) {
+            logger.error("Failed to evict " + USER_PROFILE_KEY_PREFIX + userId + " : " + e.getMessage(), e);
         }
     }
 

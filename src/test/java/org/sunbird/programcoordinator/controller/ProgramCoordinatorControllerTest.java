@@ -1,5 +1,17 @@
 package org.sunbird.programcoordinator.controller;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -8,96 +20,100 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.programcoordinator.dto.ProgramCoordinatorUpsertRequest;
+import org.sunbird.programcoordinator.service.ProgramCoordinatorBulkUploadService;
 import org.sunbird.programcoordinator.service.ProgramCoordinatorService;
-
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 class ProgramCoordinatorControllerTest {
 
+    private static final String TOKEN = "auth-token";
+    private static final String PROGRAM_ID = "program-1";
+
     @Mock
     private ProgramCoordinatorService programCoordinatorService;
+
+    @Mock
+    private ProgramCoordinatorBulkUploadService programCoordinatorBulkUploadService;
 
     private ProgramCoordinatorController controller;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller = new ProgramCoordinatorController(programCoordinatorService);
+        controller = new ProgramCoordinatorController(programCoordinatorService, programCoordinatorBulkUploadService);
     }
 
-    private SBApiResponse sbResponse(HttpStatus status) {
+    private SBApiResponse responseWith(HttpStatus status) {
         SBApiResponse response = new SBApiResponse();
         response.setResponseCode(status);
         return response;
     }
 
     @Test
-    void upsertCoordinator_delegatesToService() {
-        List<ProgramCoordinatorUpsertRequest> requestBody =
-                Collections.singletonList(new ProgramCoordinatorUpsertRequest());
-        when(programCoordinatorService.upsert(anyString(), anyList(), anyString()))
-                .thenReturn(sbResponse(HttpStatus.OK));
+    void upsertCoordinator_delegatesRequestBodyWithIsCoTrainerFlag() {
+        ProgramCoordinatorUpsertRequest request = new ProgramCoordinatorUpsertRequest();
+        request.setUserId(UUID.randomUUID());
+        request.setRoleId((short) 10);
+        request.setStatus((short) 1);
+        request.setIsCoTrainer(true);
+        List<ProgramCoordinatorUpsertRequest> requestBody = Collections.singletonList(request);
 
-        ResponseEntity<?> response = controller.upsertCoordinator("prog1", "token1", requestBody);
+        SBApiResponse expected = responseWith(HttpStatus.OK);
+        when(programCoordinatorService.upsert(PROGRAM_ID, requestBody, TOKEN)).thenReturn(expected);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(programCoordinatorService).upsert("prog1", requestBody, "token1");
+        ResponseEntity<?> entity = controller.upsertCoordinator(PROGRAM_ID, TOKEN, requestBody);
+
+        assertEquals(HttpStatus.OK, entity.getStatusCode());
+        assertSame(expected, entity.getBody());
+        verify(programCoordinatorService).upsert(PROGRAM_ID, requestBody, TOKEN);
     }
 
     @Test
-    void listCoordinators_delegatesToService() {
-        Map<String, Object> request = new HashMap<>();
-        when(programCoordinatorService.list(anyString(), anyMap(), anyString()))
-                .thenReturn(sbResponse(HttpStatus.OK));
+    void listCoordinators_delegatesAndPropagatesStatus() {
+        Map<String, Object> requestBody = new HashMap<>();
+        SBApiResponse expected = responseWith(HttpStatus.OK);
+        when(programCoordinatorService.list(eq(PROGRAM_ID), eq(requestBody), eq(TOKEN))).thenReturn(expected);
 
-        ResponseEntity<?> response = controller.listCoordinators("prog1", request, "token1");
+        ResponseEntity<?> entity = controller.listCoordinators(PROGRAM_ID, requestBody, TOKEN);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(programCoordinatorService).list("prog1", request, "token1");
+        assertEquals(HttpStatus.OK, entity.getStatusCode());
+        assertSame(expected, entity.getBody());
+        verify(programCoordinatorService).list(PROGRAM_ID, requestBody, TOKEN);
     }
 
     @Test
-    void getProgramCoordinators_delegatesToService() {
-        when(programCoordinatorService.getProgramCoordinator(anyString(), anyString()))
-                .thenReturn(sbResponse(HttpStatus.OK));
+    void getProgramCoordinators_delegatesAndPropagatesStatus() {
+        SBApiResponse expected = responseWith(HttpStatus.OK);
+        when(programCoordinatorService.getProgramCoordinator(PROGRAM_ID, TOKEN)).thenReturn(expected);
 
-        ResponseEntity<SBApiResponse> response = controller.getProgramCoordinators("prog1", "token1");
+        ResponseEntity<SBApiResponse> entity = controller.getProgramCoordinators(PROGRAM_ID, TOKEN);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(programCoordinatorService).getProgramCoordinator("prog1", "token1");
+        assertEquals(HttpStatus.OK, entity.getStatusCode());
+        assertSame(expected, entity.getBody());
+        verify(programCoordinatorService).getProgramCoordinator(PROGRAM_ID, TOKEN);
     }
 
     @Test
-    void getCoordinatorRoles_delegatesToService() {
-        when(programCoordinatorService.getCoordinatorRoles(anyString()))
-                .thenReturn(sbResponse(HttpStatus.OK));
+    void getCoordinatorRoles_delegatesAndPropagatesStatus() {
+        SBApiResponse expected = responseWith(HttpStatus.OK);
+        when(programCoordinatorService.getCoordinatorRoles(TOKEN)).thenReturn(expected);
 
-        ResponseEntity<SBApiResponse> response = controller.getCoordinatorRoles("token1");
+        ResponseEntity<SBApiResponse> entity = controller.getCoordinatorRoles(TOKEN);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(programCoordinatorService).getCoordinatorRoles("token1");
+        assertEquals(HttpStatus.OK, entity.getStatusCode());
+        assertSame(expected, entity.getBody());
+        verify(programCoordinatorService).getCoordinatorRoles(TOKEN);
     }
 
     @Test
-    void upsertByAdmin_delegatesToService() {
-        List<ProgramCoordinatorUpsertRequest> requests =
-                Collections.singletonList(new ProgramCoordinatorUpsertRequest());
-        when(programCoordinatorService.upsertByAdmin(anyString(), anyList(), anyString()))
-                .thenReturn(sbResponse(HttpStatus.OK));
+    void upsertByAdmin_delegatesAndPropagatesStatus() {
+        List<ProgramCoordinatorUpsertRequest> requestBody = Collections.emptyList();
+        SBApiResponse expected = responseWith(HttpStatus.OK);
+        when(programCoordinatorService.upsertByAdmin(PROGRAM_ID, requestBody, TOKEN)).thenReturn(expected);
 
-        ResponseEntity<SBApiResponse> response = controller.upsertByAdmin("prog1", requests, "token1");
+        ResponseEntity<SBApiResponse> entity = controller.upsertByAdmin(PROGRAM_ID, requestBody, TOKEN);
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(programCoordinatorService).upsertByAdmin("prog1", requests, "token1");
+        assertEquals(HttpStatus.OK, entity.getStatusCode());
+        assertSame(expected, entity.getBody());
+        verify(programCoordinatorService).upsertByAdmin(PROGRAM_ID, requestBody, TOKEN);
     }
 }

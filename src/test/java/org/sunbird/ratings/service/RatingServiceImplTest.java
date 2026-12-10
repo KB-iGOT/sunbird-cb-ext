@@ -55,20 +55,14 @@ class RatingServiceImplTest {
     private RatingServiceImpl service;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new RatingServiceImpl(cassandraOperation, kafkaProducer, contentService,
                 outboundRequestHandlerService, serverConfig, redisCacheMgr, userUtilityService, accessTokenValidator);
-        setField("updateRatingTopicName", "rating-topic");
+        when(serverConfig.getKarmaPointsUnifiedEventTopic()).thenReturn("rating-topic");
 
         when(serverConfig.getCacheRatingsTTL()).thenReturn(600);
         when(serverConfig.getMinimumRatingContentConsumptionPercentage()).thenReturn(50);
-    }
-
-    private void setField(String name, Object value) throws Exception {
-        java.lang.reflect.Field field = RatingServiceImpl.class.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(service, value);
     }
 
     // ---------------- getRatings ----------------
@@ -501,7 +495,7 @@ class RatingServiceImplTest {
         when(cassandraOperation.getRecordsByPropertiesWithoutFiltering(anyString(), eq(Constants.TABLE_RATINGS), anyMap(), isNull()))
                 .thenReturn(new ArrayList<>());
         doThrow(new org.apache.kafka.common.KafkaException("kafka down"))
-                .when(kafkaProducer).push(anyString(), any());
+                .when(kafkaProducer).pushWithKey(anyString(), any(), anyString());
 
         SBApiResponse result = service.upsertRating(requestRating);
 

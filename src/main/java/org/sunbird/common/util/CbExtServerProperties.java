@@ -532,6 +532,12 @@ public class CbExtServerProperties {
 	@Value("${content.type.auto.enroll.accepted}")
 	private String contentTypeAutoEnrollAccepted;
 
+	@Value("${comprehensive.assessment.category}")
+	private String comprehensiveAssessmentCategory;
+
+	@Value("${comprehensive.assessment.autoenroll.endpoint}")
+	private String comprehensiveAssessmentAutoEnrollEndpoint;
+
 	@Value("${content-read-endpoint-fields}")
 	private String contentReadEndPointFields;
 
@@ -613,8 +619,18 @@ public class CbExtServerProperties {
 
 	@Value("${karma.points.limit}")
 	private int KarmaPointsLimit;
-	@Value("${kafka.topics.claim.acbp.karma.points}")
-	private String claimKarmaPointsTopic;
+	@Value("${karma.coin.monthly.cap}")
+	private int karmaCoinMonthlyCap;
+	@Value("${karma.coin.wallet.redis.ttl}")
+	private int karmaCoinWalletRedisTtl;
+	@Value("${karma.coin.wallet.redeem.dedup.ttl}")
+	private int karmaCoinWalletRedeemDedupTtl;
+	@Value("${karma.coin.wallet.redeem.event.version}")
+	private int karmaCoinWalletRedeemEventVersion;
+	@Value("${karma.coin.wallet.authorized.roles}")
+	private String karmaCoinWalletAuthorizedRoles;
+	@Value("${karma.coin.conversion.rate}")
+	private int karmaCoinConversionRate;
 
 	@Value("#{${report.property.map}}")
 	private Map<String, String> reportMap;
@@ -974,8 +990,8 @@ public class CbExtServerProperties {
 	@Value("${public.user.event.bulkonboard.table}")
 	private String publicUserEventBulkOnboardTable;
 
-	@Value("${user.event.karma.point.topic}")
-	private String userEventKarmaPointTopic;
+	@Value("${kafka.topics.karma.points.unified.event}")
+	private String karmaPointsUnifiedEventTopic;
   
   @Value("${kafka.topic.bp.report}")
 	private String kafkaTopicBPReport;
@@ -1231,6 +1247,24 @@ public class CbExtServerProperties {
 	@Value("${profile.preference.value}")
 	private String profilePreferenceValue;
 
+	@Value("${user_profile_redis_host:}")
+	private String userProfileRedisHost;
+
+	@Value("${user_profile_redis_port:6379}")
+	private int userProfileRedisPort;
+
+	@Value("${user_profile_redis_index:0}")
+	private int userProfileRedisIndex;
+
+	@Value("${user_profile_redis_password_enabled:false}")
+	private boolean userProfileRedisPasswordEnabled;
+
+	@Value("${user_profile_redis_username:}")
+	private String userProfileRedisUsername;
+
+	@Value("${user_profile_redis_password:}")
+	private String userProfileRedisPassword;
+
 	@Value("${redis.user.insights.host.name}")
 	private String redisUserInsightsHostName;
 
@@ -1379,6 +1413,18 @@ public class CbExtServerProperties {
 
 	@Value("${certificate-generator-download-url}")
 	private String certificateGeneratorDownloadUrl;
+
+	@Value("${kafka.event.envelope.version:2}")
+	private Integer kafkaEventEnvelopeVersion;
+  
+	@Value("${karma.coin.wallet.redeem.topic}")
+	private String karmaCoinWalletRedeemTopic;
+
+	@Value("${karma.coin.convert.lock.ttl:900}")
+	private Integer karmaCoinConvertLockTtl;
+
+	@Value("${karma.coin.convert.lock.key.pattern:karmaCoinConvertLock:{userId}}")
+	private String karmaCoinConvertLockKeyPattern;
 
 	public int getUserSearchLimit() {
 		return userSearchLimit;
@@ -2824,6 +2870,22 @@ public class CbExtServerProperties {
 		this.contentTypeAutoEnrollAccepted = contentTypeAutoEnrollAccepted;
 	}
 
+	public String getComprehensiveAssessmentCategory() {
+		return comprehensiveAssessmentCategory;
+	}
+
+	public void setComprehensiveAssessmentCategory(String comprehensiveAssessmentCategory) {
+		this.comprehensiveAssessmentCategory = comprehensiveAssessmentCategory;
+	}
+
+	public String getComprehensiveAssessmentAutoEnrollEndpoint() {
+		return comprehensiveAssessmentAutoEnrollEndpoint;
+	}
+
+	public void setComprehensiveAssessmentAutoEnrollEndpoint(String comprehensiveAssessmentAutoEnrollEndpoint) {
+		this.comprehensiveAssessmentAutoEnrollEndpoint = comprehensiveAssessmentAutoEnrollEndpoint;
+	}
+
 	public String getContentReadEndPointFields() {
 		return contentReadEndPointFields;
 	}
@@ -2974,12 +3036,44 @@ public class CbExtServerProperties {
 		KarmaPointsLimit = karmaPointsLimit;
 	}
 
-	public String getClaimKarmaPointsTopic() {
-		return claimKarmaPointsTopic;
+	public int getKarmaCoinMonthlyCap() {
+		return karmaCoinMonthlyCap;
 	}
 
-	public void setClaimKarmaPointsTopic(String claimKarmaPointsTopic) {
-		this.claimKarmaPointsTopic = claimKarmaPointsTopic;
+	public void setKarmaCoinMonthlyCap(int karmaCoinMonthlyCap) {
+		this.karmaCoinMonthlyCap = karmaCoinMonthlyCap;
+	}
+
+	public int getKarmaCoinWalletRedisTtl() {
+		return karmaCoinWalletRedisTtl;
+	}
+
+	public int getKarmaCoinWalletRedeemDedupTtl() {
+		return karmaCoinWalletRedeemDedupTtl;
+	}
+
+	public void setKarmaCoinWalletRedeemDedupTtl(int karmaCoinWalletRedeemDedupTtl) {
+		this.karmaCoinWalletRedeemDedupTtl = karmaCoinWalletRedeemDedupTtl;
+	}
+
+	public int getKarmaCoinWalletRedeemEventVersion() {
+		return karmaCoinWalletRedeemEventVersion;
+	}
+
+	public void setKarmaCoinWalletRedeemEventVersion(int karmaCoinWalletRedeemEventVersion) {
+		this.karmaCoinWalletRedeemEventVersion = karmaCoinWalletRedeemEventVersion;
+	}
+
+	public void setKarmaCoinWalletRedisTtl(int karmaCoinWalletRedisTtl) {
+		this.karmaCoinWalletRedisTtl = karmaCoinWalletRedisTtl;
+	}
+
+	public List<String> getKarmaCoinWalletAuthorizedRoles() {
+		return Arrays.asList(karmaCoinWalletAuthorizedRoles.trim().split("\\s*,\\s*"));
+	}
+
+	public void setKarmaCoinWalletAuthorizedRoles(String karmaCoinWalletAuthorizedRoles) {
+		this.karmaCoinWalletAuthorizedRoles = karmaCoinWalletAuthorizedRoles;
 	}
 
 	public Map<String, String> getReportMap() {
@@ -3785,12 +3879,12 @@ public class CbExtServerProperties {
 		this.publicUserEventBulkOnboardTable = publicUserEventBulkOnboardTable;
 	}
 
-	public String getUserEventKarmaPointTopic() {
-		return userEventKarmaPointTopic;
+	public String getKarmaPointsUnifiedEventTopic() {
+		return karmaPointsUnifiedEventTopic;
 	}
 
-	public void setUserEventKarmaPointTopic(String userEventKarmaPointTopic) {
-		this.userEventKarmaPointTopic = userEventKarmaPointTopic;
+	public void setKarmaPointsUnifiedEventTopic(String karmaPointsUnifiedEventTopic) {
+		this.karmaPointsUnifiedEventTopic = karmaPointsUnifiedEventTopic;
 	}
 
   	public String getKafkaTopicBPReport() {
@@ -4297,6 +4391,30 @@ public class CbExtServerProperties {
 	public void setPeerValidationReportInprogressRestrictionHours(int peerValidationReportInprogressRestrictionHours) { this.peerValidationReportInprogressRestrictionHours = peerValidationReportInprogressRestrictionHours; }
 
 
+	public String getUserProfileRedisHost() {
+		return userProfileRedisHost;
+	}
+
+	public int getUserProfileRedisPort() {
+		return userProfileRedisPort;
+	}
+
+	public int getUserProfileRedisIndex() {
+		return userProfileRedisIndex;
+	}
+
+	public boolean isUserProfileRedisPasswordEnabled() {
+		return userProfileRedisPasswordEnabled;
+	}
+
+	public String getUserProfileRedisUsername() {
+		return userProfileRedisUsername;
+	}
+
+	public String getUserProfileRedisPassword() {
+		return userProfileRedisPassword;
+	}
+
 	public String getRedisUserInsightsHostName() {
 		return redisUserInsightsHostName;
 	}
@@ -4687,5 +4805,25 @@ public class CbExtServerProperties {
 
 	public void setCertificateGeneratorDownloadUrl(String certificateGeneratorDownloadUrl) {
 		this.certificateGeneratorDownloadUrl = certificateGeneratorDownloadUrl;
+	}
+
+	public Integer getKafkaEventEnvelopeVersion() {
+		return kafkaEventEnvelopeVersion;
+	}
+    
+	public String getKarmaCoinWalletRedeemTopic() {
+		return karmaCoinWalletRedeemTopic;
+	}
+
+	public Integer getKarmaCoinConvertLockTtl() {
+			return karmaCoinConvertLockTtl;
+	}
+
+	public String getKarmaCoinConvertLockKeyPattern() {
+		return karmaCoinConvertLockKeyPattern;
+	}
+
+	public int getKarmaCoinConversionRate() {
+		return karmaCoinConversionRate;
 	}
 }

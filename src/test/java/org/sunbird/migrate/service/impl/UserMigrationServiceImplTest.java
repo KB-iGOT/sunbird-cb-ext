@@ -1,6 +1,13 @@
 package org.sunbird.migrate.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.elasticsearch.action.search.SearchRequest;
+import org.elasticsearch.action.search.SearchResponse;
+import org.elasticsearch.action.search.SearchScrollRequest;
+import org.elasticsearch.client.RequestOptions;
+import org.elasticsearch.client.RestHighLevelClient;
+import org.elasticsearch.search.SearchHit;
+import org.elasticsearch.search.SearchHits;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -8,6 +15,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
@@ -41,6 +49,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +68,7 @@ class UserMigrationServiceImplTest {
     @Mock private RedisCacheMgr redisCacheMgr;
     @Mock private StorageServiceImpl storageService;
     @Mock private Producer kafkaProducer;
+    @Mock private RestHighLevelClient userEsClient;
 
     private UserMigrationServiceImpl service;
 
@@ -68,6 +78,7 @@ class UserMigrationServiceImplTest {
         service = new UserMigrationServiceImpl(outboundRequestHandlerService, serverConfig, propertiesConfig,
                 profileService, userUtilityService, cassandraOperation, new ObjectMapper(), excelUtil,
                 organizationUtils, accessTokenValidator, frameworkUtil, redisCacheMgr, storageService, kafkaProducer);
+        ReflectionTestUtils.setField(service, "userEsClient", userEsClient);
 
         when(propertiesConfig.getLmsServiceHost()).thenReturn("http://lms");
         when(propertiesConfig.getLmsUserSearchEndPoint()).thenReturn("/search");
@@ -77,17 +88,7 @@ class UserMigrationServiceImplTest {
         when(serverConfig.getLmsDataSyncPath()).thenReturn("/sync");
         when(serverConfig.getCustodianOrgName()).thenReturn("custodianOrg");
         when(serverConfig.getCustodianOrgId()).thenReturn("custodianOrgId1");
-    }
-
-    private Map<String, Object> searchPage(List<Map<String, Object>> users) {
-        Map<String, Object> content = new HashMap<>();
-        content.put(Constants.CONTENT, users);
-        Map<String, Object> result = new HashMap<>();
-        result.put(Constants.RESPONSE, content);
-        Map<String, Object> page = new HashMap<>();
-        page.put(Constants.RESPONSE_CODE, Constants.OK);
-        page.put(Constants.RESULT, result);
-        return page;
+        when(serverConfig.getSbEsUserProfileIndex()).thenReturn("user-profile-index");
     }
 
     private Map<String, Object> user(String userId, String rootOrgName) {
@@ -97,12 +98,34 @@ class UserMigrationServiceImplTest {
         return user;
     }
 
+    private SearchResponse mockSearchResponse(String scrollId, List<Map<String, Object>> users) {
+        SearchHit[] hits = users.stream().map(source -> {
+            SearchHit hit = mock(SearchHit.class);
+            when(hit.getSourceAsMap()).thenReturn(source);
+            return hit;
+        }).toArray(SearchHit[]::new);
+        SearchHits searchHits = mock(SearchHits.class);
+        when(searchHits.getHits()).thenReturn(hits);
+        SearchResponse response = mock(SearchResponse.class);
+        when(response.getScrollId()).thenReturn(scrollId);
+        when(response.getHits()).thenReturn(searchHits);
+        return response;
+    }
+
+    // Mocks the ES scroll sequence used by migrateUsers(): the initial search() call returns
+    // `users` as a single page, and the follow-up scroll() call returns an empty page to end the loop.
+    private void mockUserPage(List<Map<String, Object>> users) throws Exception {
+        SearchResponse firstPage = mockSearchResponse("scroll1", users);
+        SearchResponse emptyPage = mockSearchResponse(null, Collections.emptyList());
+        when(userEsClient.search(any(SearchRequest.class), eq(RequestOptions.DEFAULT))).thenReturn(firstPage);
+        when(userEsClient.scroll(any(SearchScrollRequest.class), eq(RequestOptions.DEFAULT))).thenReturn(emptyPage);
+    }
+
     // ---------- migrateUsers ----------
 
     @Test
-    void migrateUsers_noUsersFoundReturnsSuccess() {
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.emptyList()));
+    void migrateUsers_noUsersFoundReturnsSuccess() throws Exception {
+        mockUserPage(Collections.emptyList());
 
         SBApiResponse response = service.migrateUsers();
 
@@ -112,11 +135,12 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_maxRetriesExceededMarksPartialFailure() {
-        Map<String, Object> malformed = new HashMap<>();
-        malformed.put("someOtherKey", "noResponseCodeHere");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(malformed);
+    void migrateUsers_maxRetriesExceededMarksPartialFailure() throws Exception {
+        Map<String, Object> u = user("user1", "custodianOrg");
+        SearchResponse firstPage = mockSearchResponse("scroll1", Collections.singletonList(u));
+        when(userEsClient.search(any(SearchRequest.class), eq(RequestOptions.DEFAULT))).thenReturn(firstPage);
+        when(userEsClient.scroll(any(SearchScrollRequest.class), eq(RequestOptions.DEFAULT)))
+                .thenThrow(new RuntimeException("scroll failed"));
 
         SBApiResponse response = service.migrateUsers();
 
@@ -125,11 +149,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_alreadyMigratedUserIsSkipped() {
+    void migrateUsers_alreadyMigratedUserIsSkipped() throws Exception {
         Map<String, Object> u = user("user1", "custodianOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         SBApiResponse response = service.migrateUsers();
 
@@ -140,11 +162,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_executeMigrateUserFailureIncrementsFailedCount() {
+    void migrateUsers_executeMigrateUserFailureIncrementsFailedCount() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
         // migrate patch call fails (null response => errMsg set)
         when(outboundRequestHandlerService.fetchResultUsingPatch(eq("http://sb/migrate"), anyMap(), isNull()))
                 .thenReturn(null);
@@ -157,11 +177,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_successfulMigrationAssignsRoleAndIncrementsSuccess() {
+    void migrateUsers_successfulMigrationAssignsRoleAndIncrementsSuccess() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -192,11 +210,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_assignRoleFailureIncrementsFailedCount() {
+    void migrateUsers_assignRoleFailureIncrementsFailedCount() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -227,11 +243,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_profileUpdateFailureWhenNoUserDataFound() {
+    void migrateUsers_profileUpdateFailureWhenNoUserDataFound() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -250,8 +264,8 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_exceptionDuringProcessingReturnsInternalServerError() {
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
+    void migrateUsers_exceptionDuringProcessingReturnsInternalServerError() throws Exception {
+        when(userEsClient.search(any(SearchRequest.class), eq(RequestOptions.DEFAULT)))
                 .thenThrow(new RuntimeException("search service down"));
 
         SBApiResponse response = service.migrateUsers();
@@ -862,11 +876,9 @@ class UserMigrationServiceImplTest {
     // ---------- migrateUsers - profileUpdateAfterNMUMigration branch coverage ----------
 
     @Test
-    void migrateUsers_profileDetailsEmptyStringCausesInternalServerError() {
+    void migrateUsers_profileDetailsEmptyStringCausesInternalServerError() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -886,11 +898,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_malformedProfileDetailsJsonCausesInternalServerError() {
+    void migrateUsers_malformedProfileDetailsJsonCausesInternalServerError() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -910,11 +920,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_updateDBFailureTriggersPatchFailedBranch() {
+    void migrateUsers_updateDBFailureTriggersPatchFailedBranch() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -940,11 +948,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_successWithExistingEmploymentAndProfessionalDetails() {
+    void migrateUsers_successWithExistingEmploymentAndProfessionalDetails() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -978,13 +984,11 @@ class UserMigrationServiceImplTest {
     // ---------- additional coverage ----------
 
     @Test
-    void migrateUsers_nullRootOrgNameSkipsUser() {
+    void migrateUsers_nullRootOrgNameSkipsUser() throws Exception {
         Map<String, Object> u = new HashMap<>();
         u.put(Constants.USER_ID, "user1");
         u.put("rootOrgName", null);
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         SBApiResponse response = service.migrateUsers();
 
@@ -995,10 +999,8 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_emptySearchResponseMapTreatedAsMalformed() {
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(new HashMap<>())
-                .thenReturn(searchPage(Collections.emptyList()));
+    void migrateUsers_emptySearchResponseMapTreatedAsMalformed() throws Exception {
+        mockUserPage(Collections.emptyList());
 
         SBApiResponse response = service.migrateUsers();
 
@@ -1007,11 +1009,12 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_interruptedThreadDuringRetryDelayHitsMaxRetries() {
-        Map<String, Object> malformed = new HashMap<>();
-        malformed.put("someOtherKey", "noResponseCodeHere");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(malformed);
+    void migrateUsers_interruptedThreadDuringRetryDelayHitsMaxRetries() throws Exception {
+        Map<String, Object> u = user("user1", "custodianOrg");
+        SearchResponse firstPage = mockSearchResponse("scroll1", Collections.singletonList(u));
+        when(userEsClient.search(any(SearchRequest.class), eq(RequestOptions.DEFAULT))).thenReturn(firstPage);
+        when(userEsClient.scroll(any(SearchScrollRequest.class), eq(RequestOptions.DEFAULT)))
+                .thenThrow(new RuntimeException("scroll failed"));
 
         Thread.currentThread().interrupt();
         try {
@@ -1025,11 +1028,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_executeMigrateUserNonNullFailureExtractsErrorMessage() {
+    void migrateUsers_executeMigrateUserNonNullFailureExtractsErrorMessage() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateParams = new HashMap<>();
         migrateParams.put(Constants.ERROR_MESSAGE, "migrate service rejected request");
@@ -1047,11 +1048,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_cassandraUpdateRecordThrowsExceptionCausesInternalServerError() {
+    void migrateUsers_cassandraUpdateRecordThrowsExceptionCausesInternalServerError() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -1074,11 +1073,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_updateDBResponseNullTreatedAsSuccess() {
+    void migrateUsers_updateDBResponseNullTreatedAsSuccess() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);
@@ -1106,11 +1103,9 @@ class UserMigrationServiceImplTest {
     }
 
     @Test
-    void migrateUsers_emptyProfessionalDetailsListCreatesNewEntry() {
+    void migrateUsers_emptyProfessionalDetailsListCreatesNewEntry() throws Exception {
         Map<String, Object> u = user("user1", "otherOrg");
-        when(outboundRequestHandlerService.fetchResultUsingPost(eq("http://lms/search"), anyMap(), isNull()))
-                .thenReturn(searchPage(Collections.singletonList(u)))
-                .thenReturn(searchPage(Collections.emptyList()));
+        mockUserPage(Collections.singletonList(u));
 
         Map<String, Object> migrateOk = new HashMap<>();
         migrateOk.put(Constants.RESPONSE_CODE, Constants.OK);

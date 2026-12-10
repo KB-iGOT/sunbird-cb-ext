@@ -10,11 +10,13 @@ import org.elasticsearch.search.SearchHit;
 import org.elasticsearch.search.SearchHits;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.sunbird.bpreports.postgres.entity.WfStatusEntity;
 import org.sunbird.bpreports.postgres.repository.WfStatusEntityRepository;
 import org.sunbird.cache.DataCacheMgr;
@@ -42,6 +44,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -55,7 +58,9 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -81,6 +86,8 @@ class ProfileServiceImplTest {
     private ProfileServiceImpl service;
 
     private static final String SECRET = "mySuperSecretKeyForJwtSigningTests123456";
+    private static final String KARMA_TOPIC = "dev.karma.points.unified.v2.event";
+    private static final String KARMA_USER_ID = "user-123";
 
     @BeforeEach
     void setUp() {
@@ -124,6 +131,7 @@ class ProfileServiceImplTest {
         when(serverConfig.getSbApiKey()).thenReturn("api-key");
         when(serverConfig.getOrgSearchLimit()).thenReturn(50);
         when(serverConfig.getStatus()).thenReturn(1);
+        when(serverConfig.getKarmaPointsUnifiedEventTopic()).thenReturn(KARMA_TOPIC);
     }
 
     private Map<String, Object> wrapRequest(Map<String, Object> inner) {
@@ -4064,5 +4072,44 @@ class ProfileServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
         assertTrue(response.getParams().getErrmsg().contains(Constants.PROFILE_DETAILS));
         assertFalse(response.getParams().getErrmsg().contains(Constants.ORG_ID));
+    }
+
+    // ================= raiseVerifiedProfileKarmaEventIfEligible =================
+    // KPI 1.4: VERIFIED_PROFILE karma event published from profileMDOAdminUpdate once the
+    // profile moves to VERIFIED and the LMS update succeeds.
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void raiseVerifiedProfileKarmaEvent_publishesEventKeyedByUserId() {
+        ReflectionTestUtils.invokeMethod(service, "raiseVerifiedProfileKarmaEventIfEligible", KARMA_USER_ID);
+
+        ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(kafkaProducer, times(1)).pushWithKey(eq(KARMA_TOPIC), eventCaptor.capture(), eq(KARMA_USER_ID));
+
+        Map<String, Object> event = (Map<String, Object>) eventCaptor.getValue();
+        assertEquals(Constants.EVENT_TYPE_VERIFIED_PROFILE, event.get(Constants.EVENT_TYPE));
+        assertEquals(Constants.KARMA_POINTS_EVENT_VERSION, event.get(Constants.KAFKA_EVENT_VERSION_KEY));
+        Map<String, Object> data = (Map<String, Object>) event.get(Constants.DATA);
+        Map<String, Object> edata = (Map<String, Object>) data.get(Constants.EDATA);
+        assertEquals(KARMA_USER_ID, edata.get(Constants.USER_ID));
+        assertEquals(1, edata.size());
+    }
+
+    @Test
+    void raiseVerifiedProfileKarmaEvent_producerFailure_isNotPropagated() {
+        doThrow(new RuntimeException("kafka down")).when(kafkaProducer).pushWithKey(anyString(), any(), anyString());
+
+        assertDoesNotThrow(() ->
+                ReflectionTestUtils.invokeMethod(service, "raiseVerifiedProfileKarmaEventIfEligible", KARMA_USER_ID));
+        verify(kafkaProducer, times(1)).pushWithKey(eq(KARMA_TOPIC), any(), eq(KARMA_USER_ID));
+    }
+
+    @Test
+    void verifiedProfileEventContractConstants() {
+        assertEquals("VERIFIED_PROFILE", Constants.EVENT_TYPE_VERIFIED_PROFILE);
+        assertEquals(1, Constants.KARMA_POINTS_EVENT_VERSION);
+        assertEquals("edata", Constants.EDATA);
+        assertEquals("eventType", Constants.EVENT_TYPE);
+        assertEquals("version", Constants.KAFKA_EVENT_VERSION_KEY);
     }
 }

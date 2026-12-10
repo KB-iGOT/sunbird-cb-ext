@@ -220,6 +220,7 @@ public class Constants {
 	public static final String QUE_MARK = "?";
 	public static final String COMMA = ",";
 	public static final String CLOSING_BRACE = ");";
+	public static final String SEMICOLON = ";";
 	public static final String SUCCESS = "success";
 	public static final String UNKNOWN_IDENTIFIER = "Unknown identifier ";
 	public static final String UNDEFINED_IDENTIFIER = "Undefined column name ";
@@ -796,6 +797,8 @@ public class Constants {
 
 	public static final String COURSE_NAME = "courseName";
 
+	public static final String KARMA_COINS_CAMEL = "karmaCoins";
+
 	public static final String ATTENDANCE_MARKED = "ATTENDANCE MARKED";
 
 	public static final Object KARMYOGI_BHARAT = "Karmyogi Bharat";
@@ -981,6 +984,55 @@ public class Constants {
 	public static final String COMPETENCY_DETAILS_MISSING = "Competency details missing for content request";
 
 	public static final String TABLE_USER_KARMA_POINTS_SUMMARY ="user_karma_points_summary";
+
+	// Karma Coin Wallet - tables
+	public static final String TABLE_USER_KARMA_COIN_WALLET = "user_karma_coin_wallet";
+	public static final String TABLE_USER_KARMA_COIN_MONTHLY_SUMMARY = "user_karma_coin_monthly_summary";
+	public static final String TOTAL_EARNED = "total_earned";
+	public static final String TOTAL_REDEEMED = "total_redeemed";
+	public static final String YEAR_MONTH = "year_month";
+	public static final String POINTS_CONVERTED = "points_converted";
+	public static final String REDIS_KEY_KARMA_COINS = "user:karmaCoins:";
+	public static final String REDIS_KEY_KARMA_REDEEM_LOCK = "user:karmaRedeemLock:";
+	public static final String API_KARMA_WALLET_SUMMARY = "api.karma.wallet.summary";
+	// Karma Coin Wallet - summary response fields
+	public static final String WALLET_BALANCE = "walletBalance";
+	public static final String TOTAL_EARNED_TILL_DATE = "totalEarnedTillDate";
+	public static final String TOTAL_KARMA_POINTS = "totalKarmaPoints";
+	public static final String UNREDEEMED_KARMA_POINTS = "unredeemedKarmaPoints";
+	public static final String YEAR_MONTH_CAMEL = "yearMonth";
+	public static final String MONTHLY_CAP = "monthlyCap";
+	public static final String CONVERTED_THIS_MONTH = "convertedThisMonth";
+	public static final String CONVERTIBLE_THIS_MONTH = "convertibleThisMonth";
+	public static final String CAP_RESETS_ON = "capResetsOn";
+	public static final String REDEEM_ENABLED = "redeemEnabled";
+	public static final String TOTAL_EARNED_CAMEL = "totalEarned";
+	public static final String TOTAL_REDEEMED_CAMEL = "totalRedeemed";
+	public static final String CONVERSION_RATE_CAMEL = "conversionRate";
+	public static final String CONVERSION_MESSAGE_CAMEL = "conversionMessage";
+
+	// Karma Coin Wallet - transactions
+	public static final String TABLE_USER_KARMA_COIN_TRANSACTIONS = "user_karma_coin_transactions";
+	public static final String DB_COLUMN_TXN_CREATED_AT = "created_at";
+	public static final String DB_COLUMN_TRANSACTION_ID = "transaction_id";
+	public static final String DB_COLUMN_AMOUNT = "amount";
+	public static final String DB_COLUMN_BALANCE_AFTER = "balance_after";
+	public static final String DB_COLUMN_ACTION_TYPE = "action_type";
+	public static final String DB_COLUMN_ADDINFO = "addinfo";
+	public static final String API_KARMA_WALLET_TRANSACTIONS = "api.karma.wallet.transactions";
+	public static final String TXN_TYPE_ALL = "ALL";
+	public static final String TXN_TYPE_CREDIT = "CREDIT";
+	public static final String TXN_TYPE_DEBIT = "DEBIT";
+	public static final String TXN_TYPE_PENDING = "PENDING";
+	public static final String TRANSACTIONS = "transactions";
+	public static final String TRANSACTION_ID_CAMEL = "transactionId";
+	public static final String DATE_CAMEL = "date";
+	public static final String AMOUNT_CAMEL = "amount";
+	public static final String BALANCE_AFTER_CAMEL = "balanceAfter";
+	public static final String ACTION_TYPE_CAMEL = "actionType";
+	public static final String ADDINFO_CAMEL = "addinfo";
+	public static final String ASIA_KOLKATA_TIMEZONE = "Asia/Kolkata";
+
     public static final String REQUEST_CONTENT_SUBJECT = "New Content Request for Capacity Building Plan Development";
 	public static final String COMPETENCY_THEMES = "competencyThemes";
 	public static final String COMPETENCY_SUB_THEMES = "competencySubThemes";
@@ -1406,6 +1458,7 @@ public class Constants {
 	public static final String PLACE_HOLDERS ="placeholders";
 	public static final String ENGAGEMENT = "ENGAGEMENT";
 	public static final String CONTENT_SHARE = "CONTENT_SHARE";
+	public static final String PROGRAM_COORDINATOR_ADDED = "PROGRAM_COORDINATOR_ADDED";
 	public static final String PROFILE_IMAGE = "profile_image";
 	public static final String TOTAL_POINTS = "total_points";
 	public static final String ROW_NUM = "row_num";
@@ -1710,6 +1763,9 @@ public class Constants {
 	public static final String USER_ID_REQUIRED = "User Id is required.";
 	public static final String ROLE_ID_REQUIRED = "Role Id is required.";
 	public static final String INVALID_ROLE_ID = "Invalid role id : ";
+	public static final String INVALID_USER_ID = "Invalid user id : ";
+	public static final String ROLE_REQUIRED = "Role Id or Role Name is required.";
+	public static final String INVALID_ROLE_NAME = "Invalid role name : ";
 	public static final String DUPLICATE_COORDINATOR = "Duplicate coordinator : ";
 	public static final String INTERNAL_SERVER_ERROR = "Internal server error.";
 	public static final String ADDED_OR_UPDATED = "added_or_updated";
@@ -1720,6 +1776,7 @@ public class Constants {
 	public static final Short INACTIVE_STATUS_PC = 0;
 	public static final String EVENT_TYPE_COORDINATOR_LIST_SYNCED = "COORDINATOR_LIST_SYNCED";
 	public static final String TRAINER_TYPE = "trainerType";
+	public static final String IS_CO_TRAINER = "isCoTrainer";
 	public static final String COORDINATORS = "coordinators";
 	public static final String PC_USER_PROFILE_CACHE_KEY = "pc:user:profile:";
 	public static final String API_PROGRAM_COORDINATOR_READ = "program-coordinator-read";
@@ -1734,9 +1791,118 @@ public class Constants {
 	public static final int DEFAULT_OFFSET = 0;
 	public static final String PROGRAM_COORDINATOR_LIST_EXCEPTION = "Exception occurred while listing program coordinators. Exception: ";
 
+	// Program Coordinator bulk upload
+	public static final String API_PROGRAM_COORDINATOR_BULK_UPLOAD = "api.program.coordinator.bulk.upload";
+	public static final String API_PROGRAM_COORDINATOR_BULK_UPLOAD_STATUS = "api.program.coordinator.bulk.upload.status";
+	public static final String API_PROGRAM_COORDINATOR_BULK_UPLOAD_LIST = "api.program.coordinator.bulk.upload.list";
+	public static final String TABLE_PROGRAM_COORDINATOR_BULK_UPLOAD = "program_coordinator_bulk_upload";
+	public static final String RESULT_FILE_PATH = "resultFilePath";
+	public static final String BP_PROGRAM_TRAINER = "BP_PROGRAM_TRAINER";
+	public static final String BP_CO_TRAINER = "bpCoTrainer";
+	public static final String PC_BULK_UPLOAD_COLUMN_NAME = "Registered Name";
+	public static final String PC_BULK_UPLOAD_COLUMN_EMAIL = "Registered Email ID";
+	public static final String PC_BULK_UPLOAD_COLUMN_PHONE = "Phone Number";
+	public static final String PC_BULK_UPLOAD_COLUMN_TRAINER_TYPE = "Trainer Type";
+	public static final String PC_BULK_UPLOAD_IN_PROGRESS_ERROR =
+			"Failed to upload for another request as previous request is in processing state, please try after some time.";
+	public static final String PC_BULK_UPLOAD_FILE_NOT_FOUND_ERROR = "Uploaded file not found or is empty.";
+	public static final String PC_BULK_UPLOAD_UNSUPPORTED_FILE_TYPE_ERROR =
+			"Unsupported file type. Please upload a .csv or .xlsx file.";
+	public static final String PC_BULK_UPLOAD_MANDATORY_COLUMNS_MISSING_ERROR =
+			"Uploaded file is missing mandatory columns: Registered Name, Registered Email ID, Phone Number and/or Trainer Type.";
+	public static final String PC_BULK_UPLOAD_NO_DATA_ROWS_ERROR =
+			"Uploaded file contains only headers with no data rows. Please add at least one coordinator to upload.";
+	public static final String PC_BULK_UPLOAD_TOO_MANY_ROWS_ERROR =
+			"Uploaded file exceeds the maximum allowed number of rows: %d.";
+	public static final String PC_BULK_UPLOAD_CSV_PARSE_ERROR = "Failed to parse the uploaded csv file of program coordinator bulk upload request.";
+	public static final String PC_BULK_UPLOAD_XLSX_PARSE_ERROR = "Failed to parse the uploaded excel file of program coordinator bulk upload request.";
+	public static final String PC_BULK_UPLOAD_FILE_UPLOAD_ERROR = "Failed to upload file for program coordinator bulk upload request.";
+	public static final String PC_BULK_UPLOAD_DB_INSERT_ERROR = "Failed to update database with program coordinator bulk upload file details.";
+	public static final String PC_BULK_UPLOAD_PROCESSING_ERROR = "Failed to process program coordinator bulk upload request.";
+	public static final String PC_BULK_UPLOAD_NOT_FOUND_ERROR = "No bulk upload request found for the given identifier.";
+	public static final String PC_BULK_UPLOAD_MANDATORY_VALUE_MISSING_ERROR = "Missing mandatory value(s): Registered Name, Registered Email ID, Phone Number and/or Trainer Type.";
+	public static final String PC_BULK_UPLOAD_DUPLICATE_EMAIL_ERROR = "Duplicate email within the uploaded file.";
+	public static final String PC_BULK_UPLOAD_INVALID_FULL_NAME_ERROR = "Invalid Full Name.";
+	public static final String PC_BULK_UPLOAD_INVALID_EMAIL_ERROR = "Invalid Email format.";
+	public static final String PC_BULK_UPLOAD_INVALID_PHONE_ERROR = "Invalid Phone Number. Expecting a 10-digit number.";
+	public static final String PC_BULK_UPLOAD_INVALID_TRAINER_TYPE_ERROR = "Invalid Trainer Type.";
+	public static final String PC_BULK_UPLOAD_USER_NOT_REGISTERED_ERROR = "User is not registered.";
+	public static final String PC_BULK_UPLOAD_NAME_MISMATCH_ERROR = "Registered Name does not match the registered user's name.";
+	public static final String PC_BULK_UPLOAD_ALREADY_COORDINATOR_ERROR = "User is already assigned this Trainer Type on this programme.";
+	public static final String PC_BULK_UPLOAD_ROLE_CHANGE_NOT_ALLOWED_ERROR = "User already has a different Trainer Type on this programme; role changes are not supported via bulk upload.";
+	public static final String PC_BULK_UPLOAD_EXISTING_PC_CANNOT_BE_TRAINER_ERROR = "User is already a Program Coordinator on this programme and cannot be converted to a Trainer via bulk upload.";
+	public static final String PC_BULK_UPLOAD_SUBROLE_MISMATCH_ERROR = "User already holds a different Trainer Type; cannot be added with a mismatched Trainer Type via bulk upload.";
+	public static final String PC_BULK_UPLOAD_MULTIPLE_ACTIVE_ACCOUNTS_ERROR = "Multiple active accounts found for this user.";
+	public static final String PC_BULK_UPLOAD_EMAIL_PHONE_MISMATCH_ERROR = "Registered Email ID and Phone Number do not belong to the same account.";
+	public static final String PC_BULK_UPLOAD_NEW_USER_CREATED_NOTE = "User account created as no existing registration was found.";
+	public static final String PC_BULK_UPLOAD_USER_CREATE_FAILED_ERROR = "Failed to create a new user account.";
+	public static final String PC_BULK_UPLOAD_ROW_PROCESSING_ERROR = "Failed to process this row.";
+	public static final String PC_BULK_UPLOAD_ROLE_ASSIGN_FAILED_ERROR = "Failed to assign BP_PROGRAM_TRAINER role to user.";
+	public static final String PC_BULK_UPLOAD_TRAINER_TYPE_NOT_ALLOWED_FOR_PROGRAM_ERROR = "This Trainer Type is not permitted for bulk upload on this programme.";
+	public static final String BATCH_SETTINGS = "batchSettings";
+	public static final String COORDINATOR_TYPE = "coordinatorType";
+	public static final String ACTIVITIES = "activities";
+	public static final String MANAGE_OWN_BATCHES = "MANAGE_OWN_BATCHES";
+	public static final String PC_BULK_UPLOAD_PROFILE_UPDATE_FAILED_ERROR = "Failed to update user profile details.";
+
 	public static final String INVALID_STATUS =
 			"Status should be either 0 (remove) or 1 (add/update).";
 	public static final String TARGET_ORG_ID_KEY = "targetOrgId";
 	public static final String API_VERSION = "apiVersion";
 	public static final String USER_MIGRATE_V2 = "userMigrateV2";
+	public static final String KAFKA_EVENT_VERSION_KEY = "version";
+	public static final String EVENT_TYPE_EVENT_ATTENDED = "EVENT_ATTENDED";
+	public static final String EVENT_TYPE_RATING = "RATING";
+	public static final String EVENT_TYPE_VERIFIED_PROFILE = "VERIFIED_PROFILE";
+	public static final int KARMA_POINTS_EVENT_VERSION = 1;
+	public static final String EDATA = "edata";
+	public static final String API_KARMA_WALLET_REDEEM = "api.karma.wallet.redeem";
+	public static final String REQUEST_ID = "requestId";
+	public static final String POINTS_TO_CONVERT = "pointsToConvert";
+	public static final String POINTS_REDEMPTION = "POINTS_REDEMPTION";
+	public static final String POINTS_CONVERSION = "POINTS_CONVERSION";
+	public static final String PENDING_ENROLMENT_KEY_PREFIX = "pendingEnrolment";
+	public static final String PENDING_ENROLMENT_STATUS_PENDING = "Pending";
+	public static final String PROCESSING = "PROCESSING";
+	public static final String ACCEPTED = "ACCEPTED";
+	public static final String MONTHLY_CAP_EXCEEDED = "MONTHLY_CAP_EXCEEDED";
+	public static final String INSUFFICIENT_KARMA_POINTS = "INSUFFICIENT_KARMA_POINTS";
+	public static final String TRANSACTION_DATE_RANGE_EXCEEDED = "You can view history for up to the last 1 year only.";
+	public static final String REDEEM_REQUEST_IN_PROGRESS = "A redeem request is already in progress. Please wait a few seconds and try again.";
+	public static final String EVENT_EID = "eid";
+	public static final String EVENT_ETS = "ets";
+	public static final String EVENT_VERSION = "version";
+	public static final String OPERATION = "operation";
+	public static final String KARMA_COIN_CREDIT_EID = "KARMA_COIN_CREDIT";
+	public static final String CONVERSION_PERIOD = "conversionPeriod";
+	public static final String API_KARMA_WALLET_REDEEM_STATUS = "api.karma.wallet.redeem.status";
+	public static final String USER_KARMA_COIN_KEY = "user_karma_coin_key";
+	public static final String ADDINFO = "addinfo";
+	public static final String USER_KARMA_COIN_LOOKUP = "user_karma_coin_lookup";
+	public static final String IF_NOT_EXISTS = " IF NOT EXISTS";
+	public static final String ERROR_CODE_CAMEL = "errorCode";
+	public static final String ERROR_MESSAGE_CAMEL = "errorMessage";
+	public static final String REDEEM_REQUEST_NOT_FOUND = "Redeem request not found";
+	public static final String FAILED_TO_PROCESS_KARMA_COIN_REDEMPTION = "Failed to process karma coin redemption";
+	public static final String CONVERSION_REQUEST_IN_PROGRESS = "CONVERSION_REQUEST_IN_PROGRESS";
+	public static final String ONE = "1";
+	public static final String IN_PROGRESS = "IN_PROGRESS";
+	public static final String PIPE_SEPARATOR = "|";
+	public static final String TXN_STATUS_IN_PROGRESS = "IN_PROGRESS";
+
+	//smtToSltUpgrade job
+	public static final String CBATCH_INDEX = "course-batch";
+	public static final String FIELD_CREATED_BY = "createdBy";
+	public static final String FIELD_MENTORS = "mentors";
+	public static final String FIELD_CO_TRAINERS = "coTrainers";
+	public static final String FIELD_STATUS = "status";
+	public static final String FIELD_BATCH_ID = "batchId";
+	public static final String FIELD_ENROLMENT_COUNT = "enrolmentCount";
+	public static final int BATCH_STATUS_COMPLETED = 2;
+	public static final String FIELD_RAW_SUFFIX = ".raw";
+	public static final String PROFILE_DETAILS_BP_CO_TRAINER = "profileDetails.bpCoTrainer";
+	public static final String SCANNED_COUNT = "scannedCount";
+	public static final String UPGRADED_COUNT = "upgradedCount";
+	public static final String FAILED_COUNT = "failedCount";
+	public static final String EVENT_TYPE_ACBP_CLAIM = "ACBP_CLAIM";
 }
