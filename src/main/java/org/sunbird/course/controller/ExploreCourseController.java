@@ -1,7 +1,6 @@
 package org.sunbird.course.controller;
 
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,8 +23,13 @@ import org.sunbird.course.service.ExploreCourseService;
 @RestController
 public class ExploreCourseController {
 
-	@Autowired
-	ExploreCourseService courseService;
+	
+	private final ExploreCourseService courseService;
+
+	public ExploreCourseController(ExploreCourseService courseService) {
+
+		   this.courseService = courseService;
+	}
 
 	@GetMapping("/course/v1/explore")
 	public ResponseEntity<SBApiResponse> getPublicCourseList() {

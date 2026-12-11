@@ -11,7 +11,6 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -36,14 +35,19 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 @Service
 public class LatestCoursesAlertNotificationService {
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
+    private final NotificationUtil notificationUtil;
+    private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	NotificationUtil notificationUtil;
+public LatestCoursesAlertNotificationService(
+        CbExtServerProperties serverProperties,
+        NotificationUtil notificationUtil,
+        CassandraOperation cassandraOperation) {
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+    this.serverProperties = serverProperties;
+    this.notificationUtil = notificationUtil;
+    this.cassandraOperation = cassandraOperation;
+}
 
 	private static final CbExtLogger logger = new CbExtLogger(LatestCoursesAlertNotificationService.class.getName());
 
@@ -202,13 +206,12 @@ public class LatestCoursesAlertNotificationService {
 
 									if (MapUtils.isNotEmpty(personalDetails)) {
 										String email = (String) personalDetails.get(Constants.PRIMARY_EMAIL);
-										if (StringUtils.isNotBlank(email) && !excludeEmailList.contains(email)) {
-											if (!CollectionUtils
-													.isEmpty(serverProperties.getLatestCoursesAlertUserEmailList())
-													&& !serverProperties.getLatestCoursesAlertUserEmailList()
-															.contains(email))
-												emails.add(email);
-										}
+										if (StringUtils.isNotBlank(email) && !excludeEmailList.contains(email)
+												&& !CollectionUtils
+														.isEmpty(serverProperties.getLatestCoursesAlertUserEmailList())
+												&& !serverProperties.getLatestCoursesAlertUserEmailList()
+														.contains(email))
+											emails.add(email);
 									}
 								}
 							}

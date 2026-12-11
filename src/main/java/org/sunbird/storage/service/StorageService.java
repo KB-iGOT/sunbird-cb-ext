@@ -9,8 +9,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.common.model.SBApiResponse;
 
-import javax.validation.Valid;
-
 public interface StorageService {
 	public SBApiResponse uploadFile(MultipartFile file, String containerName) throws IOException;
 

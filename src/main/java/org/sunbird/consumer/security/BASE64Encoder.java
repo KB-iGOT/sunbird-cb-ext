@@ -38,12 +38,13 @@ public class BASE64Encoder extends CharacterEncoder {
    */
   protected void encodeAtom(OutputStream outStream, byte data[], int offset, int len)
       throws IOException {
-    byte a, b, c;
+    byte a;
+    byte b;
+    byte c;
 
     if (len == 1) {
       a = data[offset];
       b = 0;
-      c = 0;
       outStream.write(pem_array[(a >>> 2) & 0x3F]);
       outStream.write(pem_array[((a << 4) & 0x30) + ((b >>> 4) & 0xf)]);
       outStream.write('=');

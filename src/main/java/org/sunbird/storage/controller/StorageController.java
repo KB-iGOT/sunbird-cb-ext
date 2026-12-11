@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.util.Map;
 
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -22,11 +21,14 @@ import javax.validation.Valid;
 @RequestMapping("/storage")
 public class StorageController {
 
-	@Autowired
 	StorageService storageService;
-	
-	@Autowired
+
 	CbExtServerProperties serverConfig;
+
+	public StorageController(StorageService storageService, CbExtServerProperties serverConfig) {
+		this.storageService = storageService;
+		this.serverConfig = serverConfig;
+	}
 
 	@PostMapping("/upload")
 	public ResponseEntity<?> upload(@RequestParam(value = "file", required = true) MultipartFile multipartFile)

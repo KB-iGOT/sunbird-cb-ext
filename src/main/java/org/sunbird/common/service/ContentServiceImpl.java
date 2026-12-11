@@ -6,7 +6,6 @@ import java.util.*;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.codehaus.plexus.util.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -28,25 +27,32 @@ import static java.util.Objects.nonNull;
 @Service
 public class ContentServiceImpl implements ContentService {
 
+	private static final String REQUEST_KEY = "request";
+
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CbExtServerProperties serverConfig;
+    private final ObjectMapper mapper;
+    private final RedisCacheMgr redisCacheMgr;
+    private final DataCacheMgr dataCacheMgr;
+    private final CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+public ContentServiceImpl(
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties serverConfig,
+        ObjectMapper mapper,
+        RedisCacheMgr redisCacheMgr,
+        DataCacheMgr dataCacheMgr,
+        CbExtServerProperties cbExtServerProperties) {
 
-	@Autowired
-	private ObjectMapper mapper;
-
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
-
-	@Autowired
-	DataCacheMgr dataCacheMgr;
-
-	@Autowired
-	CbExtServerProperties cbExtServerProperties;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.serverConfig = serverConfig;
+    this.mapper = mapper;
+    this.redisCacheMgr = redisCacheMgr;
+    this.dataCacheMgr = dataCacheMgr;
+    this.cbExtServerProperties = cbExtServerProperties;
+}
 
 	public SunbirdApiResp getHeirarchyResponse(String contentId) {
 		StringBuilder url = new StringBuilder();
@@ -92,7 +98,7 @@ public class ContentServiceImpl implements ContentService {
 		Map<String, Object> batch = new HashMap<>();
 		batch.put("active", true);
 		request.put("batch", batch);
-		requestBody.put("request", request);
+		requestBody.put(REQUEST_KEY, request);
 
 		for (String batchId : batchIdList) {
 			try {
@@ -134,7 +140,7 @@ public class ContentServiceImpl implements ContentService {
 		Map<String, Object> batch = new HashMap<>();
 		batch.put("active", true);
 		request.put("batch", batch);
-		requestBody.put("request", request);
+		requestBody.put(REQUEST_KEY, request);
 		try {
 			batch.put("batchId", batchId);
 			SunbirdApiResp response = mapper.convertValue(
@@ -178,7 +184,7 @@ public class ContentServiceImpl implements ContentService {
 		Map<String, Object> search = new HashMap<>();
 		search.put(Constants.IDENTIFIER, questionIdList);
 		request.put("search", search);
-		requestMap.put("request", request);
+		requestMap.put(REQUEST_KEY, request);
 
 		Map<String, String> headerValues = new HashMap<>();
 		headerValues.put(Constants.AUTH_TOKEN, serverConfig.getSbApiKey());
@@ -328,7 +334,7 @@ public class ContentServiceImpl implements ContentService {
 						for (Map<String, Object> content : contentList) {
 							String id = (String) content.get(Constants.IDENTIFIER);
 							if (!contentInfoMap.containsKey(id)) {
-								Map<String, String> contentInfo = new HashMap<String, String>();
+								Map<String, String> contentInfo = new HashMap<>();
 								contentInfo.put(Constants.COURSE_ID, id);
 								for (String field : fields) {
 									if (content.containsKey(field)) {
@@ -436,7 +442,7 @@ public class ContentServiceImpl implements ContentService {
 				responseData = readContent(contentId, fields);
 			} else {
 				try {
-					responseData = new HashMap<String, Object>();
+					responseData = new HashMap<>();
 					Map<String, Object> contentData = mapper.readValue(contentString,
 							new TypeReference<Map<String, Object>>() {
 							});

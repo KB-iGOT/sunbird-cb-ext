@@ -47,8 +47,8 @@ public class CbExtLogger {
 			logger.log(Level.ERROR, ow.writeValueAsString(message));
 		} catch (Exception e) {
 			logger.log(Level.ERROR,
-					"{\"event\":\"" + exception.getClass() + "\", \"message\":\"" + exception.getMessage()
-							+ "\", \"trace\":\"" + Throwables.getStackTraceAsString(exception) + "\"}");
+					"{\"event\":\"{}\", \"message\":\"{}\", \"trace\":\"{}\"}", exception.getClass(),
+					exception.getMessage(), Throwables.getStackTraceAsString(exception));
 		}
 	}
 	
@@ -68,8 +68,8 @@ public class CbExtLogger {
 			logger.log(Level.FATAL, ow.writeValueAsString(message));
 		} catch (Exception e) {
 			logger.log(Level.FATAL,
-					"{\"event\":\"" + exception.getClass() + "\", \"message\":\"" + exception.getMessage()
-							+ "\", \"trace\":\"" + Throwables.getStackTraceAsString(exception) + "\"}");
+					"{\"event\":\"{}\", \"message\":\"{}\", \"trace\":\"{}\"}", exception.getClass(),
+					exception.getMessage(), Throwables.getStackTraceAsString(exception));
 		}
 	}
 

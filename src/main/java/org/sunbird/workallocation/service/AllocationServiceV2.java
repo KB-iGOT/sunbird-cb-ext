@@ -23,7 +23,6 @@ import org.elasticsearch.search.sort.SortBuilders;
 import org.elasticsearch.search.sort.SortOrder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpEntity;
@@ -68,29 +67,23 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public class AllocationServiceV2 {
 
 	public static final String RESULT = "result";
-	@Autowired
-	private IndexerService indexerService;
+	public static final String WORK_ORDER_ID = "workorderId";
+	public static final String EXCEPTION_SAVING_WORK_ALLOCATION = "Exception occurred while saving the work allocation!!";
+	private final IndexerService indexerService;
 
-	@Autowired
-	private Validator validator;
+	private final Validator validator;
 
-	@Autowired
-	private AllocationService allocationService;
+	private final AllocationService allocationService;
 
-	@Autowired
-	private EnrichmentService enrichmentService;
+	private final EnrichmentService enrichmentService;
 
-	@Autowired
-	private RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	private PdfGeneratorService pdfGeneratorService;
+	private final PdfGeneratorService pdfGeneratorService;
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
-	private CbExtServerProperties cbExtServerProperties;
+	private final CbExtServerProperties cbExtServerProperties;
 
 	@Value("${workorder.index.name}")
 	public String workOrderIndex;
@@ -104,17 +97,31 @@ public class AllocationServiceV2 {
 	@Value("${workallocation.index.type}")
 	public String workAllocationIndexType;
 
-	@Autowired
-	Producer producer;
+	private final Producer producer;
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
 	ObjectMapper mapper = new ObjectMapper();
 
 	private Logger logger = LoggerFactory.getLogger(AllocationServiceV2.class);
 
 	final String[] includeFields = { "roleCompetencyList.competencyDetails" };
+
+	public AllocationServiceV2(IndexerService indexerService, Validator validator,
+			AllocationService allocationService, EnrichmentService enrichmentService, RestTemplate restTemplate,
+			PdfGeneratorService pdfGeneratorService, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+			CbExtServerProperties cbExtServerProperties, Producer producer, CassandraOperation cassandraOperation) {
+		this.indexerService = indexerService;
+		this.validator = validator;
+		this.allocationService = allocationService;
+		this.enrichmentService = enrichmentService;
+		this.restTemplate = restTemplate;
+		this.pdfGeneratorService = pdfGeneratorService;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.producer = producer;
+		this.cassandraOperation = cassandraOperation;
+	}
 
 	/**
 	 *
@@ -147,7 +154,7 @@ public class AllocationServiceV2 {
 			response.put(Constants.MESSAGE, Constants.FAILED);
 		}
 		HashMap<String, String> watEventData = new HashMap<>();
-		watEventData.put("workorderId", workOrder.getId());
+		watEventData.put(WORK_ORDER_ID, workOrder.getId());
 		producer.push(cbExtServerProperties.getKafkaTopicWatEvent(), watEventData);
 		HashMap<String, Object> data = new HashMap<>();
 		data.put("id", workOrder.getId());
@@ -191,7 +198,7 @@ public class AllocationServiceV2 {
 			throw new ApplicationLogicError("Exception occurred while updating the work order", ex);
 		}
 		HashMap<String, String> watEventData = new HashMap<>();
-		watEventData.put("workorderId", workOrder.getId());
+		watEventData.put(WORK_ORDER_ID, workOrder.getId());
 		producer.push(cbExtServerProperties.getKafkaTopicWatEvent(), watEventData);
 		Response response = new Response();
 		if (!ObjectUtils.isEmpty(restStatus)) {
@@ -255,11 +262,11 @@ public class AllocationServiceV2 {
 			indexerService.updateEntity(workOrderIndex, workOrderIndexType, workOrder.getId(),
 					mapper.convertValue(workOrder, Map.class));
 		} catch (Exception ex) {
-			logger.error("Exception occurred while saving the work allocation!!", ex);
-			throw new ApplicationLogicError("Exception occurred while saving the work allocation!!", ex);
+			logger.error(EXCEPTION_SAVING_WORK_ALLOCATION, ex);
+			throw new ApplicationLogicError(EXCEPTION_SAVING_WORK_ALLOCATION, ex);
 		}
 		HashMap<String, String> watEventData = new HashMap<>();
-		watEventData.put("workorderId", workAllocationDTO.getWorkOrderId());
+		watEventData.put(WORK_ORDER_ID, workAllocationDTO.getWorkOrderId());
 		producer.push(cbExtServerProperties.getKafkaTopicWatEvent(), watEventData);
 		Response response = new Response();
 		if (!ObjectUtils.isEmpty(restStatus)) {
@@ -320,11 +327,11 @@ public class AllocationServiceV2 {
 			indexerService.updateEntity(workOrderIndex, workOrderIndexType, workOrder.getId(),
 					mapper.convertValue(workOrder, Map.class));
 		} catch (Exception ex) {
-			logger.error("Exception occurred while saving the work allocation!!", ex);
-			throw new ApplicationLogicError("Exception occurred while saving the work allocation!!", ex);
+			logger.error(EXCEPTION_SAVING_WORK_ALLOCATION, ex);
+			throw new ApplicationLogicError(EXCEPTION_SAVING_WORK_ALLOCATION, ex);
 		}
 		HashMap<String, String> watEventData = new HashMap<>();
-		watEventData.put("workorderId", workAllocationDTO.getWorkOrderId());
+		watEventData.put(WORK_ORDER_ID, workAllocationDTO.getWorkOrderId());
 		producer.push(cbExtServerProperties.getKafkaTopicWatEvent(), watEventData);
 		Response response = new Response();
 		if (!ObjectUtils.isEmpty(restStatus)) {
@@ -472,13 +479,6 @@ public class AllocationServiceV2 {
 		return response;
 	}
 
-	private SearchResponse getSearchResponseForWorkOrder(List<String> workAllocationIds) throws IOException {
-		final BoolQueryBuilder query = QueryBuilders.boolQuery();
-		query.must(QueryBuilders.termsQuery("id.keyword", workAllocationIds));
-		SearchSourceBuilder sourceBuilder = new SearchSourceBuilder().query(query);
-		return indexerService.getEsResult(workAllocationIndex, workAllocationIndexType, sourceBuilder, ESIndexType.IGOT_ES);
-	}
-
 	private List<WorkAllocationDTOV2> getWorkAllocationListByIds(List<String> workAllocationIds) {
 		List<WorkAllocationDTOV2> workAllocationDTOV2List = new ArrayList<>();
 		if (!CollectionUtils.isEmpty(workAllocationIds)) {
@@ -551,7 +551,7 @@ public class AllocationServiceV2 {
 			response.put(Constants.MESSAGE, Constants.FAILED);
 		}
 		HashMap<String, String> watEventData = new HashMap<>();
-		watEventData.put("workorderId", workOrder.getId());
+		watEventData.put(WORK_ORDER_ID, workOrder.getId());
 		producer.push(cbExtServerProperties.getKafkaTopicWatEvent(), watEventData);
 		HashMap<String, Object> data = new HashMap<>();
 		data.put("id", workOrder.getId());
@@ -709,7 +709,7 @@ public class AllocationServiceV2 {
 			Map<String, Object> profileResponse = outboundRequestHandlerService.fetchResultUsingPost(builder.toString(),
 					request, headersValue);
 			if (profileResponse != null && "OK".equalsIgnoreCase((String) profileResponse.get("responseCode"))) {
-				Map<String, Object> map = (Map<String, Object>) profileResponse.get("result");
+				Map<String, Object> map = (Map<String, Object>) profileResponse.get(RESULT);
 				if (map.get("response") != null) {
 					Map<String, Object> profiles = (Map<String, Object>) map.get("response");
 					List<Map<String, Object>> userProfiles = (List<Map<String, Object>>) profiles.get("content");
@@ -766,7 +766,7 @@ public class AllocationServiceV2 {
 		if (!CollectionUtils.isEmpty(userWorkAllocationMappings)) {
 			List<String> workAllocationIds = userWorkAllocationMappings.stream().filter(
 					allocationDetails -> WorkAllocationConstants.PUBLISHED_STATUS.equals(allocationDetails.getStatus()))
-					.map(userWorkAllocationMapping -> userWorkAllocationMapping.getWorkAllocationId())
+					.map(UserWorkAllocationMappingModel::getWorkAllocationId)
 					.collect(Collectors.toList());
 			if (!CollectionUtils.isEmpty(workAllocationIds)) {
 				final BoolQueryBuilder query = QueryBuilders.boolQuery();
@@ -783,8 +783,8 @@ public class AllocationServiceV2 {
 								});
 						if (!CollectionUtils.isEmpty(roleCompetencies)) {
 							List<CompetencyDetails> competencyDetailsList = roleCompetencies.stream()
-									.map(roleCompetency -> roleCompetency.getCompetencyDetails())
-									.flatMap(competencyList -> competencyList.stream()).collect(Collectors.toList());
+									.map(RoleCompetency::getCompetencyDetails)
+									.flatMap(Collection::stream).collect(Collectors.toList());
 							competencyDetails.addAll(competencyDetailsList);
 						}
 					}

@@ -10,15 +10,12 @@ import java.util.Map;
 import java.util.UUID;
 
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
-import org.springframework.kafka.annotation.TopicPartition;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.sunbird.cassandra.utils.CassandraOperation;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.core.logger.CbExtLogger;
@@ -40,20 +37,20 @@ import com.fasterxml.jackson.databind.ser.impl.SimpleFilterProvider;
 @Service
 public class WATConsumer {
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
-	private CbExtServerProperties cbExtServerProperties;
+	private final Producer producer;
 
-	@Autowired
-	private Producer producer;
-
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
 	@Value("${kafka.topics.parent.telemetry.event}")
 	public String telemetryEventTopicName;
+
+	public WATConsumer(CbExtServerProperties cbExtServerProperties, Producer producer, CassandraOperation cassandraOperation) {
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.producer = producer;
+		this.cassandraOperation = cassandraOperation;
+	}
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
@@ -105,7 +102,6 @@ public class WATConsumer {
 				Event event = getTelemetryEvent(watObj);
 				logger.info("Posting WAT event to telemetry ...");
 				logger.info(mapper.writeValueAsString(event));
-				// postTelemetryEvent(event);
 				producer.push(telemetryEventTopicName, event);
 			}
 		} catch (IOException e) {
@@ -121,11 +117,6 @@ public class WATConsumer {
 		String writer = mapper1.writer(filters).writeValueAsString(watObj);
 		watObj = mapper1.readValue(writer, Map.class);
 		return watObj;
-	}
-
-	private void postTelemetryEvent(Event event) {
-		outboundRequestHandlerService.fetchResultUsingPost(
-				cbExtServerProperties.getTelemetryBaseUrl() + cbExtServerProperties.getTelemetryEndpoint(), event);
 	}
 
 	private Event getTelemetryEvent(Map<String, Object> watObject) {
@@ -165,7 +156,6 @@ public class WATConsumer {
 		objectData.setId((String) watObject.get("id"));
 		objectData.setType(WorkAllocationConstants.WORK_ORDER_ID_CONST);
 		event.setObject(objectData);
-		// event.setType(WorkAllocationConstants.EVENTS_NAME);
 		return event;
 	}
 

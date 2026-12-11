@@ -12,14 +12,12 @@ import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.ContentService;
@@ -46,6 +44,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	public static final String HTML = ".html";
 	public static final String UD_HTML_FOOTER_FILE_PATH = "ud_htmlFooterFilePath";
 	public static final String EXCEPTION_OCCURRED_WHILE_CREATING_THE_PDF = "Exception occurred while creating the pdf";
+	public static final String DEPT_ID = "deptId";
 	@Value("${html.store.path}")
 	public String htmlFolderPath;
 
@@ -61,26 +60,18 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	@Value("${domain.host.name}")
 	public String baseUrl;
 
-	@Autowired
-	private ObjectMapper mapper;
+	private final ObjectMapper mapper;
 
-	@Autowired
-	private RestTemplate restTemplate;
-
-	@Autowired
-	private AllocationServiceV2 allocationService;
+	private final AllocationServiceV2 allocationService;
 
 	static final String TEMPLATE_PATH = "templates/";
 
 	private Logger log = LoggerFactory.getLogger(PdfGeneratorServiceImpl.class);
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private final CbExtServerProperties serverProperties;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
 	@Value("${img.store.path}")
 	public String imgFolderPath;
@@ -88,8 +79,21 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	@Value("${self.enrolment.qr.base.url}")
 	public String selfEnrolQrBaseUrl;
 
-	@Autowired
-	private ContentService contentService;
+	private final ContentService contentService;
+
+	public PdfGeneratorServiceImpl(ObjectMapper mapper,
+									AllocationServiceV2 allocationService,
+									CassandraOperation cassandraOperation,
+									CbExtServerProperties serverProperties,
+									OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+									ContentService contentService) {
+		this.mapper = mapper;
+		this.allocationService = allocationService;
+		this.cassandraOperation = cassandraOperation;
+		this.serverProperties = serverProperties;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.contentService = contentService;
+	}
 
 	public byte[] generatePdf(PdfGeneratorRequest request) throws Exception {
 		if (StringUtils.isEmpty(request.getTemplateId())) {
@@ -97,7 +101,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		}
 		String footerTemplateName = "templates/pdf-draft-footer.html";
 		Map<String, Object> headerDetails = new HashMap<>();
-		String deptId = (String) request.getTagValuePair().get("deptId");
+		String deptId = (String) request.getTagValuePair().get(DEPT_ID);
 		headerDetails.put(DEPT_NAME, request.getTagValuePair().get(DEPT_NAME));
 		headerDetails.put(DEPT_IMG_URL, request.getTagValuePair().get(DEPT_IMG_URL));
 		String headerMessage = readVm("pdf-header.vm", headerDetails);
@@ -113,7 +117,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		InputStream inputStream = getClass().getClassLoader().getResourceAsStream(footerTemplateName);
 
 		byte[] buffer = new byte[inputStream.available()];
-		inputStream.read(buffer);
+		IOUtils.readFully(inputStream, buffer);
 
 		File htmlFooterPath = new File("/tmp/" + deptId + "pdf-draft-footer.html");
 		try(OutputStream outStream = new FileOutputStream(htmlFooterPath)){
@@ -130,7 +134,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		File file = new File(pdfFilePath);
 		byte[] bytes = new byte[(int) file.length()];
 		try (FileInputStream fis = new FileInputStream(file)) {
-			fis.read(bytes);
+			IOUtils.readFully(fis, bytes);
 		}
 		return bytes;
 	}
@@ -142,7 +146,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 			File file = new File(pdfFilePath);
 			byte[] bytes = new byte[(int) file.length()];
 			try (FileInputStream fis = new FileInputStream(file)) {
-				fis.read(bytes);
+				IOUtils.readFully(fis, bytes);
 			}
 			return bytes;
 
@@ -177,12 +181,12 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		workOrder.put("printedTime", printedTime);
 		String status = (String) workOrder.get("status");
 		String deptId = "";
-		if(workOrder.get("deptId") instanceof Integer){
-			deptId = String.valueOf(workOrder.get("deptId"));
+		if(workOrder.get(DEPT_ID) instanceof Integer){
+			deptId = String.valueOf(workOrder.get(DEPT_ID));
 		}
-		else if(workOrder.get("deptId") instanceof String)
+		else if(workOrder.get(DEPT_ID) instanceof String)
 		{
-			deptId = (String)workOrder.get("deptId");
+			deptId = (String)workOrder.get(DEPT_ID);
 		}
 		String templateName = null;
 		String footerTemplateName = null;
@@ -219,7 +223,6 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 			log.error("Exception occurred while loading the default department logo");
 		}
 		headerDetails.put(DEPT_NAME,  workOrder.get(DEPT_NAME));
-//		headerDetails.put("deptImgUrl",  (String) workOrder.get("deptImgUrl"));
 		String headerMessage = readVm("pdf-header.vm", headerDetails);
 		String headerHtmlFilePath = createHTMLFile("pdf-header", headerMessage);
 
@@ -233,7 +236,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		InputStream inputStream = getClass().getClassLoader().getResourceAsStream(footerTemplateName);
 
 		byte[] buffer = new byte[inputStream.available()];
-		inputStream.read(buffer);
+		IOUtils.readFully(inputStream, buffer);
 
 		File htmlFooterPath = new File("/tmp/" + deptId + "pdf-draft-footer.html");
 		try(OutputStream outStream = new FileOutputStream(htmlFooterPath)){
@@ -376,7 +379,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 					log.info("Writing the pdf file {}", line);
 				}
 			} catch (IOException e) {
-				log.error("Exception occurred while writing the pdf file {}", e);
+				log.error("Exception occurred while writing the pdf file", e);
 			} finally {
 				if (brCleanUp != null) {
 					brCleanUp.close();
@@ -499,7 +502,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		File file = new File(pdfFilePath);
 		byte[] bytes = new byte[(int) file.length()];
 		try (FileInputStream fis = new FileInputStream(file)) {
-			fis.read(bytes);
+			IOUtils.readFully(fis, bytes);
 		}
 		return bytes;
 	}
@@ -550,10 +553,9 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 		filters.put(Constants.IDENTIFIER, courseId);
 		req.put(Constants.FILTERS, filters);
 		reqBody.put(Constants.REQUEST, req);
-		Map<String, Object> compositeSearchRes = outboundRequestHandlerService.fetchResultUsingPost(
+		return outboundRequestHandlerService.fetchResultUsingPost(
 				serverProperties.getKmBaseHost() + serverProperties.getKmCompositeSearchPath(), reqBody,
 				headers);
-		return compositeSearchRes;
 	}
 
 	public File generatePdfV2(HashMap<String, HashMap<String, String>> pdfDetails, HashMap<String, HashMap> params) throws IOException {
@@ -642,7 +644,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 					log.info("Writing the png file {}", line);
 				}
 			} catch (IOException e) {
-				log.error("Exception occurred while writing the png file {}", e);
+				log.error("Exception occurred while writing the png file", e);
 			} finally {
 				if (brCleanUp != null) {
 					brCleanUp.close();
@@ -703,7 +705,7 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 					log.info("Writing the jpg file {}", line);
 				}
 			} catch (IOException e) {
-				log.error("Exception occurred while writing the png file {}", e);
+				log.error("Exception occurred while writing the png file", e);
 			} finally {
 				if (brCleanUp != null) {
 					brCleanUp.close();

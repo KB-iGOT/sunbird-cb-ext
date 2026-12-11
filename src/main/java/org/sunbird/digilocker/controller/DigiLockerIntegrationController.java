@@ -1,6 +1,5 @@
 package org.sunbird.digilocker.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -12,8 +11,11 @@ import org.sunbird.digilocker.service.DigiLockerIntegrationService;
 @RestController
 @RequestMapping("digilocker")
 public class DigiLockerIntegrationController {
-    @Autowired
-    DigiLockerIntegrationService digiLockerIntegrationService;
+    final DigiLockerIntegrationService digiLockerIntegrationService;
+
+    public DigiLockerIntegrationController(DigiLockerIntegrationService digiLockerIntegrationService) {
+        this.digiLockerIntegrationService = digiLockerIntegrationService;
+    }
 
     @PostMapping(value = "/v1/retrieveURI", consumes = MediaType.APPLICATION_XML_VALUE, produces = MediaType.APPLICATION_XML_VALUE)
     public @ResponseBody ResponseEntity<PullURIResponse> getURIRequestV1(@RequestHeader(value= Constants.X_DIGILOCKER_HMAC) String digiLockerHmac, @RequestBody String requestBody) {

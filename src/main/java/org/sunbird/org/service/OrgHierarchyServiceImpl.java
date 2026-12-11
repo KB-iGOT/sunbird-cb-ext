@@ -1,6 +1,5 @@
 package org.sunbird.org.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.*;
@@ -8,7 +7,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -17,10 +15,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -45,53 +41,55 @@ import java.util.*;
 @Service
 public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
+    private static final String ATTACHMENT_FILENAME_PREFIX = "attachment; filename=\"";
+
     private final Logger logger = LoggerFactory.getLogger(OrgHierarchyServiceImpl.class);
 
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final ExcelUtil excelUtil;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final FrameworkUtil frameworkUtil;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    ExcelUtil excelUtil;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    FrameworkUtil frameworkUtil;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired AccessTokenValidator accessTokenValidator;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
-
-    @Autowired
-    Producer kafkaProducer;
-
-    @Autowired
-    private UserUtilityService userUtilityService;
-
+    public OrgHierarchyServiceImpl(CbExtServerProperties serverProperties,
+            ExcelUtil excelUtil,
+            FrameworkUtil frameworkUtil,
+            AccessTokenValidator accessTokenValidator,
+            StorageServiceImpl storageService,
+            CassandraOperation cassandraOperation,
+            Producer kafkaProducer,
+            UserUtilityService userUtilityService) {
+        this.serverProperties = serverProperties;
+        this.excelUtil = excelUtil;
+        this.frameworkUtil = frameworkUtil;
+        this.accessTokenValidator = accessTokenValidator;
+        this.storageService = storageService;
+        this.cassandraOperation = cassandraOperation;
+        this.kafkaProducer = kafkaProducer;
+        this.userUtilityService = userUtilityService;
+    }
 
     @Override
     public ResponseEntity<ByteArrayResource> bulkUploadOrganisationMapping(String rootOrgId, String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             Sheet referenceSheetCompetency = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadOrgHierarchyReferenceWorkSpaceName()));
             Sheet orgDesignationMasterSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadOrgHierarchyMasterDesignationWorkSpaceName()));
             List<Map<String, Object>> categoryList = frameworkUtil.populateDataFromFrameworkTerm(frameworkId);
             String[] referenceSheetHeaders = categoryList.stream()
                     .map(cat -> (String) cat.get(Constants.CODE))
-                    .filter(code -> code != null)
+                    .filter(Objects::nonNull)
                     .toArray(String[]::new);
             excelUtil.createHeaderRowForYourWorkBook(referenceSheetCompetency, referenceSheetHeaders);
             excelUtil.createHeaderRow(orgDesignationMasterSheet, serverProperties.getBulkUploadOrgHierarchyMasterDataHeaders());
@@ -114,13 +112,11 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
 
-            workbook.close();
-
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
 
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
 
             return ResponseEntity.ok()
                     .headers(headers)
@@ -136,14 +132,13 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
     @Override
     public ResponseEntity<ByteArrayResource> exportOrgHierarchyToExcel(String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             Sheet referenceSheetCompetency = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadOrgHierarchyReferenceWorkSpaceName()));
             List<Map<String, Object>> categoryList = frameworkUtil.populateDataFromFrameworkTerm(frameworkId);
             String[] referenceSheetHeaders = categoryList.stream()
                     .map(cat -> (String) cat.get(Constants.CODE))
-                    .filter(code -> code != null)
+                    .filter(Objects::nonNull)
                     .toArray(String[]::new);
             excelUtil.createHeaderRowForYourWorkBook(referenceSheetCompetency, referenceSheetHeaders);
 
@@ -157,13 +152,11 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
 
-            workbook.close();
-
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
 
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + serverProperties.getOrgHierarchyBulkUploadFileName() + "\"");
 
             return ResponseEntity.ok()
                     .headers(headers)
@@ -203,7 +196,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getOrgHierarchyBulkUploadContainerName());
             if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
                 setErrorData(response, String.format("Failed to upload file. Error: %s",
-                        (String) uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
+                        uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
 
@@ -233,7 +226,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             kafkaProducer.pushWithKey(serverProperties.getOrgHierarchyBulkUploadTopic(), uploadedFile, rootOrgId);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process Org competency Designation bulk upload request. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to process Org competency Designation bulk upload request. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -260,7 +253,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             Path tmpPath = Paths.get(Constants.LOCAL_BASE_PATH + fileName);
             ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(tmpPath));
             HttpHeaders headers = new HttpHeaders();
-            headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+            headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
             return ResponseEntity.ok()
                     .headers(headers)
                     .contentLength(tmpPath.toFile().length())
@@ -273,10 +266,19 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
+                // ignore: best-effort cleanup of the downloaded temp file
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
         }
     }
 
@@ -296,7 +298,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
                 return response;
             }
             if (!validateUserOrgId(rootOrgId, userId)) {
-                logger.error("User is not authorized to get the fileInfo for other org: " + rootOrgId + ", request orgId " + orgId);
+                logger.error("User is not authorized to get the fileInfo for other org: {}, request orgId {}", rootOrgId, orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized to get the fileInfo for other org");
                 response.setResponseCode(HttpStatus.UNAUTHORIZED);
@@ -310,7 +312,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get user bulk upload request status. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to get user bulk upload request status. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }

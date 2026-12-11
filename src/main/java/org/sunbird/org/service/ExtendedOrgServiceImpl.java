@@ -12,7 +12,6 @@ import org.elasticsearch.search.SearchHit;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -46,23 +45,20 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
     private final IndexerService indexerService;
     private final CbExtServerProperties serverConfig;
 
-    @Autowired
-    private RedisCacheMgr redisCacheMgr;
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundService;
-    @Autowired
-    CbExtServerProperties configProperties;
-    @Autowired
-    OrgHierarchyRepository orgRepository;
-    @Autowired
-    KafkaProducer kafkaProducer;
+    private final RedisCacheMgr redisCacheMgr;
+    final OutboundRequestHandlerServiceImpl outboundService;
+    final CbExtServerProperties configProperties;
+    final OrgHierarchyRepository orgRepository;
+    final KafkaProducer kafkaProducer;
     ObjectMapper objectMapper = new ObjectMapper();
     private final Logger logger = LoggerFactory.getLogger(getClass().getName());
     @Value("${kafka.topics.org.hierarchy.framework.new.org.event}")
     private String kafkaTopicCreateHierarchyFramework;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    final CassandraOperation cassandraOperation;
+
+    private static final String FAILED_TO_CREATE_ORG_MSG = "Failed to create organisation in Sunbird.";
+    private static final String ORG_ID_MISSING_MSG = "Organization ID is missing";
 
     @SuppressWarnings("unchecked")
     @Override
@@ -92,7 +88,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
                 fetchStateOrMinistryDetails(request);
                 orgId = createOrgInSunbird(request, (String) requestData.get(Constants.CHANNEL), userToken);
                 if (StringUtils.isBlank(orgId)) {
-                    response.getParams().setErrmsg("Failed to create organisation in Sunbird.");
+                    response.getParams().setErrmsg(FAILED_TO_CREATE_ORG_MSG);
                     response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
                     return response;
                 }
@@ -113,7 +109,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
                         requestData.put(Constants.CHANNEL, channelName);
                         orgId = createOrgInSunbird(request, (String) requestData.get(Constants.CHANNEL), userToken);
                         if (StringUtils.isBlank(orgId)) {
-                            response.getParams().setErrmsg("Failed to create organisation in Sunbird.");
+                            response.getParams().setErrmsg(FAILED_TO_CREATE_ORG_MSG);
                             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
                             return response;
                         }
@@ -195,7 +191,9 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
                 }
                 if (!StringUtils.isEmpty((String) requestData.get(Constants.MAP_ID))) {
                     ObjectMapper om = new ObjectMapper();
-                    logger.info("Need to update the record here... " + om.writeValueAsString(updateRequest));
+                    if (logger.isInfoEnabled()) {
+                        logger.info("Need to update the record here... {}", om.writeValueAsString(updateRequest));
+                    }
                     if (ObjectUtils.isEmpty(updateRequest.get(Constants.SB_ROOT_ORG_ID))) {
                         orgRepository.updateOrgIdForChannel(channelName, (String) updateRequest.get(Constants.SB_ORG_ID));
                     } else {
@@ -316,7 +314,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
                     response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
                 }
             } else {
-                Map<String, Object> responseMap = new HashMap<String, Object>();
+                Map<String, Object> responseMap = new HashMap<>();
                 responseMap.put(Constants.COUNT, 0);
                 responseMap.put(Constants.CONTENT, Collections.EMPTY_LIST);
                 response.put(Constants.RESPONSE, responseMap);
@@ -345,10 +343,9 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
         String orgType = (String) requestData.get(Constants.ORGANIZATION_TYPE);
         if (StringUtils.isEmpty(orgType)) {
             params.add(Constants.ORGANIZATION_TYPE);
-        } else if (!Constants.STATE.equalsIgnoreCase(orgType) && !Constants.MINISTRY.equalsIgnoreCase(orgType)) {
-            if (StringUtils.isEmpty((String) requestData.get(Constants.PARENT_MAP_ID))) {
-                params.add(Constants.PARENT_MAP_ID);
-            }
+        } else if (!Constants.STATE.equalsIgnoreCase(orgType) && !Constants.MINISTRY.equalsIgnoreCase(orgType)
+                && StringUtils.isEmpty((String) requestData.get(Constants.PARENT_MAP_ID))) {
+            params.add(Constants.PARENT_MAP_ID);
         }
 
         if (StringUtils.isEmpty((String) requestData.get(Constants.ORGANIZATION_SUB_TYPE))) {
@@ -448,7 +445,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
         Map<String, Object> apiResponse = outboundService.fetchResultUsingPost(url, request, headers);
         if (Constants.OK.equalsIgnoreCase((String) apiResponse.get(Constants.RESPONSE_CODE))) {
             Map<String, Object> result = (Map<String, Object>) apiResponse.get(Constants.RESULT);
-            logger.info(String.format("Org onboarded successfully for Name: %s, with orgId: %s", channel, result.get(Constants.ORGANIZATION_ID)));
+            logger.info("Org onboarded successfully for Name: {}, with orgId: {}", channel, result.get(Constants.ORGANIZATION_ID));
             return (String) result.get(Constants.ORGANIZATION_ID);
         }
         Map<String, Object> params = (Map<String, Object>) apiResponse.get(Constants.PARAMS);
@@ -518,13 +515,13 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
                         }
                         orgRepository.save(existingDBRecord);
                     } else {
-                        logger.error(String.format("Failed to update rootOrg details. RootOrg is already available in DB record. Existing: %s, NewValue: %s", existingDBRecord.getSbOrgId(), orgId));
+                        logger.error("Failed to update rootOrg details. RootOrg is already available in DB record. Existing: {}, NewValue: {}", existingDBRecord.getSbOrgId(), orgId);
                     }
                 }
                 response.getResult().put(Constants.ORGANIZATION_ID, orgId);
                 response.getResult().put(Constants.RESPONSE, Constants.SUCCESS);
             } else {
-                response.getParams().setErrmsg("Failed to create organisation in Sunbird.");
+                response.getParams().setErrmsg(FAILED_TO_CREATE_ORG_MSG);
                 response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
             }
         } catch (Exception e) {
@@ -539,7 +536,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
     private String createMapId(Map<String, Object> requestData) {
         List<OrgHierarchy> existingOrgList = null;
         String prefix = StringUtils.EMPTY;
-        String mapIdNew = StringUtils.EMPTY;
+        String mapIdNew;
         String orgType = (String) requestData.get(Constants.ORGANIZATION_TYPE);
         if (!Constants.STATE.equalsIgnoreCase(orgType) && !Constants.MINISTRY.equalsIgnoreCase(orgType)) {
             String orgSubType = (String) requestData.get(Constants.ORGANIZATION_SUB_TYPE);
@@ -669,15 +666,15 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
     public SBApiResponse orgExtSearchV2(Map<String, Object> request) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_ORG_HIERACHY_SEARCH);
         try {
-            Map<String, Object> searchFilters = new HashMap<String, Object>();
+            Map<String, Object> searchFilters = new HashMap<>();
             String errMsg = validateSearchRequest(request, searchFilters);
             if (StringUtils.isNotBlank(errMsg)) {
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
                 response.getParams().setErrmsg(errMsg);
                 return response;
             }
-            List<OrgHierarchyInfo> orgInfoList = new ArrayList<OrgHierarchyInfo>();
-            List<OrgHierarchy> orgList = Collections.emptyList();
+            List<OrgHierarchyInfo> orgInfoList = new ArrayList<>();
+            List<OrgHierarchy> orgList;
             if (searchFilters.containsKey(Constants.IDENTIFIER)) {
                 orgList = orgRepository.findAllBySbOrgId((List<String>) searchFilters.get(Constants.IDENTIFIER));
             } else {
@@ -687,13 +684,13 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
             List<String> parentTypeList = new ArrayList<String>();
             checkParentType(parentTypeList, parentTypeValue);
             if (CollectionUtils.isEmpty(orgList)) {
-                orgList = Collections.emptyList();
+                // No matching org found - orgInfoList remains empty.
             } else if (parentTypeList.isEmpty()) {
                 for (OrgHierarchy org : orgList) {
                     orgInfoList.add(org.toOrgInfo());
                 }
             } else {
-                Set<String> l1MapIdSet = orgList.stream().map(OrgHierarchy::getL1MapId).filter(l1MapId -> Objects.nonNull(l1MapId)).collect(Collectors.toSet());
+                Set<String> l1MapIdSet = orgList.stream().map(OrgHierarchy::getL1MapId).filter(Objects::nonNull).collect(Collectors.toSet());
 
                 List<OrgHierarchy> parentList = orgRepository.searchOrgForL1MapId(l1MapIdSet);
                 Map<String, OrgHierarchy> parentListMap = parentList.stream().collect(Collectors.toMap(OrgHierarchy::getMapId, orgHierarchy -> orgHierarchy));
@@ -777,7 +774,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
             Object parentTypeValue = filters.get(Constants.PARENT_TYPE);
             if (parentTypeValue instanceof List<?>) {
                 List<?> parentTypeList = (List<?>) parentTypeValue;
-                if (!parentTypeList.isEmpty() && !(parentTypeList.size() == 1 && "".equals(parentTypeList.get(0))) && parentTypeList.stream().allMatch(item -> item instanceof String)) {
+                if (!parentTypeList.isEmpty() && !(parentTypeList.size() == 1 && "".equals(parentTypeList.get(0))) && parentTypeList.stream().allMatch(String.class::isInstance)) {
                     searchFilters.put(Constants.PARENT_TYPE, parentTypeList);
                 } else {
                     errMsg = "ParentType is empty in search request";
@@ -812,7 +809,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
             return channelName;
         }
         List<OrgHierarchy> parentList = orgRepository.findAllByMapId(parentMapId);
-        if (!ObjectUtils.isEmpty(parentList) && parentList.size() > 0) {
+        if (!ObjectUtils.isEmpty(parentList) && !parentList.isEmpty()) {
             OrgHierarchy parent = parentList.get(0);
             if (!Constants.SPV.equalsIgnoreCase(parent.getParentMapId())) {
                 prepareChannelName(parent.getParentMapId(), requestData);
@@ -847,8 +844,8 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
             String orgId = checkOrgExist(parentOrg.getChannel(), StringUtils.EMPTY);
 
             if (StringUtils.isEmpty(orgId)) {
-                Map<String, Object> request = new HashMap<String, Object>();
-                Map<String, Object> requestBody = new HashMap<String, Object>();
+                Map<String, Object> request = new HashMap<>();
+                Map<String, Object> requestBody = new HashMap<>();
 
                 requestBody.put(Constants.ORG_NAME, parentOrg.getOrgName());
                 requestBody.put(Constants.CHANNEL, parentOrg.getChannel());
@@ -931,24 +928,24 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
         String sborgsubtype = "";
         if (CollectionUtils.isNotEmpty(orgHierarchyList) && orgHierarchyList.get(0) != null) {
             sborgsubtype = orgHierarchyList.get(0).getSbOrgSubType();
-            logger.info("ExtendedOrgServiceImpl::update::SbOrgType: " + sborgsubtype + " for the organization" + orgRequest.get(Constants.ORG_ID));
+            logger.info("ExtendedOrgServiceImpl::update::SbOrgType: {} for the organization{}", sborgsubtype, orgRequest.get(Constants.ORG_ID));
         }
         if (Constants.BOARD.equalsIgnoreCase(sborgsubtype)) {
-            logger.info("ExtendedOrgServiceImpl::update:: Updating the board details for organization:" + orgRequest.get(Constants.ORG_ID));
+            logger.info("ExtendedOrgServiceImpl::update:: Updating the board details for organization:{}", orgRequest.get(Constants.ORG_ID));
             orgRepository.updateOrgNameBySbOrgId((String) orgRequest.get(Constants.ORG_ID), (String) orgRequest.get(Constants.ORG_NAME));
             OrgHierarchyInfo orgHierarchyInfo = new OrgHierarchyInfo();
             orgHierarchyInfo.setOrgName((String) orgRequest.get(Constants.ORG_NAME));
             orgHierarchyInfo.setSbOrgId((String) orgRequest.get(Constants.ORG_ID));
             Map<String, Object> orgDataUpdateResonse = updateOrgDetailsToDB(userToken, orgHierarchyInfo, orgRequest);
             if (MapUtils.isEmpty(orgDataUpdateResonse) || !orgDataUpdateResonse.get(Constants.RESPONSE_CODE).equals(Constants.OK)) {
-                logger.info("ExtendedOrgServiceImpl::update::Failed to update Org details for organization: " + orgHierarchyInfo.getSbOrgId());
+                logger.info("ExtendedOrgServiceImpl::update::Failed to update Org details for organization: {}", orgHierarchyInfo.getSbOrgId());
                 setInternalServerError(outgoingResponse, "Error while updating the organization details");
             } else {
                 populateSuccessResponse(outgoingResponse);
             }
         } else {
             Map<String, Object> result = new HashMap<>();
-            logger.info("ExtendedOrgServiceImpl::update:: SbOrgType is not 'board' for the organization:" + orgRequest.get(Constants.ORG_ID));
+            logger.info("ExtendedOrgServiceImpl::update:: SbOrgType is not 'board' for the organization:{}", orgRequest.get(Constants.ORG_ID));
             result.put(Constants.SB_SUB_ORG_TYPE, "Updating ministry,state or department is not allowed");
             outgoingResponse.getResult().putAll(result);
             outgoingResponse.getParams().setStatus(Constants.OK);
@@ -967,9 +964,9 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
     private String validateRequestFields(Map<String, Object> request, SBApiResponse response) {
         if (StringUtils.isBlank(MapUtils.getString(request, Constants.ORG_ID))) {
             response.getParams().setStatus(Constants.FAILED);
-            response.getParams().setErrmsg("Organization ID is missing");
+            response.getParams().setErrmsg(ORG_ID_MISSING_MSG);
             response.setResponseCode(HttpStatus.BAD_REQUEST);
-            return "Organization ID is missing";
+            return ORG_ID_MISSING_MSG;
         }
         if (StringUtils.isBlank(MapUtils.getString(request, Constants.ORG_NAME))) {
             response.getParams().setStatus(Constants.FAILED);
@@ -990,7 +987,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
      * @return the result of the update operation
      */
     private Map<String, Object> updateOrgDetailsToDB(String authUserToken, OrgHierarchyInfo orgHierarchyInfo, Map<String, Object> orgRequest) {
-        logger.info("ExtendedOrgServiceImpl::updateOrgDetailsToDB:Updating the Org details for the organization." + orgHierarchyInfo.getSbOrgId());
+        logger.info("ExtendedOrgServiceImpl::updateOrgDetailsToDB:Updating the Org details for the organization.{}", orgHierarchyInfo.getSbOrgId());
         Map<String, Object> request = new HashMap<>();
         Map<String, Object> updateRequest = new HashMap<>();
         Map<String, String> headerValues = new HashMap<>();
@@ -1064,7 +1061,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
     private void fetchStateOrMinistryDetails(Map<String, Object> requestBody) {
         Map<String, Object> request = (Map<String, Object>) requestBody.get(Constants.REQUEST);
         if (Constants.BOARD.equalsIgnoreCase((String) request.get(Constants.ORGANIZATION_SUB_TYPE))) {
-            logger.info("ExtendedOrgServiceImpl::fetchStateOrMinistryDetails:Fetching the state or ministry details based on the parent map ID." + request.get("parentMapId"));
+            logger.info("ExtendedOrgServiceImpl::fetchStateOrMinistryDetails:Fetching the state or ministry details based on the parent map ID.{}", request.get("parentMapId"));
             OrgHierarchy deptOrgDetails = orgRepository.findByMapId((String) request.get(Constants.PARENT_MAP_ID));
             if (deptOrgDetails != null) {
                 if (StringUtils.isNotEmpty(deptOrgDetails.getOrgName()) && "department".equalsIgnoreCase(deptOrgDetails.getSbOrgSubType())) {
@@ -1124,7 +1121,7 @@ public class ExtendedOrgServiceImpl implements ExtendedOrgService {
         String errMsg = "";
         String orgId = MapUtils.getString(request, Constants.ORG_ID);
         if (StringUtils.isBlank(orgId)) {
-            errMsg = "Organization ID is missing";
+            errMsg = ORG_ID_MISSING_MSG;
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(errMsg);
             response.setResponseCode(HttpStatus.BAD_REQUEST);

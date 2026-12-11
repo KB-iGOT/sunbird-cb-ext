@@ -10,11 +10,9 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.velocity.VelocityContext;
 import org.apache.velocity.app.VelocityEngine;
 import org.jboss.resteasy.spi.ApplicationException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
-import org.springframework.web.client.RestTemplate;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.Config;
 import org.sunbird.common.model.NotificationRequest;
@@ -37,26 +35,26 @@ public class UpdateContentProgressConsumer {
 
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundReqService;
+    private final OutboundRequestHandlerServiceImpl outboundReqService;
 
-    @Autowired
-    private CbExtServerProperties cbExtServerProperties;
+    private final CbExtServerProperties cbExtServerProperties;
 
     private ObjectMapper mapper = new ObjectMapper();
 
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final PropertiesConfig configuration;
 
-    @Autowired
-    PropertiesConfig configuration;
-
-    @Autowired
-    private RestTemplate restTemplate;
+    public UpdateContentProgressConsumer(OutboundRequestHandlerServiceImpl outboundReqService,
+                                          CbExtServerProperties cbExtServerProperties,
+                                          CassandraOperation cassandraOperation,
+                                          PropertiesConfig configuration) {
+        this.outboundReqService = outboundReqService;
+        this.cbExtServerProperties = cbExtServerProperties;
+        this.cassandraOperation = cassandraOperation;
+        this.configuration = configuration;
+    }
 
     private static final String BLENDED_PROGRAM_TAG = "#blended_program_name";
 
@@ -69,6 +67,8 @@ public class UpdateContentProgressConsumer {
     private static final String SESSOION_END_TIME= "#session_end_time";
 
     private static final String ATTENDANCE_TAG = "#attendance";
+
+    private static final String REQUEST_KEY = "request";
 
 
     @KafkaListener(topics = "${kafka.topic.update.content.progress}", groupId = "${kafka.topic.update.content.progress.group}")
@@ -105,7 +105,7 @@ public class UpdateContentProgressConsumer {
                 String userId = (String) learnerInfo.get(Constants.USER_ID);
                 mailNotificationDetails.put(Constants.USER_ID, userId);
                 req = new HashMap<>();
-                req.put("request", request);
+                req.put(REQUEST_KEY, request);
                 Map<String, Object> response = outboundReqService.fetchResultUsingPatch(
                         cbExtServerProperties.getCourseServiceHost() + cbExtServerProperties.getProgressUpdateEndPoint(),
                         req, contentProgressRequest.getHeadersValues());
@@ -225,12 +225,11 @@ public class UpdateContentProgressConsumer {
         notificationRequest.setConfig(config);
         Map<String, List<NotificationRequest>> notificationMap = new HashMap<>();
         notificationMap.put("notifications", Arrays.asList(notificationRequest));
-        req.put("request", notificationMap);
+        req.put(REQUEST_KEY, notificationMap);
         sendNotification(req);
     }
 
     public Map<String, String> getUserDetails(Set<String> userIds){
-        HashMap<String, Object> userResult = new HashMap<>();
         Map<String, Object> request = getSearchObject(userIds);
         HashMap<String, String> headersValue = new HashMap<>();
         headersValue.put("Content-Type", "application/json");
@@ -271,7 +270,7 @@ public class UpdateContentProgressConsumer {
         request.put("limit", userIds.size());
         request.put("offset", 0);
         request.put("filters", filters);
-        requestObject.put("request", request);
+        requestObject.put(REQUEST_KEY, request);
         return requestObject;
     }
 

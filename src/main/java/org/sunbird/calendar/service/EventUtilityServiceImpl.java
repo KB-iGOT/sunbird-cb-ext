@@ -4,7 +4,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -19,15 +18,23 @@ import static org.sunbird.common.util.Constants.*;
 @Service
 public class EventUtilityServiceImpl implements EventUtilityService {
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-    @Autowired
-    CbExtServerProperties props;
+    
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CbExtServerProperties props;
+
+    public EventUtilityServiceImpl(
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties props
+    ) {
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.props = props;
+    }
+
     private Logger logger = LoggerFactory.getLogger(EventUtilityServiceImpl.class);
     @Override
     public Map<String, Object> createEvent(Map<String, Object> eventMap, String userToken) {
         Map<String, Object> request = new HashMap<>();
-        Map<String, Object> event = new HashMap<String, Object>();
+        Map<String, Object> event = new HashMap<>();
         event.put(Constants.EVENT, eventMap);
         request.put(Constants.REQUEST, event);
         Map<String, String> headerValues = ProjectUtil.getDefaultHeaders();
@@ -35,7 +42,7 @@ public class EventUtilityServiceImpl implements EventUtilityService {
             headerValues.put(Constants.X_AUTH_TOKEN, userToken);
         }
         try {
-            Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+            Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
                     props.getContentHost() + props.getEventCreateAPI(), request, headerValues);
             if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
                 Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -53,7 +60,7 @@ public class EventUtilityServiceImpl implements EventUtilityService {
     @Override
     public Map<String, Object> publishEvent(Map<String, Object> eventMap, String userToken) {
         Map<String, Object> request = new HashMap<>();
-        Map<String, Object> event = new HashMap<String, Object>();
+        Map<String, Object> event = new HashMap<>();
         event.put(Constants.EVENT, eventMap);
         request.put(Constants.REQUEST, event);
         Map<String, String> headerValues = ProjectUtil.getDefaultHeaders();
@@ -61,7 +68,7 @@ public class EventUtilityServiceImpl implements EventUtilityService {
             headerValues.put(Constants.X_AUTH_TOKEN, userToken);
         }
         try {
-            Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+            Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
                     props.getContentHost() + props.getEventPublishAPI() + Constants.SLASH + eventMap.get(Constants.IDENTIFIER), request, headerValues);
             if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
                 Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -97,7 +104,7 @@ public class EventUtilityServiceImpl implements EventUtilityService {
     @Override
     public Map<String, Object> updateEvent(Map<String, Object> eventMap, String userToken) {
         Map<String, Object> request = new HashMap<>();
-        Map<String, Object> event = new HashMap<String, Object>();
+        Map<String, Object> event = new HashMap<>();
         event.put(Constants.EVENT, eventMap);
         request.put(Constants.REQUEST, event);
         Map<String, String> headerValues = ProjectUtil.getDefaultHeaders();
@@ -105,7 +112,7 @@ public class EventUtilityServiceImpl implements EventUtilityService {
             headerValues.put(Constants.X_AUTH_TOKEN, userToken);
         }
         try {
-            Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPatch(
+            Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPatch(
                     props.getContentHost() + props.getEventUpdateAPI() + Constants.SLASH + eventMap.get(Constants.IDENTIFIER), request, headerValues);
             if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
                 Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);

@@ -10,7 +10,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.helper.cassandra.CassandraConnectionManager;
 import org.sunbird.common.model.SBApiResponse;
@@ -25,8 +24,13 @@ public class CassandraOperationImpl implements CassandraOperation {
 
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
 
-	@Autowired
-  	CassandraConnectionManager connectionManager;
+	
+  	private final CassandraConnectionManager connectionManager;
+
+	public CassandraOperationImpl(CassandraConnectionManager connectionManager) {
+		   
+		   this.connectionManager = connectionManager;
+	}
 
 	@Override
 	public SBApiResponse insertRecord(String keyspaceName, String tableName, Map<String, Object> request) {
@@ -168,7 +172,7 @@ public class CassandraOperationImpl implements CassandraOperation {
 		selectQuery.allowFiltering();
 		Clause lastAccessTime = QueryBuilder.lt("last_access_time", date);
 		selectWhere.and(lastAccessTime);
-		logger.debug("our query: " + selectQuery.getQueryString());
+		logger.debug("our query: {}", selectQuery.getQueryString());
 		ResultSet resultSet = connectionManager.getSession(keyspace).execute(selectQuery);
 		return CassandraUtil.createResponse(resultSet);
 	}
@@ -301,7 +305,7 @@ public class CassandraOperationImpl implements CassandraOperation {
 					rowMap.put(entry.getKey(), (String) row.getObject(entry.getValue()));
 				});
 
-				objectInfo.put((String) rowMap.get(key), rowMap);
+				objectInfo.put(rowMap.get(key), rowMap);
 			});
 		} catch (Exception e) {
 			logger.error(Constants.EXCEPTION_MSG_FETCH + table + " : " + e.getMessage(), e);
@@ -315,7 +319,7 @@ public class CassandraOperationImpl implements CassandraOperation {
 
 		int n = 0;
 		PagingState pageStates = null;
-		Map<Integer, PagingState> stringMap = new HashMap<Integer, PagingState>();
+		Map<Integer, PagingState> stringMap = new HashMap<>();
 		do {
 			Statement select = selectQuery.setFetchSize(100).setPagingState(pageStates);
 			ResultSet resultSet = connectionManager.getSession(keyspace).execute(select);
@@ -337,11 +341,11 @@ public class CassandraOperationImpl implements CassandraOperation {
 					rowMap.put(entry.getKey(), (String) row.getObject(entry.getValue()));
 				});
 
-				objectInfo.put((String) rowMap.get(key), rowMap);
+				objectInfo.put(rowMap.get(key), rowMap);
 			});
 		}
-		logger.info(String.format("Competed Oeration in %s seconds",
-				TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startTime)));
+		logger.info("Competed Oeration in {} seconds",
+				TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis() - startTime));
 	}
 
 	@Override
@@ -512,7 +516,6 @@ public class CassandraOperationImpl implements CassandraOperation {
 	@Override
 	public Map<String,Object> getRecordByIdentifierWithPage(String keyspaceName, String tableName,
 															Map<String,Object> key, List<String> fields, String pageString, int limit) {
-		long startTime = System.currentTimeMillis();
 		Map<String,Object> response = new HashMap<>();
 		try {
 			Session session = connectionManager.getSession(keyspaceName);
@@ -571,7 +574,6 @@ public class CassandraOperationImpl implements CassandraOperation {
 
 	@Override
 	public Long getCountOfRecordByIdentifier(String keyspaceName, String tableName, Map<String,Object> key, String field) {
-		long startTime = System.currentTimeMillis();
 		List<Map<String,Object>>  response = new ArrayList<>();
 		Long count = 0L;
 		try {
@@ -600,7 +602,7 @@ public class CassandraOperationImpl implements CassandraOperation {
 			}
 			ResultSet results = session.execute(selectQuery);
 			response = CassandraUtil.createResponse(results);
-			count = ((Long)((Map<String,Object>)response.get(0)).get("system.count(" + field.toLowerCase() + ")"));
+			count = ((Long) response.get(0).get("system.count(" + field.toLowerCase() + ")"));
 		} catch (Exception e) {
 			logger.error(Constants.EXCEPTION_MSG_FETCH + tableName + " : " + e.getMessage(), e);
 

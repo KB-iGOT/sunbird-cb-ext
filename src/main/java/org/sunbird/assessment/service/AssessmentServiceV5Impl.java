@@ -11,7 +11,6 @@ import org.apache.commons.lang.StringUtils;
 import org.mortbay.util.ajax.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -37,35 +36,45 @@ import static java.util.stream.Collectors.toList;
 public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
 
     private final Logger logger = LoggerFactory.getLogger(AssessmentServiceV5Impl.class);
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private static final String PRACTICE_ASSESSMENT_PROGRESS_UPDATE_FAILED = "AssessmentServiceV5Impl : submitAssessmentAsync : Update while updating the progress of practice assessment";
+    private static final String ASSESSMENT_READ_HAS_DETAILS_MSG = "Assessment read... user has details... ";
+    private static final String ERROR_WHILE_READING_ASSESSMENT_MSG = "Error while reading assessment. Exception: %s";
+    private static final String COMPETENCIES_V3_KEY = "competencies_v3";
 
-    @Autowired
-    Producer kafkaProducer;
+    private final CbExtServerProperties serverProperties;
+    private final Producer kafkaProducer;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final AssessmentUtilServiceV2 assessUtilServ;
+    private final ObjectMapper mapper;
+    private final AssessmentRepository assessmentRepository;
+    private final AccessTokenValidator accessTokenValidator;
+    private final ContentService contentService;
+    private final CassandraOperation cassandraOperation;
+    private final Producer producer;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+public AssessmentServiceV5Impl(
+        CbExtServerProperties serverProperties,
+        Producer kafkaProducer,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        AssessmentUtilServiceV2 assessUtilServ,
+        ObjectMapper mapper,
+        AssessmentRepository assessmentRepository,
+        AccessTokenValidator accessTokenValidator,
+        ContentService contentService,
+        CassandraOperation cassandraOperation,
+        Producer producer) {
 
-    @Autowired
-    AssessmentUtilServiceV2 assessUtilServ;
-
-    @Autowired
-    ObjectMapper mapper;
-
-    @Autowired
-    AssessmentRepository assessmentRepository;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
-
-    @Autowired
-    ContentService contentService;
-  
-    @Autowired
-    CassandraOperation cassandraOperation;
-
-    @Autowired
-    private Producer producer;
+    this.serverProperties = serverProperties;
+    this.kafkaProducer = kafkaProducer;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.assessUtilServ = assessUtilServ;
+    this.mapper = mapper;
+    this.assessmentRepository = assessmentRepository;
+    this.accessTokenValidator = accessTokenValidator;
+    this.contentService = contentService;
+    this.cassandraOperation = cassandraOperation;
+    this.producer = producer;
+}
 
     @Override
     public SBApiResponse retakeAssessment(String assessmentIdentifier, String token,Boolean editMode) {
@@ -181,7 +190,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                     }
                 }
             } else {
-                logger.info("Assessment read... user has details... ");
+                logger.info(ASSESSMENT_READ_HAS_DETAILS_MSG);
                 Date existingAssessmentEndTime = (Date) (existingDataList.get(0)
                         .get(Constants.END_TIME));
                 Timestamp existingAssessmentEndTimeTimestamp = new Timestamp(
@@ -233,7 +242,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                 }
             }
         } catch (Exception e) {
-            errMsg = String.format("Error while reading assessment. Exception: %s", e.getMessage());
+            errMsg = String.format(ERROR_WHILE_READING_ASSESSMENT_MSG, e.getMessage());
             logger.error(errMsg, e);
         }
         if (StringUtils.isNotBlank(errMsg)) {
@@ -323,7 +332,6 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
     public SBApiResponse submitAssessmentAsync(Map<String, Object> submitRequest, String userAuthToken,boolean editMode) {
         logger.info("AssessmentServicev5Impl::submitAssessmentAsync.. started");
         SBApiResponse outgoingResponse = ProjectUtil.createDefaultResponse(Constants.API_SUBMIT_ASSESSMENT);
-        String progressUpdateAPIRespone = "";
         long assessmentCompletionTime= Calendar.getInstance().getTime().getTime();
         try {
             // Step-1 fetch userid
@@ -439,7 +447,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                                 SBApiResponse contentUpdateResponse = new SBApiResponse();
                                 String response=contentService.updateContentProgress(userAuthToken,submitRequest,userId,contentUpdateResponse);
                                 if(!Constants.SUCCESS.equalsIgnoreCase(response)){
-                                    logger.error("AssessmentServiceV5Impl : submitAssessmentAsync : Update while updating the progress of practice assessment");
+                                    logger.error(PRACTICE_ASSESSMENT_PROGRESS_UPDATE_FAILED);
                                 }
                             }
                             return outgoingResponse;
@@ -481,14 +489,14 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                         SBApiResponse contentUpdateResponse = new SBApiResponse();
                         String response =contentService.updateContentProgress(userAuthToken,submitRequest,userId,contentUpdateResponse);
                         if(!Constants.SUCCESS.equalsIgnoreCase(response)){
-                            logger.error("AssessmentServiceV5Impl : submitAssessmentAsync : Update while updating the progress of practice assessment");
+                            logger.error(PRACTICE_ASSESSMENT_PROGRESS_UPDATE_FAILED);
                         }
                     }
                     return outgoingResponse;
                 }
 
         } catch (Exception e) {
-            String errMsg = String.format("Failed to process assessment submit request. Exception: ", e.getMessage());
+            String errMsg = String.format("Failed to process assessment submit request. Exception: %s", e.getMessage());
             logger.error(errMsg, e);
             updateErrorDetails(outgoingResponse, errMsg, HttpStatus.INTERNAL_SERVER_ERROR);
         }
@@ -607,7 +615,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
             return result;
         }
 
-        Map<String, Object> userAssessmentAllDetail = new HashMap<String, Object>();
+        Map<String, Object> userAssessmentAllDetail = new HashMap<>();
 
         List<Map<String, Object>> existingDataList = assessUtilServ.readUserSubmittedAssessmentRecords(
                 userId, assessmentIdFromRequest);
@@ -694,10 +702,6 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
         } else {
             existingAssessmentData.putAll(existingDataList.get(0));
         }
-
-        //if (Constants.SUBMITTED.equalsIgnoreCase((String) existingAssessmentData.get(Constants.STATUS))) {
-        //    return Constants.ASSESSMENT_ALREADY_SUBMITTED;
-        //}
 
         Date assessmentStartTime = (Date) existingAssessmentData.get(Constants.START_TIME);
         if (assessmentStartTime == null) {
@@ -851,9 +855,9 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                     kafkaResult.put(Constants.PRIMARY_CATEGORY, primaryCategory);
                     kafkaResult.put(Constants.TOTAL_SCORE, result.get(Constants.OVERALL_RESULT));
                     if ((primaryCategory.equalsIgnoreCase("Competency Assessment")
-                            && submitRequest.containsKey("competencies_v3")
-                            && submitRequest.get("competencies_v3") != null)) {
-                        Object[] obj = (Object[]) JSON.parse((String) submitRequest.get("competencies_v3"));
+                            && submitRequest.containsKey(COMPETENCIES_V3_KEY)
+                            && submitRequest.get(COMPETENCIES_V3_KEY) != null)) {
+                        Object[] obj = (Object[]) JSON.parse((String) submitRequest.get(COMPETENCIES_V3_KEY));
                         if (obj != null) {
                             Object map = obj[0];
                             ObjectMapper m = new ObjectMapper();
@@ -878,16 +882,13 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
         Integer correct = 0;
         Integer blank = 0;
         Integer inCorrect = 0;
-        Integer total = 0;
         Double totalSectionMarks = 0.0;
         Integer totalMarks = 0;
         int pass = 0;
-        Double totalResult = 0.0;
         try {
             for (Map<String, Object> sectionChildren : sectionLevelResults) {
                 res.put(Constants.CHILDREN, sectionLevelResults);
                 result = (Double) sectionChildren.get(Constants.RESULT);
-                totalResult += result;
                 blank += (Integer) sectionChildren.get(Constants.BLANK);
                 correct += (Integer) sectionChildren.get(Constants.CORRECT);
                 inCorrect += (Integer) sectionChildren.get(Constants.INCORRECT);
@@ -934,7 +935,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
         if (MapUtils.isEmpty(requestBody)) {
             return Constants.INVALID_REQUEST;
         }
-        List<String> missingAttribs = new ArrayList<String>();
+        List<String> missingAttribs = new ArrayList<>();
         if (!requestBody.containsKey(Constants.ASSESSMENT_ID_KEY)
                 || StringUtils.isBlank((String) requestBody.get(Constants.ASSESSMENT_ID_KEY))) {
             missingAttribs.add(Constants.ASSESSMENT_ID_KEY);
@@ -1045,13 +1046,13 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                     userId, assessmentIdentifier);
 
             //Confirm whether the submitted request sections and questions match.
-            if (existingDataList.isEmpty() || existingDataList.size() <1) {
+            if (existingDataList.isEmpty()) {
                 updateErrorDetails(response, Constants.ASSESSMENT_HIERARCHY_READ_FAILED,
                         HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
             else {
-                logger.info("Assessment read... user has details... ");
+                logger.info(ASSESSMENT_READ_HAS_DETAILS_MSG);
                 Date existingAssessmentStartTime = (Date) (existingDataList.get(0)
                         .get(Constants.START_TIME));
                 Date existingAssessmentEndTime = (Date) (existingDataList.get(0)
@@ -1060,12 +1061,6 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                         existingAssessmentEndTime.getTime());
                 Timestamp existingAssessmentStarTimeTimestamp = new Timestamp(
                         existingAssessmentStartTime.getTime());
-                List<Map<String, Object>> sectionListFromSubmitRequest = new ArrayList<>();
-                List<Map<String, Object>> hierarchySectionList = new ArrayList<>();
-                Map<String, Object> assessmentHierarchy = new HashMap<>();
-                Map<String, Object> existingAssessmentData = new HashMap<>();
-                 //errMsg = validateSubmitAssessmentRequest(submitRequest, userId, hierarchySectionList,
-                 //       sectionListFromSubmitRequest, assessmentHierarchy, existingAssessmentData,token,editMode);
                 if (StringUtils.isNotBlank(errMsg)) {
                     updateErrorDetails(response, Constants.ASSESSMENT_HIERARCHY_READ_FAILED,
                             HttpStatus.INTERNAL_SERVER_ERROR);
@@ -1101,7 +1096,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                 }
             }
         } catch (Exception e) {
-            errMsg = String.format("Error while reading assessment. Exception: %s", e.getMessage());
+            errMsg = String.format(ERROR_WHILE_READING_ASSESSMENT_MSG, e.getMessage());
             logger.error(errMsg, e);
         }
         if (StringUtils.isNotBlank(errMsg)) {
@@ -1150,7 +1145,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                         HttpStatus.BAD_REQUEST);
                 return response;
             } else {
-                logger.info("Assessment read... user has details... ");
+                logger.info(ASSESSMENT_READ_HAS_DETAILS_MSG);
                 Date existingAssessmentEndTime = (Date) (existingDataList.get(0)
                         .get(Constants.END_TIME));
                 Timestamp existingAssessmentEndTimeTimestamp = new Timestamp(
@@ -1171,7 +1166,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                 }
             }
         } catch (Exception e) {
-            errMsg = String.format("Error while reading assessment. Exception: %s", e.getMessage());
+            errMsg = String.format(ERROR_WHILE_READING_ASSESSMENT_MSG, e.getMessage());
             logger.error(errMsg, e);
         }
         if (StringUtils.isNotBlank(errMsg)) {
@@ -1298,10 +1293,10 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
             response.setResponseCode(HttpStatus.OK);
             response.setResult((Map<String, Object>) publishResponse.get(Constants.RESULT));
             response.getParams().setStatus(Constants.SUCCESS);
-            logger.info("Post publishing the assessment updating the data " + assessmentIdentifier+ "to elastic search using the topic {}" +serverProperties.getCqfAssessmentPostPublishTopic());
+            logger.info("Post publishing the assessment updating the data {}to elastic search using the topic {}", assessmentIdentifier, serverProperties.getCqfAssessmentPostPublishTopic());
             producer.push(serverProperties.getCqfAssessmentPostPublishTopic(), assessmentIdentifier);
         } catch (Exception e) {
-            logger.error(Constants.AUTO_PUBLISH_FAILED + e);
+            logger.error(Constants.AUTO_PUBLISH_FAILED, e);
             updateErrorDetails(response, Constants.AUTO_PUBLISH_FAILED, HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
@@ -1319,14 +1314,12 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
         serviceUrl.append(serverProperties.getQuestionSetPublish()).append(Constants.SLASH).append(assessmentIdentifier);
         Object reviewResponse = outboundRequestHandlerService.fetchResultUsingPost(
                 serverProperties.getAssessmentHost() + serviceUrl, updateRequest, headerValues);
-        Map<String, Object> data = new ObjectMapper().convertValue(reviewResponse, Map.class);
-        return data;
+        return new ObjectMapper().convertValue(reviewResponse, Map.class);
     }
     
     public SBApiResponse submitAssessmentAsyncV6(Map<String, Object> submitRequest, String userAuthToken,boolean editMode) {
         logger.info("AssessmentServicev5Impl::submitAssessmentAsyncV6.. started");
         SBApiResponse outgoingResponse = ProjectUtil.createDefaultResponse(Constants.API_SUBMIT_ASSESSMENT);
-        String progressUpdateAPIRespone = "";
         long assessmentCompletionTime= Calendar.getInstance().getTime().getTime();
         try {
             // Step-1 fetch userid
@@ -1441,7 +1434,7 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                             SBApiResponse contentUpdateResponse = new SBApiResponse();
                             String response=contentService.updateContentProgress(userAuthToken,submitRequest,userId,contentUpdateResponse);
                             if(!Constants.SUCCESS.equalsIgnoreCase(response)){
-                                logger.error("AssessmentServiceV5Impl : submitAssessmentAsync : Update while updating the progress of practice assessment");
+                                logger.error(PRACTICE_ASSESSMENT_PROGRESS_UPDATE_FAILED);
                             }
                         }
                         return outgoingResponse;
@@ -1483,14 +1476,14 @@ public class AssessmentServiceV5Impl implements AssessmentServiceV5 {
                     SBApiResponse contentUpdateResponse = new SBApiResponse();
                     String response=contentService.updateContentProgress(userAuthToken,submitRequest,userId,contentUpdateResponse);
                     if(!Constants.SUCCESS.equalsIgnoreCase(response)){
-                        logger.error("AssessmentServiceV5Impl : submitAssessmentAsync : Update while updating the progress of practice assessment");
+                        logger.error(PRACTICE_ASSESSMENT_PROGRESS_UPDATE_FAILED);
                     }
                 }
                 return outgoingResponse;
             }
 
         } catch (Exception e) {
-            String errMsg = String.format("Failed to process assessment submit request. Exception: ", e.getMessage());
+            String errMsg = String.format("Failed to process assessment submit request. Exception: %s", e.getMessage());
             logger.error(errMsg, e);
             updateErrorDetails(outgoingResponse, errMsg, HttpStatus.INTERNAL_SERVER_ERROR);
         }

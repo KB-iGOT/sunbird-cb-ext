@@ -8,7 +8,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -35,25 +34,34 @@ import java.util.stream.Collectors;
 @Service
 public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationService {
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    private static final String DOCUMENT_NOT_AVAILABLE = "Document is not available.";
 
-    @Autowired
-    CassandraOperation cassandraOperation;
-    @Autowired
-    private RestTemplate restTemplate;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CassandraOperation cassandraOperation;
+    private final RestTemplate restTemplate;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    ContentService contentService;
+    private ObjectMapper objectMapper;
+
+    private final ContentService contentService;
+
+    public DigiLockerIntegrationServiceImpl(UserUtilityService userUtilityService,
+            CassandraOperation cassandraOperation, RestTemplate restTemplate,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService, CbExtServerProperties serverProperties,
+            ObjectMapper objectMapper, ContentService contentService) {
+        this.userUtilityService = userUtilityService;
+        this.cassandraOperation = cassandraOperation;
+        this.restTemplate = restTemplate;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.serverProperties = serverProperties;
+        this.objectMapper = objectMapper;
+        this.contentService = contentService;
+    }
+
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
     SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ");
     SimpleDateFormat simpleDateFormat = new SimpleDateFormat("dd-MM-yyyy");
@@ -64,8 +72,8 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
         responseStatus.setTs(dateFormat.format(new Date()));
         if (!validateRequest(digiLockerHmac, requestBody)) {
             responseStatus.setStatus("0");
-            response.getDocDetails().setDocContent("Document is not available.");
-            logger.error("Not able to validate the request for hmac: " + digiLockerHmac + " requestBody:" + requestBody);
+            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
+            logger.error("Not able to validate the request for hmac: {} requestBody:{}", digiLockerHmac, requestBody);
             return response;
         }
         PullURIRequest request = null;
@@ -74,9 +82,9 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
             objectMapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
             request = objectMapper.readValue(requestBody, PullURIRequest.class);
         } catch (IOException e) {
-            logger.error("Not able to process the request requestBody: " + requestBody, e);
+            logger.error("Not able to process the request requestBody: {}", requestBody, e);
             responseStatus.setStatus("0");
-            response.getDocDetails().setDocContent("Document is not available.");
+            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
             return response;
         }
         CertificateAddInfoDTO certificateAddInfoDTO = new CertificateAddInfoDTO();
@@ -91,7 +99,7 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
                 if (MapUtils.isNotEmpty(profileDetails)) {
                     personalDetails = (Map<String, Object>) profileDetails.get(Constants.PERSONAL_DETAILS);
                 } else {
-                    logger.error("Profile details is not available for user: " + userId);
+                    logger.error("Profile details is not available for user: {}", userId);
                 }
                 if (StringUtils.isNotBlank(userId)) {
                     Map<String, Object> userInfo = new HashMap<>();
@@ -108,9 +116,9 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
                                                     .anyMatch(Boolean.TRUE::equals);
                                 }).collect(Collectors.toList());
                         if ((CollectionUtils.isEmpty(userEnrollmentInfo)) || (CollectionUtils.isNotEmpty(userEnrollmentInfo) && userEnrollmentInfo.size() > 1)) {
-                            logger.error("Issue with getting the userEnrollment List" + userEnrollmentInfo);
+                            logger.error("Issue with getting the userEnrollment List{}", userEnrollmentInfo);
                             response.setResponseStatus(new ResponseStatus("0", dateFormat.format(new Date()), request.getTxn()));
-                            response.getDocDetails().setDocContent("Document is not available.");
+                            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
                             return response;
                         } else {
                             URIResponseDocDetails docDetails = response.getDocDetails();
@@ -124,7 +132,7 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
                                 person.setGender((String) personalDetails.get(Constants.GENDER));
                             } else {
                                 responseStatus.setStatus("0");
-                                logger.error("Personal details is not available for user: " + userId);
+                                logger.error("Personal details is not available for user: {}", userId);
                             }
                             person.setPhone(request.getDocDetails().getMobile());
                             persons.setPerson(person);
@@ -169,25 +177,25 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
                                         docDetails.setDocDescription((String) contentResponse.get(Constants.NAME));
                                     }
                                 } else {
-                                    logger.error("Not able to generate Pdf certificate for URI: " + docDetails.getURI());
+                                    logger.error("Not able to generate Pdf certificate for URI: {}", docDetails.getURI());
                                     responseStatus.setStatus("0");
                                 }
                                 response.setDocDetails(docDetails);
                             } else {
-                                logger.error("Error while updating the document lookup table for userId: " + userId + " for request: " + request);
+                                logger.error("Error while updating the document lookup table for userId: {} for request: {}", userId, request);
                                 responseStatus.setStatus("0");
                             }
                         }
                     } else {
                         responseStatus.setStatus("0");
-                        logger.error("Enrollment list is empty for userId: " + userId + " for request: " + request);
+                        logger.error("Enrollment list is empty for userId: {} for request: {}", userId, request);
                     }
                 } else {
                     responseStatus.setStatus("0");
-                    logger.error("Error while getting the userId for request:" + request);
+                    logger.error("Error while getting the userId for request:{}", request);
                 }
             } else {
-                logger.error("Error while getting the user Info request:" + request);
+                logger.error("Error while getting the user Info request:{}", request);
                 responseStatus.setStatus("0");
             }
         } catch (Exception e) {
@@ -195,7 +203,7 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
             responseStatus.setStatus("0");
         }
         if (responseStatus.getStatus().equals("0")) {
-            response.getDocDetails().setDocContent("Document is not available.");
+            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
         }
         response.setResponseStatus(responseStatus);
         return response;
@@ -207,8 +215,8 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
         ResponseStatus responseStatus = response.getResponseStatus();
         if (!validateRequest(digiLockerHmac, requestBody)) {
             responseStatus.setStatus("0");
-            response.getDocDetails().setDocContent("Document is not available.");
-            logger.error("Not able to validate the request for hmac: " + digiLockerHmac + " requestBody:" + requestBody);
+            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
+            logger.error("Not able to validate the request for hmac: {} requestBody:{}", digiLockerHmac, requestBody);
             return response;
         }
         PullDocRequest request = null;
@@ -217,9 +225,9 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
             objectMapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
             request = objectMapper.readValue(requestBody, PullDocRequest.class);
         } catch (IOException e) {
-            logger.error("Not able to process the request requestBody: " + requestBody, e);
+            logger.error("Not able to process the request requestBody: {}", requestBody, e);
             responseStatus.setStatus("0");
-            response.getDocDetails().setDocContent("Document is not available.");
+            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
             return response;
         }
         CertificateAddInfoDTO certificateAddInfoDTO = new CertificateAddInfoDTO();
@@ -251,15 +259,15 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
                         }
                         responseStatus.setStatus("1");
                     } else {
-                        logger.error("Error while getting the user Info request:" + request);
+                        logger.error("Error while getting the user Info request:{}", request);
                         responseStatus.setStatus("0");
                     }
                 } else {
-                    logger.error("Not able to generate Pdf certificate for URI: " + request.getDocDetails().getURI());
+                    logger.error("Not able to generate Pdf certificate for URI: {}", request.getDocDetails().getURI());
                     responseStatus.setStatus("0");
                 }
             } else {
-                logger.error("Not able to find info at lookup for URI: " + request.getDocDetails().getURI());
+                logger.error("Not able to find info at lookup for URI: {}", request.getDocDetails().getURI());
                 responseStatus.setStatus("0");
             }
         } catch (Exception e) {
@@ -267,7 +275,7 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
             responseStatus.setStatus("0");
         }
         if (responseStatus.getStatus().equals("0")) {
-            response.getDocDetails().setDocContent("Document is not available.");
+            response.getDocDetails().setDocContent(DOCUMENT_NOT_AVAILABLE);
         }
         response.setResponseStatus(responseStatus);
         return response;
@@ -285,7 +293,7 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
                     if (out != null)
                         return encodeBytesToBase64(out);
                     else {
-                        logger.error("Issue while finding the certificate and generate the bytes for certificateId: " + certificateId);
+                        logger.error("Issue while finding the certificate and generate the bytes for certificateId: {}", certificateId);
                     }
                 } catch (Exception e) {
                     logger.error("Issue while finding the certificate", e);
@@ -319,7 +327,7 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
             if (responseEntity.getStatusCode() == HttpStatus.OK) {
                 return responseEntity.getBody();
             } else {
-                logger.error("Issue while get the data and response is: ", responseEntity);
+                logger.error("Issue while get the data and response is: {}", responseEntity);
             }
         } catch (Exception e) {
             logger.error("Issue while get the data from pdf generator repo", e);
@@ -377,18 +385,15 @@ public class DigiLockerIntegrationServiceImpl implements DigiLockerIntegrationSe
     }
 
     private boolean validateRequest(String digiLockerHmac, String request) {
-        logger.debug("The digiLocker Hmac shared: " + digiLockerHmac);
+        logger.debug("The digiLocker Hmac shared: {}", digiLockerHmac);
         String hmacRequestValue = calculateHMACSHA256(request, serverProperties.getDigiLockerAPIKey());
-        logger.debug("The hmacRequestValue is: "+ hmacRequestValue);
-        if (hmacRequestValue.equals(digiLockerHmac)) {
-            return true;
-        }
-        return false;
+        logger.debug("The hmacRequestValue is: {}", hmacRequestValue);
+        return hmacRequestValue.equals(digiLockerHmac);
     }
 
     private String calculateHMACSHA256(String requestBody, String apiKey) {
         try {
-            logger.debug("The API key is: " + apiKey);
+            logger.debug("The API key is: {}", apiKey);
             Mac sha256Hmac = Mac.getInstance("HmacSHA256");
             SecretKeySpec secretKey = new SecretKeySpec(apiKey.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
             sha256Hmac.init(secretKey);

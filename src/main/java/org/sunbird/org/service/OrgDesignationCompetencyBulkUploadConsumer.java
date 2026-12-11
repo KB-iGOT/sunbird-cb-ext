@@ -4,7 +4,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
@@ -14,15 +13,19 @@ import java.util.concurrent.CompletableFuture;
 public class OrgDesignationCompetencyBulkUploadConsumer {
 
     private final Logger logger = LoggerFactory.getLogger(OrgDesignationCompetencyBulkUploadConsumer.class);
-    @Autowired
-    OrgDesignationCompetencyMappingService orgDesignationCompetencyMappingService;
+    final OrgDesignationCompetencyMappingService orgDesignationCompetencyMappingService;
+
+    public OrgDesignationCompetencyBulkUploadConsumer(
+            OrgDesignationCompetencyMappingService orgDesignationCompetencyMappingService) {
+        this.orgDesignationCompetencyMappingService = orgDesignationCompetencyMappingService;
+    }
 
 
     @KafkaListener(topics = "${kafka.topics.competency.designation.bulk.upload.event}", groupId = "${kafka.topics.competency.designation.bulk.upload.event.group}")
     public void processOrgDesignationCompetencyBulkUploadMessage(ConsumerRecord<String, String> data) {
         logger.info(
                 "OrgDesignationCompetencyBulkUploadMessage::processMessage: Received event to initiate Org Competency Designation Bulk Upload Process...");
-        logger.info("Received message:: " + data.value());
+        logger.info("Received message:: {}", data.value());
         try {
             if (StringUtils.isNoneBlank(data.value())) {
                 CompletableFuture.runAsync(() -> {

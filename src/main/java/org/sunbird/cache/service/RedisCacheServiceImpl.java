@@ -3,8 +3,6 @@ package org.sunbird.cache.service;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.sunbird.cache.RedisCacheMgr;
@@ -15,10 +13,16 @@ import org.sunbird.core.logger.CbExtLogger;
 @Service
 public class RedisCacheServiceImpl implements RedisCacheService {
 
-	@Autowired
-	RedisCacheMgr redisCache;
+	
+	private final RedisCacheMgr redisCache;
+
+	public RedisCacheServiceImpl(RedisCacheMgr redisCache) {
+		this.redisCache = redisCache;
+	}
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
+
+	private static final String NO_KEYS_FOUND_MSG = "No Keys found, Redis cache is empty";
 
 	@Override
 	public SBApiResponse deleteCache() throws Exception {
@@ -28,7 +32,7 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 			response.getParams().setStatus(Constants.SUCCESSFUL);
 			response.setResponseCode(HttpStatus.OK);
 		} else {
-			String errMsg = "No Keys found, Redis cache is empty";
+			String errMsg = NO_KEYS_FOUND_MSG;
 			logger.info(errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.NOT_FOUND);
@@ -46,7 +50,7 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 			response.setResponseCode(HttpStatus.OK);
 
 		} else {
-			String errMsg = "No Keys found, Redis cache is empty";
+			String errMsg = NO_KEYS_FOUND_MSG;
 			logger.info(errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.NOT_FOUND);
@@ -65,7 +69,7 @@ public class RedisCacheServiceImpl implements RedisCacheService {
 			response.put(Constants.RESPONSE, result);
 			response.setResponseCode(HttpStatus.OK);
 		} else {
-			String errMsg = "No Keys found, Redis cache is empty";
+			String errMsg = NO_KEYS_FOUND_MSG;
 			logger.info(errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.NOT_FOUND);

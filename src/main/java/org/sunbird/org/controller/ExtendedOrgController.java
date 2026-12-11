@@ -3,7 +3,6 @@ package org.sunbird.org.controller;
 import java.util.Map;
 
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -13,8 +12,11 @@ import org.sunbird.org.service.ExtendedOrgService;
 @RestController
 public class ExtendedOrgController {
 
-	@Autowired
-	private ExtendedOrgService orgService;
+	private final ExtendedOrgService orgService;
+
+	public ExtendedOrgController(ExtendedOrgService orgService) {
+		this.orgService = orgService;
+	}
 
 	@PostMapping("/org/ext/v1/create")
 	public ResponseEntity<SBApiResponse> createOrg(@RequestBody Map<String, Object> orgRequest,

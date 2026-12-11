@@ -62,22 +62,24 @@ public class UserReportServiceImpl implements UserReportService {
 
 		String fileName = userStorePath + "/userEnrolmentReport-" + java.time.LocalDate.now()
 				+ System.currentTimeMillis() + ".xlsx";
-		log.info("Constructed File Name -> " + fileName);
+		log.info("Constructed File Name -> {}", fileName);
 
-		try {
+		try (Workbook wbResource = wb) {
 			File file = new File(fileName);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				log.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 			OutputStream fileOut = new FileOutputStream(file, false);
 			wb.write(fileOut);
-			wb.close();
 			response.getResult().put(Constants.FILE_NAME, fileName);
 		} catch (Exception e) {
 			log.error("Failed to write the workbook created for UserEnrolment Report. Exception: ", e);
 		}
 
-		log.info(String.format(
-				"UserReportServiceImpl:: generateUserEnrolmentReport started and it took %s seconds to complete.",
-				(System.currentTimeMillis() - startTime) / 1000));
+		log.info(
+				"UserReportServiceImpl:: generateUserEnrolmentReport started and it took {} seconds to complete.",
+				(System.currentTimeMillis() - startTime) / 1000);
 	}
 
 	public Workbook createReportWorkbook(List<String> fields) {
@@ -86,7 +88,7 @@ public class UserReportServiceImpl implements UserReportService {
 			Sheet sheet = wb.createSheet("KarmayogiBharat User Details");
 			int rowNum = 0;
 			int cellNum = 0;
-			Row row = sheet.createRow(rowNum++);
+			Row row = sheet.createRow(rowNum);
 			for (String fieldName : fields) {
 				Cell cell = row.createCell(cellNum++);
 				cell.setCellValue(fieldName);
@@ -99,7 +101,7 @@ public class UserReportServiceImpl implements UserReportService {
 	}
 
 	public Workbook appendData(Workbook wb, List<String> fields, Map<String, Map<String, String>> userInfoMap) {
-		int rowNum = 0;
+		int rowNum;
 		int cellNum = 0;
 		try {
 			Sheet sheet = wb.getSheet("KarmayogiBharat User Details");
@@ -130,9 +132,12 @@ public class UserReportServiceImpl implements UserReportService {
 		try {
 			String fileName = userStorePath + "/userReport-" + java.time.LocalDate.now() + System.currentTimeMillis()
 					+ ".xlsx";
-			log.info("Constructed File Name -> " + fileName);
+			log.info("Constructed File Name -> {}", fileName);
 			File file = new File(fileName);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				log.warn("Failed to create file: {}", file.getAbsolutePath());
+			}
 			OutputStream fileOut = new FileOutputStream(file, false);
 			wb.write(fileOut);
 			wb.close();

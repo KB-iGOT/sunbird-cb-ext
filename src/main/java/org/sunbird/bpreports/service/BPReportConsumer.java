@@ -49,6 +49,7 @@ import java.util.stream.Collectors;
 public class BPReportConsumer {
 
     private static final Logger logger = LoggerFactory.getLogger(BPReportConsumer.class);
+    private static final String PROFILE_FIELD_DISPLAY_NAME_ERROR = "Profile field display name cannot be null or empty";
 
     private final ObjectMapper mapper;
     private final WfStatusEntityRepository wfStatusEntityRepository;
@@ -109,8 +110,8 @@ public class BPReportConsumer {
                     e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("BPReportConsumer:: initiateBPReportGeneration: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("BPReportConsumer:: initiateBPReportGeneration: Completed. Time taken: {} milli-seconds",
+                duration);
     }
 
     public void generateBPReport(Map<String, Object> request) throws IOException {
@@ -534,7 +535,7 @@ public class BPReportConsumer {
         for (Map.Entry<String, Object> entry : headerKeyMapping.entrySet()) {
             String displayName = (String) entry.getValue();
             if (displayName == null || displayName.isEmpty()) {
-                throw new IllegalArgumentException("Profile field display name cannot be null or empty");
+                throw new IllegalArgumentException(PROFILE_FIELD_DISPLAY_NAME_ERROR);
             }
 
             Cell cell = headerRow.createCell(currentColumnIndex++);
@@ -595,10 +596,11 @@ public class BPReportConsumer {
         Row row = sheet.createRow(rowNum);
         int cellNum = 0;
 
-        for (String columnKey : headerKeyMapping.keySet()) {
+        for (Map.Entry<String, Object> headerKeyMappingEntry : headerKeyMapping.entrySet()) {
+            String columnKey = headerKeyMappingEntry.getKey();
             if (columnKey.equalsIgnoreCase(Constants.FORM_QUESTIONS)) {
                 Map<String, Object> formAllQuestionsAns = (Map<String, Object>) reportInfo.get(Constants.FORM_QUESTIONS_ANSWER);
-                List<String> formAllRequiredQuestionskey = (List<String>) headerKeyMapping.get(columnKey);
+                List<String> formAllRequiredQuestionskey = (List<String>) headerKeyMappingEntry.getValue();
 
                 if (!CollectionUtils.isEmpty(formAllRequiredQuestionskey)) {
                     if (formAllQuestionsAns != null) {
@@ -696,7 +698,7 @@ public class BPReportConsumer {
         for (Map.Entry<String, String> entry : bpReportDefaultFieldsMap.entrySet()) {
             String displayName = entry.getValue();
             if (displayName == null || displayName.isEmpty()) {
-                throw new IllegalArgumentException("Profile field display name cannot be null or empty");
+                throw new IllegalArgumentException(PROFILE_FIELD_DISPLAY_NAME_ERROR);
             }
 
             Cell cell = headerRow.createCell(currentColumnIndex++);
@@ -754,7 +756,7 @@ public class BPReportConsumer {
         for (Map<String, Object> profileField : mandatoryProfileFields) {
             String displayName = profileField.get(Constants.DISPLAY_NAME).toString();
             if (displayName == null || displayName.isEmpty()) {
-                throw new IllegalArgumentException("Profile field display name cannot be null or empty");
+                throw new IllegalArgumentException(PROFILE_FIELD_DISPLAY_NAME_ERROR);
             }
 
             // Extract and map the last part of the field key to display name

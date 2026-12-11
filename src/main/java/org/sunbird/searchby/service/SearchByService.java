@@ -7,7 +7,6 @@ import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -33,24 +32,33 @@ public class SearchByService {
 
 	private final Logger logger = LoggerFactory.getLogger(SearchByService.class);
 
-	@Autowired
 	CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
 	RedisCacheMgr redisCacheMgr;
 
-	@Autowired
 	ObjectMapper mapper;
 
-	@Autowired
 	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
 	AccessTokenValidator accessTokenValidator;
+
+	public SearchByService(CbExtServerProperties cbExtServerProperties,
+							RedisCacheMgr redisCacheMgr,
+							ObjectMapper mapper,
+							OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+							AccessTokenValidator accessTokenValidator) {
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.redisCacheMgr = redisCacheMgr;
+		this.mapper = mapper;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.accessTokenValidator = accessTokenValidator;
+	}
 
 	private static final String FACET_ERROR = "Failed to get facets value from Composite Search API.";
 	private static final String COMPETENCY_ERROR = "Failed to get competency info from FRAC API.";
 	private static final String POSITION_ERROR = "Failed to get position info from FRAC API.";
+	private static final String REFRESHING_CACHE_LOG_MSG = "Initializing/Refreshing the Cache Value for Key : ";
+	private static final String RECEIVED_RESPONSE_LOG_MSG = "Received Response: ";
 
 	public Collection<CompetencyInfo> getCompetencyDetails(String authUserToken) throws Exception {
 		String strCompetencyMap = redisCacheMgr.getCache(Constants.COMPETENCY_CACHE_NAME);
@@ -61,7 +69,7 @@ public class SearchByService {
 		}
 
 		if (CollectionUtils.isEmpty(competencyMap)) {
-			logger.info("Initializing/Refreshing the Cache Value for Key : " + Constants.COMPETENCY_CACHE_NAME);
+			logger.info(REFRESHING_CACHE_LOG_MSG + Constants.COMPETENCY_CACHE_NAME);
 			competencyMap = updateCompetencyDetails(authUserToken);
 		}
 		return competencyMap.values();
@@ -76,7 +84,7 @@ public class SearchByService {
 		}
 
 		if (CollectionUtils.isEmpty(providerMap)) {
-			logger.info("Initializing/Refreshing the Cache Value for Key : " + Constants.PROVIDER_CACHE_NAME);
+			logger.info(REFRESHING_CACHE_LOG_MSG + Constants.PROVIDER_CACHE_NAME);
 			providerMap = updateProviderDetails(authUserToken);
 		}
 		return providerMap.values();
@@ -163,8 +171,11 @@ public class SearchByService {
 			Exception err = new Exception(FACET_ERROR);
 			logger.error(FACET_ERROR, err);
 			try {
-				logger.info("Received Response: " + (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				}
 			} catch (Exception e) {
+				// Ignore - best effort logging only
 			}
 			throw err;
 		}
@@ -239,8 +250,11 @@ public class SearchByService {
 			Exception err = new Exception(COMPETENCY_ERROR);
 			logger.error(COMPETENCY_ERROR, err);
 			try {
-				logger.info("Received Response: " + (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				}
 			} catch (Exception e) {
+				// Ignore - best effort logging only
 			}
 			throw err;
 		}
@@ -277,7 +291,7 @@ public class SearchByService {
 		Map<String, Object> compositeSearchResult = (Map<String, Object>) compositeSearchRes.get(Constants.RESULT);
 		List<Map<String, Object>> facetsList = (List<Map<String, Object>>) compositeSearchResult.get(Constants.FACETS);
 		if (!CollectionUtils.isEmpty(facetsList)) {
-			providerMap = new HashMap<String, ProviderInfo>();
+			providerMap = new HashMap<>();
 			for (Map<String, Object> facetObj : facetsList) {
 				String name = (String) facetObj.get(Constants.NAME);
 				if (Constants.SOURCE.equalsIgnoreCase(name)) {
@@ -297,8 +311,11 @@ public class SearchByService {
 			Exception err = new Exception(FACET_ERROR);
 			logger.error(FACET_ERROR, err);
 			try {
-				logger.info("Received Response: " + (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				}
 			} catch (Exception e) {
+				// Ignore - best effort logging only
 			}
 			throw err;
 		}
@@ -340,8 +357,11 @@ public class SearchByService {
 				Exception err = new Exception(COMPETENCY_ERROR);
 				logger.error(COMPETENCY_ERROR, err);
 				try {
-					logger.info("Received Response: " + (new ObjectMapper()).writeValueAsString(orgSearchRes));
+					if (logger.isInfoEnabled()) {
+						logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(orgSearchRes));
+					}
 				} catch (Exception e) {
+					// Ignore - best effort logging only
 				}
 				throw err;
 			}
@@ -363,8 +383,11 @@ public class SearchByService {
 			Exception err = new Exception(COMPETENCY_ERROR);
 			logger.error(COMPETENCY_ERROR, err);
 			try {
-				logger.info("Received Response: " + (new ObjectMapper()).writeValueAsString(allOrgResponses));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(allOrgResponses));
+				}
 			} catch (Exception e) {
+				// Ignore - best effort logging only
 			}
 			throw err;
 		}
@@ -374,8 +397,8 @@ public class SearchByService {
 	}
 
 	private Map<String, List<FracCommonInfo>> updateDesignationDetails(String authUserToken) throws Exception {
-		Map<String, String> headers = new HashMap<>();
-		HashMap<String, Object> reqBody = new HashMap<>();
+		Map<String, String> headers;
+		HashMap<String, Object> reqBody;
 		headers = new HashMap<>();
 		headers.put(Constants.AUTHORIZATION, Constants.BEARER + authUserToken);
 		reqBody = new HashMap<>();
@@ -386,7 +409,7 @@ public class SearchByService {
 		compSearchObj.put(Constants.KEYWORD, StringUtils.EMPTY);
 		searchList.add(compSearchObj);
 
-		compSearchObj = new HashMap<String, Object>();
+		compSearchObj = new HashMap<>();
 		compSearchObj.put(Constants.TYPE, Constants.POSITION.toUpperCase());
 		compSearchObj.put(Constants.KEYWORD, Constants.VERIFIED);
 		compSearchObj.put(Constants.FIELD, Constants.STATUS);
@@ -394,7 +417,7 @@ public class SearchByService {
 
 		reqBody.put(Constants.SEARCHES, searchList);
 
-		List<String> positionNameList = new ArrayList<String>();
+		List<String> positionNameList = new ArrayList<>();
 		List<FracCommonInfo> positionList = getMasterPositionList(positionNameList);
 
 		Map<String, Object> fracSearchRes = outboundRequestHandlerService.fetchResultUsingPost(
@@ -413,19 +436,22 @@ public class SearchByService {
 			Exception err = new Exception(POSITION_ERROR);
 			logger.error(POSITION_ERROR, err);
 			try {
-				logger.info("Received Response: " + (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				}
 			} catch (Exception e) {
+				// Ignore - best effort logging only
 			}
 			throw err;
 		}
-		Map<String, List<FracCommonInfo>> positionMap = new HashMap<String, List<FracCommonInfo>>();
+		Map<String, List<FracCommonInfo>> positionMap = new HashMap<>();
 		positionMap.put(Constants.POSITIONS_CACHE_NAME, positionList);
 		redisCacheMgr.putCache(Constants.POSITIONS_CACHE_NAME, positionMap);
 		return positionMap;
 	}
 
 	private List<FracCommonInfo> getMasterPositionList(List<String> positionNameList) throws Exception {
-		List<FracCommonInfo> positionList = new ArrayList<FracCommonInfo>();
+		List<FracCommonInfo> positionList = new ArrayList<>();
 		JsonNode jsonTree = new ObjectMapper().readTree(this.getClass().getClassLoader()
 				.getResourceAsStream(cbExtServerProperties.getMasterPositionListFileName()));
 		JsonNode positionsObj = jsonTree.get(Constants.POSITIONS);
@@ -453,7 +479,7 @@ public class SearchByService {
 			List<String> courseIdList = redisCacheMgr.hget(Constants.COMPETENCIES_ORG_COURSES_REDIS_KEY, cbExtServerProperties.getRedisInsightIndex(), orgId);
 			if (org.apache.commons.collections4.CollectionUtils.isNotEmpty(courseIdList)) {
 				Map<String, Object> competencyMap = listCompetencyDetails(Arrays.asList(courseIdList.get(0).split(",")));
-				logger.info("Initializing/Refreshing the Cache Value for Key : " + Constants.COMPETENCY_CACHE_NAME);
+				logger.info(REFRESHING_CACHE_LOG_MSG + Constants.COMPETENCY_CACHE_NAME);
 				if (MapUtils.isNotEmpty(competencyMap)) {
 					response.setResult((Map<String, Object>) competencyMap.get(Constants.RESULT));
 				} else {

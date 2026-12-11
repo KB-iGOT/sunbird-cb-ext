@@ -8,22 +8,18 @@ import org.apache.http.impl.client.BasicCredentialsProvider;
 import org.elasticsearch.client.RestClient;
 import org.elasticsearch.client.RestClientBuilder;
 import org.elasticsearch.client.RestHighLevelClient;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.sunbird.common.util.CbExtServerProperties;
-import org.springframework.util.StringUtils;
 import org.sunbird.core.logger.CbExtLogger;
-
-import java.util.List;
 
 
 @Configuration
 public class EsConfig {
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
-	@Autowired
-	CbExtServerProperties configuration;
 
+
+	
 	@Bean(name = "esClient", destroyMethod = "close")
 	public RestHighLevelClient getCbEsRestClient(CbExtServerProperties configuration) {
 		return createRestClient(configuration.getEsHostList(), configuration.getEsUser(),

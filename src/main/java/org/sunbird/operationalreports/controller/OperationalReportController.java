@@ -6,7 +6,6 @@ import java.util.Map;
  * @author Deepak kumar Thakur & Mahesh R V
  */
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,8 +18,11 @@ import javax.servlet.http.HttpServletRequest;
 @RestController
 @RequestMapping("/operational/reports")
 public class OperationalReportController {
-    @Autowired
-    private OperationalReportService operationalReport;
+    private final OperationalReportService operationalReport;
+
+    public OperationalReportController(OperationalReportService operationalReport) {
+        this.operationalReport = operationalReport;
+    }
 
     @PostMapping("/admin/grantaccess")
     public ResponseEntity<SBApiResponse> grantAccess(@RequestBody Map<String, Object> request,

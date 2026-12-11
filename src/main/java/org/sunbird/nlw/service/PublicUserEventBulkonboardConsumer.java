@@ -14,7 +14,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -41,32 +40,42 @@ public class PublicUserEventBulkonboardConsumer {
 
     private Logger logger = LoggerFactory.getLogger(PublicUserEventBulkonboardConsumer.class);
 
+    private static final String STATUS_COLUMN = "Status";
+    private static final String ERROR_DETAILS_COLUMN = "Error Details";
+
     ObjectMapper objectMapper = new ObjectMapper();
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    StorageService storageService;
+    private final StorageService storageService;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    CertificateServiceImpl certificateService;
+    private final CertificateServiceImpl certificateService;
 
-    @Autowired
-    ClaimEventKarmaPointsServiceImpl karmaPointsService;
+    private final ClaimEventKarmaPointsServiceImpl karmaPointsService;
 
+    public PublicUserEventBulkonboardConsumer(CbExtServerProperties serverProperties,
+            CassandraOperation cassandraOperation,
+            StorageService storageService,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+            CertificateServiceImpl certificateService,
+            ClaimEventKarmaPointsServiceImpl karmaPointsService) {
+        this.serverProperties = serverProperties;
+        this.cassandraOperation = cassandraOperation;
+        this.storageService = storageService;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.certificateService = certificateService;
+        this.karmaPointsService = karmaPointsService;
+    }
 
     @KafkaListener(topics = "${public.user.event.bulk.onboard.topic}", groupId = "${public.user.event.bulk.onboard.topic.group}")
     public void processPublicUserEventBulkOnboardMessage(ConsumerRecord<String, String> data) {
         logger.info(
                 "PublicUserEventBulkOnboardConsumer::processMessage: Received event to initiate Public user event Bulk Onboard Process...");
-        logger.info("Received message:: " + data.value());
+        logger.info("Received message:: {}", data.value());
         try {
             if (StringUtils.isNoneBlank(data.value())) {
                 CompletableFuture.runAsync(() -> {
@@ -101,11 +110,11 @@ public class PublicUserEventBulkonboardConsumer {
             storageService.downloadFile(fileName, serverProperties.getEventBulkOnboardContainerName());
             processPublicUserEventBulkOnboard(inputDataMap);
         } else {
-            logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+            logger.error("Error in the Kafka Message Received : {}", errList);
         }
         long endTime = System.currentTimeMillis();
         long totalTime = endTime - startTime;
-        logger.info("Total time taken to process public user event bulkonboard : " + totalTime);
+        logger.info("Total time taken to process public user event bulkonboard : {}", totalTime);
 
     }
 
@@ -140,8 +149,8 @@ public class PublicUserEventBulkonboardConsumer {
             headers = new ArrayList<>(csvParser.getHeaderNames());
             cleanHeaders(headers);
 
-            if (!headers.contains("Status")) headers.add("Status");
-            if (!headers.contains("Error Details")) headers.add("Error Details");
+            if (!headers.contains(STATUS_COLUMN)) headers.add(STATUS_COLUMN);
+            if (!headers.contains(ERROR_DETAILS_COLUMN)) headers.add(ERROR_DETAILS_COLUMN);
 
             int expectedFieldCount = headers.size() - 2; // Exclude "Status" and "Error Details"
 
@@ -156,7 +165,7 @@ public class PublicUserEventBulkonboardConsumer {
                     Map<String, String> updatedRecord = processRecord(record, expectedFieldCount, eventId, batchId, emailUserIdMap, eventDetails, publicCert, reIssue);
                     updatedRecords.add(updatedRecord);
 
-                    if ("FAILED".equalsIgnoreCase(updatedRecord.get("Status"))) {
+                    if ("FAILED".equalsIgnoreCase(updatedRecord.get(STATUS_COLUMN))) {
                         failedCount++;
                     } else {
                         processedCount++;
@@ -303,8 +312,8 @@ public class PublicUserEventBulkonboardConsumer {
      * Marks a record as failed with an error message.
      */
     private void markRecordAsFailed(Map<String, String> record, String errorMessage) {
-        record.put("Status", "FAILED");
-        record.put("Error Details", errorMessage);
+        record.put(STATUS_COLUMN, "FAILED");
+        record.put(ERROR_DETAILS_COLUMN, errorMessage);
     }
 
     /**
@@ -350,7 +359,7 @@ public class PublicUserEventBulkonboardConsumer {
     private Map<String, String> getUserId(String key, List<String> values) {
         int batchSize = 100;
         SunbirdApiRequest requestObj = new SunbirdApiRequest();
-        List<Map<String, Object>> contentList = new ArrayList<>();
+        List<Map<String, Object>> contentList;
         Map<String, Object> reqMap = new HashMap<>();
 
         Map<String, String> emailUserIdMap = new HashMap<>();
@@ -363,11 +372,9 @@ public class PublicUserEventBulkonboardConsumer {
         for (int i = 0; i < values.size(); i += batchSize) {
             int end = Math.min(i + batchSize, values.size());
             List<String> subList = values.subList(i, end);
-            reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-                {
-                    put(key, subList);
-                }
-            });
+            Map<String, Object> filters = new HashMap<>();
+            filters.put(key, subList);
+            reqMap.put(Constants.FILTERS, filters);
             requestObj.setRequest(reqMap);
 
             try {
@@ -624,7 +631,7 @@ public class PublicUserEventBulkonboardConsumer {
             String utcDateString = sdf.format(date);
             return sdf.parse(utcDateString); // Return as Date
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Failed to convert date to UTC", e);
             return null;
         }
     }

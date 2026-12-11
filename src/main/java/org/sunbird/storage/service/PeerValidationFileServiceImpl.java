@@ -4,7 +4,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
@@ -22,6 +21,8 @@ import scala.Option;
 import javax.annotation.PostConstruct;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 
 @Service
 public class PeerValidationFileServiceImpl implements PeerValidationFileService {
@@ -29,14 +30,19 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
     private BaseStorageService storageService = null;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private StorageService storageServiceImpl;
+    private final StorageService storageServiceImpl;
 
-    @Autowired
-    private AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
+
+    public PeerValidationFileServiceImpl(CbExtServerProperties serverProperties,
+                                          StorageService storageServiceImpl,
+                                          AccessTokenValidator accessTokenValidator) {
+        this.serverProperties = serverProperties;
+        this.storageServiceImpl = storageServiceImpl;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @PostConstruct
     public void init() {
@@ -73,7 +79,10 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
                     formId + "_" + userId + "_" + System.currentTimeMillis() + "." + extension;
 
             file = new File(smartFileName);
-            file.createNewFile();
+            boolean created = file.createNewFile();
+            if (!created) {
+                logger.warn("Failed to create file: {}", file.getAbsolutePath());
+            }
 
             try (FileOutputStream fos = new FileOutputStream(file)) {
                 fos.write(mFile.getBytes());
@@ -92,16 +101,22 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
 
             logger.error("Failed to upload peer validation file", e);
 
-            response.getParams().setStatus(Constants.FAILED);
-            response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
-            response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            if (response != null) {
+                response.getParams().setStatus(Constants.FAILED);
+                response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+                response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            }
 
             return response;
 
         } finally {
 
             if (file != null && file.exists()) {
-                file.delete();
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
             }
         }
     }

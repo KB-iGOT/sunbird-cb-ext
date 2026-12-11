@@ -8,13 +8,11 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 import org.sunbird.cache.RedisCacheMgr;
-import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.*;
 import org.sunbird.insights.entity.LearnerStatsEntity;
@@ -35,32 +33,39 @@ import static org.sunbird.common.util.Constants.*;
 public class InsightsServiceImpl implements InsightsService {
 
     private static final Logger log = LoggerFactory.getLogger(InsightsServiceImpl.class);
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private static final String NO_RECOMMENDATIONS_COURSES_FOUND = "No recommendations courses found";
+    private static final String ORG_ID_IS_MISSING = "OrgId is Missing";
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CbExtServerProperties extServerProperties;
 
-    @Autowired
-    CbExtServerProperties extServerProperties;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
-
-    @Autowired
-    LearnerStatsRepository learnerStatsRepository;
+    private final LearnerStatsRepository learnerStatsRepository;
 
     ObjectMapper mapper = new ObjectMapper();
 
     private Map<String, List<String>> weekRangeFields;
     private Map<String, String> weekRangeCachePrefix;
     private Map<String, Integer> weekRangeCount;
+
+    public InsightsServiceImpl(CbExtServerProperties serverProperties,
+            RedisCacheMgr redisCacheMgr,
+            CbExtServerProperties extServerProperties,
+            UserUtilityService userUtilityService,
+            AccessTokenValidator accessTokenValidator,
+            LearnerStatsRepository learnerStatsRepository) {
+        this.serverProperties = serverProperties;
+        this.redisCacheMgr = redisCacheMgr;
+        this.extServerProperties = extServerProperties;
+        this.userUtilityService = userUtilityService;
+        this.accessTokenValidator = accessTokenValidator;
+        this.learnerStatsRepository = learnerStatsRepository;
+    }
 
     @PostConstruct
     public void init() {
@@ -120,7 +125,6 @@ public class InsightsServiceImpl implements InsightsService {
     private ArrayList<String> nudgeKeys(ArrayList<String> organizations ){
         ArrayList<String> keys = new ArrayList<>();
         for (String org : organizations) {
-           // keys.add(org + COLON + LABEL);
             keys.add(org + COLON + YESTERDAY);
             keys.add(org + COLON + TODAY);
         }
@@ -169,7 +173,6 @@ public class InsightsServiceImpl implements InsightsService {
     }
     public void populateIfNudgeExist(List<String> data, ArrayList<Object> nudges, String type, List<String> organizations,String labels[]) {
         for (int i = 0, j = 0; i < data.size(); i += 2, j++) {
-           // String label = data.get(i);
             double yesterday = StringUtils.isNotBlank(data.get(i)) ? Double.parseDouble(data.get(i)) : 0.0;
             double today = StringUtils.isNotBlank(data.get(i+1)) ? Double.parseDouble(data.get(i+1)) : 0.0;
             double change;
@@ -364,7 +367,7 @@ public class InsightsServiceImpl implements InsightsService {
             if (CollectionUtils.isEmpty(redisData) || StringUtils.isBlank(redisData.get(0))) {
                 log.info("No recommendations courses found with this subKey{}",subKey);
                 response.getParams().setStatus(Constants.FAILED);
-                response.put(Constants.MESSAGE, "No recommendations courses found");
+                response.put(Constants.MESSAGE, NO_RECOMMENDATIONS_COURSES_FOUND);
                 response.setResponseCode(HttpStatus.OK);
                 return response;
             }
@@ -417,7 +420,7 @@ public class InsightsServiceImpl implements InsightsService {
             response.getResult().put(DATA, insightsList);
             log.info("successfully fetching data from redis for State Learning week Insights of org : "+orgId);
         } catch (Exception e) {
-            log.error("Error while fetching State Learning Week Insights of org : "+orgId, e);
+            log.error("Error while fetching State Learning Week Insights of org : {}", orgId, e);
             response.getParams().setStatus(Constants.FAILED);
             response.getParams().setErrmsg(e.getMessage());
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -428,9 +431,9 @@ public class InsightsServiceImpl implements InsightsService {
     private String validateUserInfo(String orgId, SBApiResponse response, String designation) {
         if (StringUtils.isEmpty(orgId)) {
             response.getParams().setStatus(Constants.FAILED);
-            response.put(Constants.MESSAGE, "OrgId is Missing");
+            response.put(Constants.MESSAGE, ORG_ID_IS_MISSING);
             response.setResponseCode(HttpStatus.BAD_REQUEST);
-            return "OrgId is Missing";
+            return ORG_ID_IS_MISSING;
         }
         if (StringUtils.isEmpty(designation)) {
             response.getParams().setStatus(Constants.FAILED);
@@ -516,7 +519,7 @@ public class InsightsServiceImpl implements InsightsService {
             if (CollectionUtils.isEmpty(redisData) || StringUtils.isBlank(redisData.get(0))) {
                 log.info("No recommendations courses found with this subKey{}",subKey);
                 response.getParams().setStatus(Constants.FAILED);
-                response.put(Constants.MESSAGE, "No recommendations courses found");
+                response.put(Constants.MESSAGE, NO_RECOMMENDATIONS_COURSES_FOUND);
                 response.setResponseCode(HttpStatus.OK);
                 return response;
             }
@@ -524,7 +527,7 @@ public class InsightsServiceImpl implements InsightsService {
             if (CollectionUtils.isEmpty(Collections.singleton(recommendationsString))) {
                 log.info("No recommendations courses found with this orgId{}",subKey);
                 response.getParams().setStatus(Constants.FAILED);
-                response.put(Constants.MESSAGE, "No recommendations courses found");
+                response.put(Constants.MESSAGE, NO_RECOMMENDATIONS_COURSES_FOUND);
                 response.setResponseCode(HttpStatus.OK);
                 return response;
             }
@@ -544,9 +547,9 @@ public class InsightsServiceImpl implements InsightsService {
     private String validateUserInfoV2(String orgId, SBApiResponse response) {
         if (StringUtils.isEmpty(orgId)) {
             response.getParams().setStatus(Constants.FAILED);
-            response.put(Constants.MESSAGE, "OrgId is Missing");
+            response.put(Constants.MESSAGE, ORG_ID_IS_MISSING);
             response.setResponseCode(HttpStatus.BAD_REQUEST);
-            return "OrgId is Missing";
+            return ORG_ID_IS_MISSING;
         }
         return null;
     }

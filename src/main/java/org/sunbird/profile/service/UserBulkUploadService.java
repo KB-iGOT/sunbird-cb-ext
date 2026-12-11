@@ -19,7 +19,6 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,8 +38,6 @@ import org.sunbird.user.service.UserUtilityService;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -48,23 +45,30 @@ import java.util.regex.Pattern;
 
 @Service
 public class UserBulkUploadService {
+    private static final String INVALID_DOB_FORMAT_MSG = "Invalid format for Date of Birth type. Expecting in dd-mm-yyyy format";
+    private static final String INVALID_EXTERNAL_SYSTEM_ID_MSG = "Invalid External System ID : External System Id can contain alphanumeric characters and have a max length of 30";
     private Logger logger = LoggerFactory.getLogger(UserBulkUploadService.class);
     ObjectMapper objectMapper = new ObjectMapper();
-    @Autowired
-    CbExtServerProperties serverProperties;
-    @Autowired
-    UserUtilityService userUtilityService;
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CbExtServerProperties serverProperties;
+    private final UserUtilityService userUtilityService;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    StorageService storageService;
+    private final StorageService storageService;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+
+    public UserBulkUploadService(CbExtServerProperties serverProperties, UserUtilityService userUtilityService,
+            CassandraOperation cassandraOperation, StorageService storageService, RedisCacheMgr redisCacheMgr,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService) {
+        this.serverProperties = serverProperties;
+        this.userUtilityService = userUtilityService;
+        this.cassandraOperation = cassandraOperation;
+        this.storageService = storageService;
+        this.redisCacheMgr = redisCacheMgr;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+    }
 
     public void initiateUserBulkUploadProcess(String inputData) {
         logger.info("UserBulkUploadService:: initiateUserBulkUploadProcess: Started");
@@ -92,10 +96,10 @@ public class UserBulkUploadService {
                         logger.error("Unsupported file type: {}", fileName);
                 }
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
+            logger.error("Error in the scheduler to upload bulk users {}", e.getMessage(),
                     e);
         }
         duration = System.currentTimeMillis() - startTime;
@@ -126,7 +130,7 @@ public class UserBulkUploadService {
             cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD, Constants.TABLE_USER_BULK_UPLOAD,
                     fieldsToBeUpdated, compositeKeys);
         } catch (Exception e) {
-            logger.error(String.format("Error in Updating User Bulk Upload Status in Cassandra %s", e.getMessage()), e);
+            logger.error("Error in Updating User Bulk Upload Status in Cassandra {}", e.getMessage(), e);
         }
     }
 
@@ -157,12 +161,12 @@ public class UserBulkUploadService {
                     if (errorDetails == null) {
                         errorDetails = firstRow.createCell(15);
                     }
-                    statusCell.setCellValue("Status");
-                    errorDetails.setCellValue("Error Details");
+                    statusCell.setCellValue(Constants.PASCALCASESTATUS);
+                    errorDetails.setCellValue(Constants.CSV_COLUMN_ERROR_DETAILS);
                 }
                 int count = 0;
                 while (rowIterator.hasNext()) {
-                    logger.info("UserBulkUploadService:: Record " + count++);
+                    logger.info("UserBulkUploadService:: Record {}", count++);
                     long duration = 0;
                     long startTime = System.currentTimeMillis();
                     StringBuffer str = new StringBuffer();
@@ -282,7 +286,7 @@ public class UserBulkUploadService {
                             if (ProjectUtil.validateDate(nextRow.getCell(7).getStringCellValue().trim())) {
                                 userRegistration.setDob(nextRow.getCell(7).getStringCellValue().trim());
                             } else {
-                                invalidErrList.add("Invalid format for Date of Birth type. Expecting in dd-mm-yyyy format");
+                                invalidErrList.add(INVALID_DOB_FORMAT_MSG);
                             }
                         } else if (nextRow.getCell(7).getCellType() == CellType.NUMERIC || DateUtil.isCellDateFormatted(nextRow.getCell(7))) {
                             Date date = nextRow.getCell(7).getDateCellValue();
@@ -291,7 +295,7 @@ public class UserBulkUploadService {
                             if (ProjectUtil.validateDate(dob)) {
                                 userRegistration.setDob(dob);
                             } else {
-                                invalidErrList.add("Invalid format for Date of Birth type. Expecting in dd-mm-yyyy format");
+                                invalidErrList.add(INVALID_DOB_FORMAT_MSG);
                             }
                         } else {
                             invalidErrList.add("Invalid value for Date of Birth column type. Expecting string type in dd-mm-yyyy format");
@@ -356,12 +360,12 @@ public class UserBulkUploadService {
                         if (nextRow.getCell(11).getCellType() == CellType.NUMERIC) {
                             userRegistration.setExternalSystemId(NumberToTextConverter.toText(nextRow.getCell(11).getNumericCellValue()).trim());
                             if (!ProjectUtil.validateExternalSystemId(userRegistration.getExternalSystemId())) {
-                                invalidErrList.add("Invalid External System ID : External System Id can contain alphanumeric characters and have a max length of 30");
+                                invalidErrList.add(INVALID_EXTERNAL_SYSTEM_ID_MSG);
                             }
                         } else if (nextRow.getCell(11).getCellType() == CellType.STRING) {
                             userRegistration.setExternalSystemId(nextRow.getCell(11).getStringCellValue().trim());
                             if (!ProjectUtil.validateExternalSystemId(userRegistration.getExternalSystemId())) {
-                                invalidErrList.add("Invalid External System ID : External System Id can contain alphanumeric characters and have a max length of 30");
+                                invalidErrList.add(INVALID_EXTERNAL_SYSTEM_ID_MSG);
                             }
                         } else {
                             invalidErrList.add("Invalid value for External System ID column type. Expecting string/number format");
@@ -386,7 +390,7 @@ public class UserBulkUploadService {
                     if (nextRow.getCell(13) != null && nextRow.getCell(13).getCellType() != CellType.BLANK) {
                         if (nextRow.getCell(13).getCellType() == CellType.STRING) {
                             String tagStr = nextRow.getCell(13).getStringCellValue().trim();
-                            List<String> tagList = new ArrayList<String>();
+                            List<String> tagList = new ArrayList<>();
                             if (!StringUtils.isEmpty(tagStr)) {
                                 String[] tagStrList = tagStr.split(",", -1);
                                 for (String tag : tagStrList) {
@@ -468,7 +472,7 @@ public class UserBulkUploadService {
             updateUserBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                     status, totalRecordsCount, noOfSuccessfulRecords, failedRecordsCount);
         } catch (Exception e) {
-            logger.error(String.format("Error in Process Bulk Upload %s", e.getMessage()), e);
+            logger.error("Error in Process Bulk Upload {}", e.getMessage(), e);
             updateUserBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                     Constants.FAILED_UPPERCASE, 0, 0, 0);
         } finally {
@@ -476,8 +480,13 @@ public class UserBulkUploadService {
                 wb.close();
             if (fis != null)
                 fis.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
+            }
         }
     }
     public void processCSVBulkUploadV2(HashMap<String, String> inputDataMap) throws IOException {
@@ -513,11 +522,11 @@ public class UserBulkUploadService {
                 List<String> headers = new ArrayList<>(csvParser.getHeaderNames());
                 headers.replaceAll(header -> header.replaceAll("^\"|\"$", ""));
 
-               if (!headers.contains("Status")) {
-                   headers.add("Status");
+               if (!headers.contains(Constants.PASCALCASESTATUS)) {
+                   headers.add(Constants.PASCALCASESTATUS);
                 }
-                if (!headers.contains("Error Details")) {
-                    headers.add("Error Details");
+                if (!headers.contains(Constants.CSV_COLUMN_ERROR_DETAILS)) {
+                    headers.add(Constants.CSV_COLUMN_ERROR_DETAILS);
                 }
 
                 for (CSVRecord record : csvRecords) {
@@ -525,8 +534,8 @@ public class UserBulkUploadService {
                     try {
                         if (record.size() > headers.size() - 2) {
                             Map<String, String> errorRecord = new LinkedHashMap<>(record.toMap());
-                            errorRecord.put("Status", "FAILED");
-                            errorRecord.put("Error Details", "Number of fields in the record exceeds expected number. Please check your data.");
+                            errorRecord.put(Constants.PASCALCASESTATUS, Constants.FAILED_UPPERCASE);
+                            errorRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, "Number of fields in the record exceeds expected number. Please check your data.");
                             updatedRecords.add(errorRecord);
                             totalRecordsCount++;
                             failedRecordsCount++;
@@ -617,7 +626,7 @@ public class UserBulkUploadService {
                             if (ProjectUtil.validateDate(dob)) {
                                 userRegistration.setDob(dob);
                             } else {
-                                invalidErrList.add("Invalid format for Date of Birth type. Expecting in dd-mm-yyyy format");
+                                invalidErrList.add(INVALID_DOB_FORMAT_MSG);
                             }
                         }
 
@@ -652,7 +661,7 @@ public class UserBulkUploadService {
                             String externalSystemId = record.get(11).trim();
                             userRegistration.setExternalSystemId(externalSystemId);
                             if (!ProjectUtil.validateExternalSystemId(userRegistration.getExternalSystemId())) {
-                                invalidErrList.add("Invalid External System ID : External System Id can contain alphanumeric characters and have a max length of 30");
+                                invalidErrList.add(INVALID_EXTERNAL_SYSTEM_ID_MSG);
                             }
                         }
                         if (!isFieldEmpty(record, 12)) {
@@ -682,8 +691,8 @@ public class UserBulkUploadService {
                         userRegistration.setSbOrgId(inputDataMap.get(Constants.ROOT_ORG_ID));
 
                         if (totalRecordsCount == 0 && errList.size() == 4) {
-                            updatedRecord.put("Status", "FAILED");
-                            updatedRecord.put("Error Details", String.join(serverProperties.getTagsDelimiter(), errList));
+                            updatedRecord.put(Constants.PASCALCASESTATUS, Constants.FAILED_UPPERCASE);
+                            updatedRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, String.join(serverProperties.getTagsDelimiter(), errList));
                             failedRecordsCount++;
                             break;
                         } else if (totalRecordsCount > 0 && errList.size() == 4) {
@@ -693,8 +702,8 @@ public class UserBulkUploadService {
 
                         if (!errList.isEmpty()) {
                             failedRecordsCount++;
-                            updatedRecord.put("Status", "FAILED");
-                            updatedRecord.put("Error Details", String.join(", ", errList));
+                            updatedRecord.put(Constants.PASCALCASESTATUS, Constants.FAILED_UPPERCASE);
+                            updatedRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, String.join(", ", errList));
                         } else {
                             invalidErrList.addAll(validateEmailContactAndDomain(userRegistration));
                             if (invalidErrList.isEmpty()) {
@@ -702,23 +711,23 @@ public class UserBulkUploadService {
                                 String responseCode = userUtilityService.createBulkUploadUser(userRegistration);
                                 if (!Constants.OK.equalsIgnoreCase(responseCode)) {
                                     failedRecordsCount++;
-                                    updatedRecord.put("Status", "FAILED");
-                                    updatedRecord.put("Error Details", responseCode);
+                                    updatedRecord.put(Constants.PASCALCASESTATUS, Constants.FAILED_UPPERCASE);
+                                    updatedRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, responseCode);
                                 } else {
                                     noOfSuccessfulRecords++;
-                                    updatedRecord.put("Status", Constants.SUCCESSFUL_UPPERCASE);
-                                    updatedRecord.put("Error Details", "");
+                                    updatedRecord.put(Constants.PASCALCASESTATUS, Constants.SUCCESSFUL_UPPERCASE);
+                                    updatedRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, "");
                                 }
                             } else {
                                 failedRecordsCount++;
-                                updatedRecord.put("Status", "FAILED");
-                                updatedRecord.put("Error Details", String.join(serverProperties.getTagsDelimiter(), invalidErrList));
+                                updatedRecord.put(Constants.PASCALCASESTATUS, Constants.FAILED_UPPERCASE);
+                                updatedRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, String.join(serverProperties.getTagsDelimiter(), invalidErrList));
                             }
                         }
                     } catch (Exception e) {
                         failedRecordsCount++;
-                        updatedRecord.put("Status", "FAILED");
-                        updatedRecord.put("Error Details", "Invalid record.");
+                        updatedRecord.put(Constants.PASCALCASESTATUS, Constants.FAILED_UPPERCASE);
+                        updatedRecord.put(Constants.CSV_COLUMN_ERROR_DETAILS, "Invalid record.");
                         logger.error("Error processing bulk upload for organization {}. Record No: {}", inputDataMap.get(Constants.ROOT_ORG_ID), noOfSuccessfulRecords + failedRecordsCount, e);
                     }
                     updatedRecords.add(updatedRecord);
@@ -734,25 +743,26 @@ public class UserBulkUploadService {
                         .setQuote('"')
                         .setQuoteMode(QuoteMode.MINIMAL)
                         .build();
-                csvPrinter = new CSVPrinter(bufferedWriter, outputFormat);
+                try (CSVPrinter csvPrinterResource = new CSVPrinter(bufferedWriter, outputFormat)) {
+                    csvPrinter = csvPrinterResource;
 
-
-                for (Map<String, String> record : updatedRecords) {
-                    List<String> recordValues = new ArrayList<>();
-                    for (String header :  headers) {
-                        recordValues.add(record.get(header));
+                    for (Map<String, String> record : updatedRecords) {
+                        List<String> recordValues = new ArrayList<>();
+                        for (String header :  headers) {
+                            recordValues.add(record.get(header));
+                        }
+                        csvPrinter.printRecord(recordValues);
                     }
-                    csvPrinter.printRecord(recordValues);
-                }
 
-                if (totalRecordsCount == 0) {
-                    List<String> singleRow = new ArrayList<>(Collections.nCopies(headers.size(), ""));
-                    singleRow.set(headers.indexOf("Status"), Constants.FAILED_UPPERCASE);
-                    singleRow.set(headers.indexOf("Error Details"), Constants.EMPTY_FILE_FAILED);
-                    csvPrinter.printRecord(singleRow);
-                    status = Constants.FAILED_UPPERCASE;
+                    if (totalRecordsCount == 0) {
+                        List<String> singleRow = new ArrayList<>(Collections.nCopies(headers.size(), ""));
+                        singleRow.set(headers.indexOf(Constants.PASCALCASESTATUS), Constants.FAILED_UPPERCASE);
+                        singleRow.set(headers.indexOf(Constants.CSV_COLUMN_ERROR_DETAILS), Constants.EMPTY_FILE_FAILED);
+                        csvPrinter.printRecord(singleRow);
+                        status = Constants.FAILED_UPPERCASE;
+                    }
+                    csvPrinter.flush();
                 }
-                csvPrinter.flush();
 
                 status = uploadTheUpdatedCSVFile(file);
 
@@ -768,7 +778,7 @@ public class UserBulkUploadService {
            updateUserBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                    status, totalRecordsCount, noOfSuccessfulRecords, failedRecordsCount);
         } catch (Exception e) {
-            logger.error(String.format("Error in Process Bulk Upload %s", e.getMessage()), e);
+            logger.error("Error in Process Bulk Upload {}", e.getMessage(), e);
            updateUserBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                     Constants.FAILED_UPPERCASE, 0, 0, 0);
         } finally {
@@ -780,8 +790,13 @@ public class UserBulkUploadService {
                bufferedWriter.close();
            if (fileWriter != null)
                fileWriter.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                }
+            }
         }
    }
 
@@ -807,8 +822,8 @@ public class UserBulkUploadService {
         fileOut.close();
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getBulkUploadContainerName(),serverProperties.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s",
-                    uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}",
+                    uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;
@@ -819,8 +834,8 @@ public class UserBulkUploadService {
 
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getBulkUploadContainerName(),serverProperties.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s",
-                    uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}",
+                    uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;
@@ -884,7 +899,7 @@ public class UserBulkUploadService {
                 return !designationsSet.contains(fieldValue);
             }
         } catch (Exception e) {
-            logger.error("Error while reading the value from redis and cassandra from the masterValue for key : " + fieldKey + " value: " + fieldValue, e);
+            logger.error("Error while reading the value from redis and cassandra from the masterValue for key : {} value: {}", fieldKey, fieldValue, e);
         }
         return false;
     }

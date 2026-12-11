@@ -1,6 +1,5 @@
 package org.sunbird.peervalidation.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -11,8 +10,11 @@ import org.sunbird.peervalidation.service.PeerValidationService;
 @RequestMapping("/peerValidation")
 public class PeerValidationController {
 
-    @Autowired
-    private PeerValidationService peerValidationService;
+    private final PeerValidationService peerValidationService;
+
+    public PeerValidationController(PeerValidationService peerValidationService) {
+        this.peerValidationService = peerValidationService;
+    }
 
     /**
      * Initialize a download request for form submissions

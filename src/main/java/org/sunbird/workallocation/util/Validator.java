@@ -1,6 +1,5 @@
 package org.sunbird.workallocation.util;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -12,15 +11,16 @@ import org.sunbird.workallocation.model.WorkAllocationDTO;
 import org.sunbird.workallocation.model.WorkAllocationDTOV2;
 import org.sunbird.workallocation.model.WorkOrderDTO;
 
-import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 @Component
 public class Validator {
 
-	@Autowired
-	private IndexerService indexerService;
+	private final IndexerService indexerService;
+
+	public Validator(IndexerService indexerService) {
+		this.indexerService = indexerService;
+	}
 
 	@Value("${workorder.index.name}")
 	public String workOrderIndex;
@@ -101,10 +101,9 @@ public class Validator {
 		if (StringUtils.isEmpty(workAllocationDTOV2.getUserName())) {
 			throw new BadRequestException("User name should not be empty!");
 		}
-		if (WorkAllocationConstants.UPDATE.equalsIgnoreCase(reqType)) {
-			if (StringUtils.isEmpty(workAllocationDTOV2.getId())) {
-				throw new BadRequestException("Id should not be empty!");
-			}
+		if (WorkAllocationConstants.UPDATE.equalsIgnoreCase(reqType)
+				&& StringUtils.isEmpty(workAllocationDTOV2.getId())) {
+			throw new BadRequestException("Id should not be empty!");
 		}
 	}
 

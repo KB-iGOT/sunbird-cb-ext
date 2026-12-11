@@ -23,7 +23,6 @@ import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.joda.time.DateTime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -59,37 +58,47 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 
 	private Logger LOGGER = LoggerFactory.getLogger(UserRegistrationServiceImpl.class);
 
+	private static final String EXCEPTION_IN_METHOD = "Exception in %s : %s";
+	private static final String FAILED_TO_PROCESS_MESSAGE_EXCEPTION = "Failed to process message. Exception: ";
+
 	ObjectMapper mapper = new ObjectMapper();
 
-	@Autowired
 	CbExtServerProperties serverProperties;
 
-	@Autowired
 	IndexerService indexerService;
 
-	@Autowired
 	Producer kafkaProducer;
 
-	@Autowired
 	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
 	RestTemplate restTemplate;
 
-	@Autowired
 	UserUtilityService userUtilityService;
 
-	@Autowired
 	RedisCacheMgr redisCacheMgr;
 
-	@Autowired
 	ExtendedOrgService extOrgService;
 
-	@Autowired
 	CassandraOperation cassandraOperation;
 
-	@Autowired
-	private CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+	private final CustomSelfRegistrationRepository qrRegistrationCodeRepository;
+
+	public UserRegistrationServiceImpl(CbExtServerProperties serverProperties, IndexerService indexerService,
+			Producer kafkaProducer, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+			RestTemplate restTemplate, UserUtilityService userUtilityService, RedisCacheMgr redisCacheMgr,
+			ExtendedOrgService extOrgService, CassandraOperation cassandraOperation,
+			CustomSelfRegistrationRepository qrRegistrationCodeRepository) {
+		this.serverProperties = serverProperties;
+		this.indexerService = indexerService;
+		this.kafkaProducer = kafkaProducer;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.restTemplate = restTemplate;
+		this.userUtilityService = userUtilityService;
+		this.redisCacheMgr = redisCacheMgr;
+		this.extOrgService = extOrgService;
+		this.cassandraOperation = cassandraOperation;
+		this.qrRegistrationCodeRepository = qrRegistrationCodeRepository;
+	}
 
 	@Override
 	public SBApiResponse registerUser(UserRegistrationInfo userRegInfo) {
@@ -156,8 +165,8 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 					}
 				}
 			} catch (Exception e) {
-				LOGGER.error(String.format("Exception in %s : %s", "registerUser", e.getMessage()), e);
-				errMsg = "Failed to process message. Exception: " + e.getMessage();
+				LOGGER.error(String.format(EXCEPTION_IN_METHOD, "registerUser", e.getMessage()), e);
+				errMsg = FAILED_TO_PROCESS_MESSAGE_EXCEPTION + e.getMessage();
 			}
 		}
 		if (StringUtils.isNotBlank(errMsg)) {
@@ -257,7 +266,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 				}
 			} catch (Exception e) {
 				LOGGER.error("Exception in {} : {}", "generateOTP", e.getMessage(), e);
-				errMsg = "Failed to process message. Exception: " + e.getMessage();
+				errMsg = FAILED_TO_PROCESS_MESSAGE_EXCEPTION + e.getMessage();
 			}
 		}
 		if (StringUtils.isNotBlank(errMsg)) {
@@ -274,7 +283,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			 * 1. Create User 2. Read created User 3. Update User 4. Create NodeBB user Id
 			 * 5. Assign Role 6. Reset Password and get activation link
 			 */
-			LOGGER.info("Initiated User Creation flow for Reg. Code :: " + registrationCode);
+			LOGGER.info("Initiated User Creation flow for Reg. Code :: {}", registrationCode);
 			UserRegistration userReg = getUserRegistrationForRegCode(registrationCode);
 
 			// Create the org if it's not already onboarded.
@@ -283,8 +292,8 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 				if (orgResponse.getResponseCode() == HttpStatus.OK) {
 					String orgId = (String) orgResponse.getResult().get(Constants.ORGANIZATION_ID);
 					userReg.setSbOrgId(orgId);
-					LOGGER.info(String.format("Auto on-boarded organisation with Name: %s, MapId: %s, OrgId: %s",
-							userReg.getOrgName(), userReg.getMapId(), userReg.getSbOrgId()));
+					LOGGER.info("Auto on-boarded organisation with Name: {}, MapId: {}, OrgId: {}",
+							userReg.getOrgName(), userReg.getMapId(), userReg.getSbOrgId());
 					// TODO - Need to find a best way to give time for org creation takes effect.
 					try {
 						Thread.sleep(1000);
@@ -294,9 +303,12 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 					}
 				} else {
 					try {
-						LOGGER.error("Failed to auto onboard organisation. Error: "
-								+ (new ObjectMapper()).writeValueAsString(orgResponse));
+						if (LOGGER.isErrorEnabled()) {
+							LOGGER.error("Failed to auto onboard organisation. Error: {}",
+									(new ObjectMapper()).writeValueAsString(orgResponse));
+						}
 					} catch (Exception e) {
+						// intentionally ignored: failure to serialize the response for logging should not fail the flow
 					}
 					return;
 				}
@@ -312,7 +324,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			if (createResult) {
 				LOGGER.info("Successfully completed user creation flow.");
 			} else {
-				LOGGER.error("Failed to create user for Reg.Code :: " + registrationCode);
+				LOGGER.error("Failed to create user for Reg.Code :: {}", registrationCode);
 				regStatus = UserRegistrationStatus.FAILED;
 			}
 
@@ -349,12 +361,12 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 				errMsg = "Failed to Fetch Approved Domains";
 			}
 		} catch (Exception e) {
-			LOGGER.error(String.format("Exception in %s : %s", "getApprovedDomains", e.getMessage()), e);
-			errMsg = "Failed to process message. Exception: " + e.getMessage();
+			LOGGER.error(String.format(EXCEPTION_IN_METHOD, "getApprovedDomains", e.getMessage()), e);
+			errMsg = FAILED_TO_PROCESS_MESSAGE_EXCEPTION + e.getMessage();
 		}
 
 		if (StringUtils.isNotBlank(errMsg)) {
-			LOGGER.error("Failed to Fetch Approved Domains, error message : ", errMsg);
+			LOGGER.error("Failed to Fetch Approved Domains, error message : {}", errMsg);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg(errMsg);
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -375,7 +387,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 
 	private String validateRegisterationPayload(UserRegistrationInfo userRegInfo) {
 		StringBuffer str = new StringBuffer();
-		List<String> errList = new ArrayList<String>();
+		List<String> errList = new ArrayList<>();
 		if (StringUtils.isBlank(userRegInfo.getFirstName())) {
 			errList.add("FirstName");
 		}
@@ -423,7 +435,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 	private String validateOTPPayload(Map<String,Object> otpRequest) {
 		StringBuffer str = new StringBuffer();
 		Map<String,Object> request = (Map<String, Object>) otpRequest.get("request");
-		List<String> errList = new ArrayList<String>();
+		List<String> errList = new ArrayList<>();
 		if (ObjectUtils.isEmpty(request.get(Constants.KEY))) {
 			errList.add(Constants.KEY);
 		}
@@ -475,7 +487,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 		userRegistration.setRegistrationLink(userRegInfo.getRegistrationLink());
 		if (StringUtils.isBlank(userRegInfo.getRegistrationCode())) {
 			userRegistration.setRegistrationCode(serverProperties.getUserRegCodePrefix() + "-"
-					+ userRegistration.getMapId() + "-" + RandomStringUtils.random(8, Boolean.TRUE, Boolean.TRUE));
+					+ userRegistration.getMapId() + "-" + RandomStringUtils.random(8, 0, 0, Boolean.TRUE, Boolean.TRUE, null, new java.security.SecureRandom()));
 			userRegistration.setCreatedOn(new Date().getTime());
 		} else {
 			userRegistration.setUpdatedOn(new Date().getTime());
@@ -520,13 +532,13 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 					serverProperties.getEsProfileIndexType(), registrationCode);
 			return mapper.convertValue(esObject, UserRegistration.class);
 		} catch (Exception e) {
-			LOGGER.error(String.format("Exception in %s : %s", "getUserRegistrationDetails", e.getMessage()));
+			LOGGER.error("Exception in {} : {}", "getUserRegistrationDetails", e.getMessage());
 		}
 		return null;
 	}
 
 	private List<String> getMasterOrgList() {
-		List<String> orgList = new ArrayList<String>();
+		List<String> orgList = new ArrayList<>();
 		// read file into stream, try-with-resources
 
 		InputStream in = this.getClass().getClassLoader()
@@ -544,7 +556,7 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 	}
 
 	private List<DeptPublicInfo> getDepartmentDetails() throws Exception {
-		Set<String> orgNameList = new HashSet<String>();
+		Set<String> orgNameList = new HashSet<>();
 		List<DeptPublicInfo> orgList = new ArrayList<>();
 		int count = 0;
 		int iterateCount = 0;
@@ -554,22 +566,18 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			requestMap.put(Constants.OFFSET, iterateCount);
 			requestMap.put(Constants.LIMIT, 1000);
 			requestMap.put(Constants.FIELDS, new ArrayList<>(Arrays.asList(Constants.CHANNEL, Constants.IDENTIFIER)));
-			Map<String, Object> sortByMap = new HashMap<String, Object>();
+			Map<String, Object> sortByMap = new HashMap<>();
 			sortByMap.put(Constants.CHANNEL, Constants.ASC_ORDER);
 			requestMap.put(Constants.SORT_BY, sortByMap);
-			requestMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-				{
-					put(Constants.IS_TENANT, Boolean.TRUE);
-				}
-			});
+			Map<String, Object> filtersMap = new HashMap<>();
+			filtersMap.put(Constants.IS_TENANT, Boolean.TRUE);
+			requestMap.put(Constants.FILTERS, filtersMap);
 
 			String serviceURL = serverProperties.getSbUrl() + serverProperties.getSbOrgSearchPath();
+			Map<String, Object> postBody = new HashMap<>();
+			postBody.put(Constants.REQUEST, requestMap);
 			SunbirdApiResp orgResponse = mapper.convertValue(
-					outboundRequestHandlerService.fetchResultUsingPost(serviceURL, new HashMap<String, Object>() {
-						{
-							put(Constants.REQUEST, requestMap);
-						}
-					}), SunbirdApiResp.class);
+					outboundRequestHandlerService.fetchResultUsingPost(serviceURL, postBody), SunbirdApiResp.class);
 
 			SunbirdApiResultResponse resultResp = orgResponse.getResult().getResponse();
 			count = resultResp.getCount();
@@ -594,15 +602,15 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			throw new Exception("Failed to retrieve organisation details.");
 		}
 
-		Map<String, List<DeptPublicInfo>> deptListMap = new HashMap<String, List<DeptPublicInfo>>();
+		Map<String, List<DeptPublicInfo>> deptListMap = new HashMap<>();
 		deptListMap.put(Constants.DEPARTMENT_LIST_CACHE_NAME, orgList);
 		redisCacheMgr.putCache(Constants.DEPARTMENT_LIST_CACHE_NAME, deptListMap);
 		return orgList;
 	}
 
 	private Map<String, Object> getOrgCreateRequest(UserRegistration userReg) {
-		Map<String, Object> orgRequestBody = new HashMap<String, Object>();
-		Map<String, Object> orgRequest = new HashMap<String, Object>();
+		Map<String, Object> orgRequestBody = new HashMap<>();
+		Map<String, Object> orgRequest = new HashMap<>();
 		orgRequest.put(Constants.ORG_NAME, userReg.getOrgName());
 		orgRequest.put(Constants.CHANNEL, userReg.getChannel());
 		orgRequest.put(Constants.ORGANIZATION_TYPE, userReg.getOrganisationType());
@@ -653,12 +661,12 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 		String orgId = userRegistrationInfo.getSbOrgId();
 		String uniqueCode = extractIdFromUrl(userRegistrationInfo.getRegistrationLink());
 		if (StringUtils.isEmpty(uniqueCode)) {
-			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : uniqueCode is missing for orgId " + orgId);
+			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : uniqueCode is missing for orgId {}", orgId);
 			return "";
 		}
 		CustomeSelfRegistrationEntity customeSelfRegistrationEntity = qrRegistrationCodeRepository.findAllByOrgIdAndUniqueId(orgId, uniqueCode);
 		if (Objects.isNull(customeSelfRegistrationEntity)) {
-			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : No registration data found for orgId " + orgId + " and uniqueCode " + uniqueCode);
+			LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : No registration data found for orgId {} and uniqueCode {}", orgId, uniqueCode);
 			return "No registration data found";
 		}
 		String registrationstartdate = customeSelfRegistrationEntity.getStartDate();
@@ -669,10 +677,10 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 			ZonedDateTime registrationEndDate = ZonedDateTime.parse(registrationenddate, formatter.withZone(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE)));
 			ZonedDateTime currentDateTime = ZonedDateTime.now(ZoneId.of(Constants.ASIA_CALCUTTA_TIMEZONE));
 			if (currentDateTime.isAfter(registrationStartDate) && currentDateTime.isBefore(registrationEndDate) && customeSelfRegistrationEntity.getStatus().equals(Constants.ACTIVE)) {
-				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is active for orgId" + orgId + "id : " + uniqueCode);
+				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is active for orgId{}id : {}", orgId, uniqueCode);
 				return "";
 			} else {
-				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is expired for orgId" + orgId + "id : " + uniqueCode);
+				LOGGER.info("UserRegistrationServiceImpl::validateRegistrationDates : Registration time period is expired for orgId{}id : {}", orgId, uniqueCode);
 				return "Registration Time Period is expired";
 			}
 		}

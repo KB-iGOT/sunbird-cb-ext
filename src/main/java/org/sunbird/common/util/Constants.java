@@ -3,7 +3,6 @@ package org.sunbird.common.util;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 public class Constants {
 	public static final String UUID = "wid";
@@ -114,7 +113,7 @@ public class Constants {
 	public static final boolean FETCH_ON_LEVEL = false;
 	public static final boolean SKIP_ACCESS_CHECK = true;
 	public static final List<String> MINIMUL_FIELDS = Collections
-			.unmodifiableList(Arrays.asList("identifier", "duration", "downloadUrl", "description", "mimeType",
+			.unmodifiableList(Arrays.asList(IDENTIFIER, Constants.DURATION, Constants.DOWNLOAD_URL, Constants.DESCRIPTION, "mimeType",
 					"artifactUrl", "name", STATUS, "resourceType", "categoryType", "category"));
 	public static final String FETCH_RESULT_CONSTANT = ".fetchResult:";
 	public static final String URI_CONSTANT = "URI: ";
@@ -576,7 +575,7 @@ public class Constants {
 	public static final String CIPHER_ALGORITHM = "AES";
 	public static final byte[] CIPHER_KEY = new byte[] { 'T', 'h', 'i', 's', 'A', 's', 'I', 'S', 'e', 'r', 'c', 'e',
 			'K', 't', 'e', 'y' };
-	public static final List<String> DECRYPTED_FIELDS = Arrays.asList("phone", "email");
+	public static final List<String> DECRYPTED_FIELDS = Arrays.asList(PHONE, EMAIL);
 	public static final String CREATED_FOR = "createdFor";
 	public static final String COURSE_ORG_ID = "courseOrgId";
 	public static final String COURSE_ORG_NAME = "courseOrgName";

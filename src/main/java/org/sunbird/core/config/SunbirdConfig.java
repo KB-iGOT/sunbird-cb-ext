@@ -60,8 +60,8 @@ public class SunbirdConfig extends CassandraConfig {
 		session.setSchemaAction(getSchemaAction());
 		session.setStartupScripts(getStartupScripts());
 		session.setShutdownScripts(getShutdownScripts());
-		logger.info(String.format("Cassandra session created for  %s keyspace with IP :  %s", getKeyspaceName(),
-				getContactPoints()));
+		logger.info("Cassandra session created for  {} keyspace with IP :  {}", getKeyspaceName(),
+				getContactPoints());
 		return session;
 	}
 }

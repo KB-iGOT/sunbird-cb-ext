@@ -11,7 +11,6 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -35,24 +34,29 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @Service
 public class MandatoryContentServiceImpl implements MandatoryContentService {
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundReqService;
+	private final OutboundRequestHandlerServiceImpl outboundReqService;
 
-	@Autowired
-	private CbExtServerProperties cbExtServerProperties;
+	private final CbExtServerProperties cbExtServerProperties;
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	private UserUtilityServiceImpl userUtilService;
+	private final UserUtilityServiceImpl userUtilService;
 
-	@Autowired
-	private ContentServiceImpl contentService;
+	private final ContentServiceImpl contentService;
 
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
 	private ObjectMapper mapper = new ObjectMapper();
+
+	public MandatoryContentServiceImpl(OutboundRequestHandlerServiceImpl outboundReqService,
+			CbExtServerProperties cbExtServerProperties, CassandraOperation cassandraOperation,
+			UserUtilityServiceImpl userUtilService, ContentServiceImpl contentService) {
+		this.outboundReqService = outboundReqService;
+		this.cbExtServerProperties = cbExtServerProperties;
+		this.cassandraOperation = cassandraOperation;
+		this.userUtilService = userUtilService;
+		this.contentService = contentService;
+	}
 
 	@Override
 	public MandatoryContentResponse getMandatoryContentStatusForUser(String authUserToken, String rootOrg, String org,
@@ -395,7 +399,7 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 			return strBuilder.toString();
 		}
 
-		List<String> missingAttrib = new ArrayList<String>();
+		List<String> missingAttrib = new ArrayList<>();
 		if (!requestBody.containsKey(Constants.COURSE_ID)) {
 			missingAttrib.add(Constants.COURSE_ID);
 		}
@@ -412,7 +416,7 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 			missingAttrib.add(Constants.OFFSET);
 		}
 
-		if (missingAttrib.size() > 0) {
+		if (!missingAttrib.isEmpty()) {
 			strBuilder.append("The following parameter(s) are missing. Missing params - [")
 					.append(missingAttrib.toString()).append("]");
 		}
@@ -423,9 +427,9 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 	public Map<String,Object> getBatchParticipantsByPage(Map<String, Object> request) {
 		Map<String,Object> responseMap = new HashMap<>();
 		Map<String, Object> queryMap = new HashMap<>();
-		queryMap.put(Constants.BATCH_ID, (String) request.get(Constants.BATCH_ID));
-		Map<String, Object> result = new HashMap<String, Object>();
-		List<String> userList = new ArrayList<String>();
+		queryMap.put(Constants.BATCH_ID, request.get(Constants.BATCH_ID));
+		Map<String, Object> result = new HashMap<>();
+		List<String> userList = new ArrayList<>();
 		Boolean active = (Boolean) request.get(Constants.ACTIVE);
 		if (null == active) {
 			active = true;
@@ -434,7 +438,6 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 		Integer currentOffSetFromRequest = (Integer) request.get(Constants.OFFSET);
 		String pageId = (String) request.get(Constants.PAGE_ID);
 		String previousPageId = null;
-		int currentOffSet = 0;
 		String currentPagingState = null;
 		Long count = cassandraOperation.getCountOfRecordByIdentifier(Constants.KEYSPACE_SUNBIRD_COURSES,
 				Constants.TABLE_ENROLLMENT_BATCH_LOOKUP, queryMap, Constants.USER_ID);
@@ -470,7 +473,6 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 				} else {
 					logger.info("No active enrolment for user : "+userCourse.get(Constants.USER_ID).toString()+" course : "+request.get(Constants.COURSE_ID).toString()+" batch : "+request.get(Constants.BATCH_ID).toString());
 				}
-				currentOffSet++;
 			}
 			//We may have read the given limit... if so, break from while loop
 			if (userList.size() == limit) {
@@ -479,9 +481,6 @@ public class MandatoryContentServiceImpl implements MandatoryContentService {
 		} while (org.codehaus.plexus.util.StringUtils.isNotBlank(currentPagingState));
 		if (org.codehaus.plexus.util.StringUtils.isNotBlank(previousPageId)) {
 			result.put(Constants.PAGE_ID, previousPageId);
-			if (currentOffSet >= limit) {
-				currentOffSet = currentOffSet - limit;
-			}
 		}
 		responseMap.put(Constants.COUNT,count);
 		responseMap.put(Constants.USERS_LIST,userList);

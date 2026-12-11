@@ -7,10 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
-import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SunbirdApiResp;
 import org.sunbird.common.model.SunbirdApiRespContent;
 import org.sunbird.common.model.SunbirdApiResultResponse;
@@ -28,14 +26,15 @@ public class PortalServiceImpl implements PortalService {
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 	private ObjectMapper mapper = new ObjectMapper();
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+	private final CbExtServerProperties serverConfig;
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	public PortalServiceImpl(CbExtServerProperties serverConfig,
+			OutboundRequestHandlerServiceImpl outboundRequestHandlerService) {
+		this.serverConfig = serverConfig;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+	}
 
 	@Override
 	public List<String> getDeptNameList() {
@@ -50,20 +49,16 @@ public class PortalServiceImpl implements PortalService {
 				requestMap.put(Constants.LIMIT, 100);
 				requestMap.put(Constants.FIELDS,
 						new ArrayList<>(Arrays.asList(Constants.CHANNEL, Constants.IS_MDO, Constants.IS_CBP)));
-				requestMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-					{
-						put(Constants.IS_TENANT, Boolean.TRUE);
-						put(Constants.STATUS, 1);
-					}
-				});
+				Map<String, Object> filtersMap = new HashMap<>();
+				filtersMap.put(Constants.IS_TENANT, Boolean.TRUE);
+				filtersMap.put(Constants.STATUS, 1);
+				requestMap.put(Constants.FILTERS, filtersMap);
 
 				String serviceURL = serverConfig.getSbUrl() + serverConfig.getSbOrgSearchPath();
+				Map<String, Object> postBody = new HashMap<>();
+				postBody.put(Constants.REQUEST, requestMap);
 				SunbirdApiResp orgResponse = mapper.convertValue(
-						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, new HashMap<String, Object>() {
-							{
-								put(Constants.REQUEST, requestMap);
-							}
-						}), SunbirdApiResp.class);
+						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, postBody), SunbirdApiResp.class);
 
 				SunbirdApiResultResponse resultResp = orgResponse.getResult().getResponse();
 				count = resultResp.getCount();
@@ -113,20 +108,16 @@ public class PortalServiceImpl implements PortalService {
 				requestMap.put(Constants.LIMIT, 100);
 				requestMap.put(Constants.FIELDS,
 						new ArrayList<>(Arrays.asList(Constants.CHANNEL, Constants.IS_MDO, Constants.IS_CBP, Constants.ID)));
-				requestMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-					{
-						put(Constants.IS_TENANT, Boolean.TRUE);
-						put(Constants.STATUS, 1);
-					}
-				});
+				Map<String, Object> filtersMap = new HashMap<>();
+				filtersMap.put(Constants.IS_TENANT, Boolean.TRUE);
+				filtersMap.put(Constants.STATUS, 1);
+				requestMap.put(Constants.FILTERS, filtersMap);
 
 				String serviceURL = serverConfig.getSbUrl() + serverConfig.getSbOrgSearchPath();
+				Map<String, Object> postBody = new HashMap<>();
+				postBody.put(Constants.REQUEST, requestMap);
 				SunbirdApiResp orgResponse = mapper.convertValue(
-						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, new HashMap<String, Object>() {
-							{
-								put(Constants.REQUEST, requestMap);
-							}
-						}), SunbirdApiResp.class);
+						outboundRequestHandlerService.fetchResultUsingPost(serviceURL, postBody), SunbirdApiResp.class);
 
 				SunbirdApiResultResponse resultResp = orgResponse.getResult().getResponse();
 				count = resultResp.getCount();
@@ -135,7 +126,7 @@ public class PortalServiceImpl implements PortalService {
 					// return orgname only if cbp or mdo
 					if ((!ObjectUtils.isEmpty(content.getIsMdo()) && content.getIsMdo())
 							|| (!ObjectUtils.isEmpty(content.getIsCbp()) && content.getIsCbp())) {
-								Map<String, String> orgMap = new HashMap<String, String>();
+								Map<String, String> orgMap = new HashMap<>();
 								orgMap.put(Constants.CHANNEL, content.getChannel());
 								orgMap.put(Constants.ORG_ID, content.getId());
 								orgDetailsList.add(orgMap);

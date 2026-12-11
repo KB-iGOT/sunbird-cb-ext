@@ -11,7 +11,6 @@ import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ObjectUtils;
@@ -31,25 +30,33 @@ import javax.ws.rs.core.MediaType;
 @Service
 public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+	private static final String ERROR_VERIFYING_ASSESSMENT = "Error when verifying assessment. Error : ";
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final CbExtServerProperties serverProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final ObjectMapper mapper;
+    private final CassandraOperation cassandraOperation;
+    private final RedisCacheMgr redisCacheMgr;
+    private final ContentService contentService;
 
-	@Autowired
-	ObjectMapper mapper;
+    private final Logger logger =
+        LoggerFactory.getLogger(AssessmentUtilServiceV2Impl.class);
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+public AssessmentUtilServiceV2Impl(
+        CbExtServerProperties serverProperties,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        ObjectMapper mapper,
+        CassandraOperation cassandraOperation,
+        RedisCacheMgr redisCacheMgr,
+        ContentService contentService) {
 
-	private Logger logger = LoggerFactory.getLogger(AssessmentUtilServiceV2Impl.class);
-
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
-
-	@Autowired
-	ContentService contentService;
+    this.serverProperties = serverProperties;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.mapper = mapper;
+    this.cassandraOperation = cassandraOperation;
+    this.redisCacheMgr = redisCacheMgr;
+    this.contentService = contentService;
+}
 
 	public Map<String, Object> validateQumlAssessment(List<String> originalQuestionList,
 													  List<Map<String, Object>> userQuestionList,Map<String,Object> questionMap) {
@@ -57,7 +64,6 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 			Integer correct = 0;
 			Integer blank = 0;
 			Integer inCorrect = 0;
-			Double result;
 			Integer total = 0;
 			Map<String, Object> resultMap = new HashMap<>();
 			Map<String, Object> answers = getQumlAnswers(originalQuestionList,questionMap);
@@ -126,7 +132,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 			return resultMap;
 
 		} catch (Exception ex) {
-			logger.error("Error when verifying assessment. Error : ", ex);
+			logger.error(ERROR_VERIFYING_ASSESSMENT, ex);
 		}
 		return new HashMap<>();
 	}
@@ -134,11 +140,8 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 	private Map<String, Object> getQumlAnswers(List<String> questions,Map<String,Object> questionMap) throws Exception {
 		Map<String, Object> ret = new HashMap<>();
 
-		//Map<String, Map<String, Object>> questionMap = new HashMap<String, Map<String, Object>>();
-
 		for (String questionId : questions) {
 			List<String> correctOption = new ArrayList<>();
-			//questionMap = fetchQuestionMapDetails(questionId);
 			Map<String, Object> question = (Map<String, Object>) questionMap.get(questionId);
 			if (question.containsKey(Constants.QUESTION_TYPE)) {
 				String questionType = ((String) question.get(Constants.QUESTION_TYPE)).toLowerCase();
@@ -183,26 +186,6 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 		}
 
 		return ret;
-	}
-
-	private Map<String, Map<String, Object>> fetchQuestionMapDetails(String questionId) {
-		// Taking the list which was formed with the not found values in Redis, we are
-		// making an internal POST call to Question List API to fetch the details
-		Map<String, Map<String, Object>> questionsMap = new HashMap<>();
-		List<Map<String, Object>> questionMapList = readQuestionDetails(Collections.singletonList(questionId));
-		for (Map<String, Object> questionMapResponse : questionMapList) {
-			if (!ObjectUtils.isEmpty(questionMapResponse)
-					&& Constants.OK.equalsIgnoreCase((String) questionMapResponse.get(Constants.RESPONSE_CODE))) {
-				List<Map<String, Object>> questionMap = ((List<Map<String, Object>>) ((Map<String, Object>) questionMapResponse
-						.get(Constants.RESULT)).get(Constants.QUESTIONS));
-				for (Map<String, Object> question : questionMap) {
-					if (!ObjectUtils.isEmpty(questionMap)) {
-						questionsMap.put((String) question.get(Constants.IDENTIFIER), question);
-					}
-				}
-			}
-		}
-		return questionsMap;
 	}
 
 	@Override
@@ -326,8 +309,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 			headers.put(Constants.X_AUTH_TOKEN, token);
 			headers.put(Constants.AUTHORIZATION, serverProperties.getSbApiKey());
 			Object o = outboundRequestHandlerService.fetchUsingGetWithHeaders(serviceURL, headers);
-			Map<String, Object> data = new ObjectMapper().convertValue(o, Map.class);
-			return data;
+			return new ObjectMapper().convertValue(o, Map.class);
 		} catch (Exception e) {
 			logger.error("error in getReadHierarchyApiResponse  " + e.getMessage(), e);
 		}
@@ -336,10 +318,9 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 
 	public Map<String,Object> fetchHierarchyFromAssessServc(String qSetId,String token){
 			Map<String, Object> readHierarchyApiResponse = getReadHierarchyApiResponse(qSetId, token);
-			if (!readHierarchyApiResponse.isEmpty())
-				if (ObjectUtils.isEmpty(readHierarchyApiResponse) || !Constants.OK.equalsIgnoreCase((String) readHierarchyApiResponse.get(Constants.RESPONSE_CODE))) {
-					throw new RuntimeException("Internal Server Error");
-				}
+			if (!readHierarchyApiResponse.isEmpty() && (ObjectUtils.isEmpty(readHierarchyApiResponse) || !Constants.OK.equalsIgnoreCase((String) readHierarchyApiResponse.get(Constants.RESPONSE_CODE)))) {
+				throw new RuntimeException("Internal Server Error");
+			}
 			return ((Map<String, Object>) ((Map<String, Object>) readHierarchyApiResponse.get(Constants.RESULT)).get(Constants.QUESTION_SET));
 	}
 
@@ -353,7 +334,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 			 questStr = redisCacheMgr.getCache(Constants.ASSESSMENT_ID + assessmentIdentifier + Constants.UNDER_SCORE + Constants.QUESTION_SET);		
 		}
 		if(StringUtils.isEmpty(questStr)) {
-			Map<String, Object> propertyMap = new HashMap<String, Object>();
+			Map<String, Object> propertyMap = new HashMap<>();
 		propertyMap.put(Constants.IDENTIFIER, assessmentIdentifier);
 		List<Map<String, Object>> hierarchyList = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
 				serverProperties.getAssessmentHierarchyNameSpace(),
@@ -386,7 +367,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 	}
 
 	public List<Map<String, Object>> readUserSubmittedAssessmentRecords(String userId, String assessmentId) {
-		Map<String, Object> propertyMap = new HashMap<String, Object>();
+		Map<String, Object> propertyMap = new HashMap<>();
 		propertyMap.put(Constants.USER_ID, userId);
 		propertyMap.put(Constants.ASSESSMENT_ID_KEY, assessmentId);
 		return cassandraOperation.getRecordsByPropertiesWithoutFiltering(
@@ -499,7 +480,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 				Map<String, Object> proficiencyMap = getProficiencyMap(questionMap, question);
 				List<String> marked = new ArrayList<>();
 				List<Map<String, Object>> options = new ArrayList<>();
-				options = handleqTypeQuestion(question, options, marked, assessmentType, optionWeightages, sectionMarks);
+				handleqTypeQuestion(question, options, marked, assessmentType, optionWeightages, sectionMarks);
 				if (CollectionUtils.isEmpty(marked)){
 					blank++;
 					question.put(Constants.RESULT,Constants.BLANK);
@@ -528,7 +509,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 			computeSectionResults(sectionMarks, totalMarks, minimumPassPercentage, resultMap);
 			return resultMap;
 		} catch (Exception ex) {
-			logger.error("Error when verifying assessment. Error : ", ex);
+			logger.error(ERROR_VERIFYING_ASSESSMENT, ex);
 		}
 		return new HashMap<>();
 	}
@@ -676,7 +657,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 	 */
 	private Double handleCorrectAnswer(Double sectionMarks, Map<String, Object> questionSetSectionScheme, Map<String, Object> proficiencyMap) {
 		logger.debug("Handling correct answer scenario...");
-		sectionMarks = sectionMarks + (Integer) questionSetSectionScheme.get((String) proficiencyMap.get(Constants.QUESTION_LEVEL));
+		sectionMarks = sectionMarks + (Integer) questionSetSectionScheme.get(proficiencyMap.get(Constants.QUESTION_LEVEL));
 		logger.debug("Correct answer scenario handled successfully.");
 		return sectionMarks;
 	}
@@ -694,7 +675,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 	private Double handleIncorrectAnswer(int negativeMarksValue,Double sectionMarks, Map<String, Object> questionSetSectionScheme, Map<String, Object> proficiencyMap) {
 		logger.info("Handling incorrect answer scenario...");
 		if (negativeMarksValue > 0) {
-			sectionMarks = sectionMarks - (((double)negativeMarksValue /100 ) * (int) questionSetSectionScheme.get((String)proficiencyMap.get(Constants.QUESTION_LEVEL)));
+			sectionMarks = sectionMarks - (((double)negativeMarksValue /100 ) * (int) questionSetSectionScheme.get(proficiencyMap.get(Constants.QUESTION_LEVEL)));
 		}
 		logger.info("Incorrect answer scenario handled successfully.");
 		return sectionMarks;
@@ -906,7 +887,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 			computeSectionResults(sectionMarks, totalMarks, minimumPassPercentage, resultMap);
 			return resultMap;
 		} catch (Exception ex) {
-			logger.error("Error when verifying assessment. Error : ", ex);
+			logger.error(ERROR_VERIFYING_ASSESSMENT, ex);
 		}
 		return new HashMap<>();
 	}
@@ -1152,7 +1133,7 @@ public class AssessmentUtilServiceV2Impl implements AssessmentUtilServiceV2 {
 		for (Map<String, Object> enrolment : enrolments) {
 			if (Constants.ASSESSMENT_STATUS_COMPLETED != (int) enrolment.get(Constants.STATUS)) {
 				logger.info("AssessmentUtilServiceV2Impl:: isAllCourseCompleted: User: {}, not completed course: {}",
-						userId, (String) enrolment.get(Constants.COURSE_ID));
+						userId, enrolment.get(Constants.COURSE_ID));
 				return false;
 			}
 		}

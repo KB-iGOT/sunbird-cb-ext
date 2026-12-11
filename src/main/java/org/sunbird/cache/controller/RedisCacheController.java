@@ -1,6 +1,4 @@
 package org.sunbird.cache.controller;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.cache.service.RedisCacheService;
@@ -9,8 +7,13 @@ import org.sunbird.common.model.SBApiResponse;
 @RestController
 public class RedisCacheController {
 
-    @Autowired
-    RedisCacheService redisCacheService;
+   
+    private final RedisCacheService redisCacheService;
+
+    public RedisCacheController(RedisCacheService redisCacheService) {
+           
+           this.redisCacheService = redisCacheService;
+    }
 
 
     @DeleteMapping("/redis")

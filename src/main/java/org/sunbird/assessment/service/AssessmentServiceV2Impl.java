@@ -13,14 +13,12 @@ import org.joda.time.DateTime;
 import org.mortbay.util.ajax.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 import org.sunbird.assessment.repo.AssessmentRepository;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -39,29 +37,38 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
 
     private final Logger logger = LoggerFactory.getLogger(AssessmentServiceV2Impl.class);
 
-    @Autowired
-    AssessmentUtilServiceV2 assessUtilServ;
+    private static final String COMPETENCIES_V3 = "competencies_v3";
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    
+    private final AssessmentUtilServiceV2 assessUtilServ;
+    private final CbExtServerProperties serverProperties;
+    private final Producer kafkaProducer;
+    private final AssessmentRepository assessmentRepository;
+    private final RedisCacheMgr redisCacheMgr;
+    private final ObjectMapper mapper;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    Producer kafkaProducer;
+    public AssessmentServiceV2Impl (
+         AssessmentUtilServiceV2 assessUtilServ,
+        CbExtServerProperties serverProperties,
+        Producer kafkaProducer,
+        AssessmentRepository assessmentRepository,
+        RedisCacheMgr redisCacheMgr,
+        ObjectMapper mapper,
+        AccessTokenValidator accessTokenValidator) {
 
-    @Autowired
-    AssessmentRepository assessmentRepository;
+            this.assessUtilServ = assessUtilServ;
+            this.serverProperties = serverProperties;
+            this.kafkaProducer = kafkaProducer;
+            this.assessmentRepository = assessmentRepository;
+            this.redisCacheMgr = redisCacheMgr;
+            this.mapper = mapper;
+            this.accessTokenValidator = accessTokenValidator;
+        }
+    
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
-
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-    @Autowired
-    ObjectMapper mapper;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    
+    
 
     public SBApiResponse readAssessment(String assessmentIdentifier, String token) {
         logger.info("AssessmentServiceV2Impl::readAssessment... Started");
@@ -70,11 +77,11 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
         try {
             String userId = validateAuthTokenAndFetchUserId(token);
             if (userId != null) {
-                logger.info("readAssessment.. userId :" + userId);
+                logger.info("readAssessment.. userId :{}", userId);
                 Map<String, Object> assessmentAllDetail = new HashMap<>();
                 errMsg = fetchReadHierarchyDetails(assessmentAllDetail, token, assessmentIdentifier);
                 if (errMsg.isEmpty() && !((String) assessmentAllDetail.get(Constants.PRIMARY_CATEGORY)).equalsIgnoreCase(Constants.PRACTICE_QUESTION_SET)) {
-                    logger.info("Fetched assessment Details... for : " + assessmentIdentifier);
+                    logger.info("Fetched assessment Details... for : {}", assessmentIdentifier);
                     List<Map<String, Object>> existingDataList = assessmentRepository.fetchUserAssessmentDataFromDB(userId, assessmentIdentifier);
                     Timestamp assessmentStartTime = new Timestamp(new java.util.Date().getTime());
                     if (existingDataList.isEmpty()) {
@@ -148,7 +155,6 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
     public SBApiResponse readQuestionList(Map<String, Object> requestBody, String authUserToken) {
         SBApiResponse response = createDefaultResponse(Constants.API_SUBMIT_ASSESSMENT);
         String errMsg;
-        String primaryCategory = "";
         Map<String, String> result = new HashMap<>();
         try {
             List<String> identifierList = new ArrayList<>();
@@ -214,15 +220,14 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
                 }));
             } else {
                 Map<String, Object> readHierarchyApiResponse = assessUtilServ.getReadHierarchyApiResponse(assessmentIdentifier, token);
-                if (!readHierarchyApiResponse.isEmpty())
-                    if (ObjectUtils.isEmpty(readHierarchyApiResponse) || !Constants.OK.equalsIgnoreCase((String) readHierarchyApiResponse.get(Constants.RESPONSE_CODE))) {
-                        return Constants.ASSESSMENT_HIERARCHY_READ_FAILED;
-                    }
+                if (!readHierarchyApiResponse.isEmpty() && (ObjectUtils.isEmpty(readHierarchyApiResponse) || !Constants.OK.equalsIgnoreCase((String) readHierarchyApiResponse.get(Constants.RESPONSE_CODE)))) {
+                    return Constants.ASSESSMENT_HIERARCHY_READ_FAILED;
+                }
                 assessmentAllDetail.putAll((Map<String, Object>) ((Map<String, Object>) readHierarchyApiResponse.get(Constants.RESULT)).get(Constants.QUESTION_SET));
                 redisCacheMgr.putCache(Constants.ASSESSMENT_ID + assessmentIdentifier, ((Map<String, Object>) readHierarchyApiResponse.get(Constants.RESULT)).get(Constants.QUESTION_SET));
             }
         } catch (Exception e) {
-            logger.info("Error while fetching or mapping read hierarchy data" + e.getMessage());
+            logger.info("Error while fetching or mapping read hierarchy data {}", e.getMessage());
             return Constants.ASSESSMENT_HIERARCHY_READ_FAILED;
         }
         return StringUtils.EMPTY;
@@ -310,7 +315,7 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
         if (errMsg.isEmpty()) {
             String userId = validateAuthTokenAndFetchUserId(authUserToken);
             String scoreCutOffType = ((String) assessmentHierarchy.get(Constants.SCORE_CUTOFF_TYPE)).toLowerCase();
-            List<Map<String, Object>> existingDataList = new ArrayList<>();
+            List<Map<String, Object>> existingDataList;
             List<Map<String, Object>> sectionLevelsResults = new ArrayList<>();
             Map<String, Object> questionSetFromAssessment = new HashMap<>();
             for (Map<String, Object> hierarchySection : hierarchySectionList) {
@@ -426,8 +431,8 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
                     kafkaResult.put(Constants.ASSESSMENT_ID_KEY, submitRequest.get(Constants.IDENTIFIER));
                     kafkaResult.put(Constants.PRIMARY_CATEGORY, primaryCategory);
                     kafkaResult.put(Constants.TOTAL_SCORE, result.get(Constants.OVERALL_RESULT));
-                    if ((primaryCategory.equalsIgnoreCase("Competency Assessment") && submitRequest.containsKey("competencies_v3") && submitRequest.get("competencies_v3") != null)) {
-                        Object[] obj = (Object[]) JSON.parse((String) submitRequest.get("competencies_v3"));
+                    if ((primaryCategory.equalsIgnoreCase("Competency Assessment") && submitRequest.containsKey(COMPETENCIES_V3) && submitRequest.get(COMPETENCIES_V3) != null)) {
+                        Object[] obj = (Object[]) JSON.parse((String) submitRequest.get(COMPETENCIES_V3));
                         if (obj != null) {
                             Object map = obj[0];
                             ObjectMapper m = new ObjectMapper();
