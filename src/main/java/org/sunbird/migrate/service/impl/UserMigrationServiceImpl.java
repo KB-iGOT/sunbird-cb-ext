@@ -969,14 +969,18 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    try {
-                        Files.delete(file.toPath());
-                    } catch (IOException e) {
-                        log.warn("Failed to delete file: {}", file.getAbsolutePath());
-                    }
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            log.warn("Failed to delete file: {}", file.getAbsolutePath());
         }
     }
 

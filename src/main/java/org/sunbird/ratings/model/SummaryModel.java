@@ -119,9 +119,9 @@ public class SummaryModel {
         private String review;
         private String firstName;
 
-        public LatestReviews(String objectType, String user_id, Timestamp date, Float rating, String review, String firstName) {
+        public LatestReviews(String objectType, String userId, Timestamp date, Float rating, String review, String firstName) {
             this.objectType = objectType;
-            this.user_id = user_id;
+            this.user_id = userId;
             this.date = date;
             this.rating = rating;
             this.review = review;

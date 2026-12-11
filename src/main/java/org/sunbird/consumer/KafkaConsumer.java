@@ -16,6 +16,7 @@ import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.consumer.security.EncryptionService;
+import org.sunbird.core.exception.ApplicationLogicError;
 import org.sunbird.storage.service.StorageService;
 
 import java.io.*;
@@ -177,7 +178,7 @@ public KafkaConsumer(
             if (response.getStatusCode().is2xxSuccessful()) {
                 JsonNode body = response.getBody();
                 if (body == null) {
-                    throw new RuntimeException("Failed to retrieve externalId. Response body is null.");
+                    throw new ApplicationLogicError("Failed to retrieve externalId. Response body is null.");
                 }
                 return body.path("result").get("printUri").asText();
             } else {

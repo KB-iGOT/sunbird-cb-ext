@@ -86,6 +86,14 @@ public class StorageServiceImpl implements StorageService {
 	private static final String FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL = "Failed to read the downloaded file for url: ";
 	private static final String FAILED_TO_GET_USERINFO_FROM_TOKEN = "Failed to get the UserInfo from token";
 
+	private void deleteQuietly(File file) {
+		try {
+			Files.delete(file.toPath());
+		} catch (IOException e) {
+			logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+		}
+	}
+
 	@PostConstruct
 	public void init() {
 		if (storageService == null) {
@@ -373,11 +381,7 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if(file.exists()) {
-					try {
-						Files.delete(file.toPath());
-					} catch (IOException e) {
-						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
-					}
+					deleteQuietly(file);
 				}
 			} catch(Exception e1) {
 				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
@@ -491,11 +495,7 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					try {
-						Files.delete(file.toPath());
-					} catch (IOException e) {
-						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
-					}
+					deleteQuietly(file);
 				}
 			} catch (Exception e1) {
 				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
@@ -687,11 +687,7 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					try {
-						Files.delete(file.toPath());
-					} catch (IOException e) {
-						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
-					}
+					deleteQuietly(file);
 				}
 			} catch (Exception e1) {
 				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
@@ -1096,11 +1092,7 @@ public class StorageServiceImpl implements StorageService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    try {
-                        Files.delete(file.toPath());
-                    } catch (IOException e) {
-                        logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
-                    }
+                    deleteQuietly(file);
                 }
             } catch (Exception ignore) {
             }

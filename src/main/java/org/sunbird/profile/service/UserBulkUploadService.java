@@ -520,7 +520,7 @@ public class UserBulkUploadService {
                 List<CSVRecord> csvRecords = csvParser.getRecords();
                 List<Map<String, String>> updatedRecords = new ArrayList<>();
                 List<String> headers = new ArrayList<>(csvParser.getHeaderNames());
-                headers.replaceAll(header -> header.replaceAll("(?:^\"|\"$)", ""));
+                headers.replaceAll(header -> header.replaceAll("^\"|\"$", ""));
 
                if (!headers.contains(Constants.PASCALCASESTATUS)) {
                    headers.add(Constants.PASCALCASESTATUS);

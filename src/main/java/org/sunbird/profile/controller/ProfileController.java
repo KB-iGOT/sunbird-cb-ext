@@ -24,6 +24,7 @@ import org.sunbird.profile.service.ProfileService;
 public class ProfileController {
 
 	private static final String UTF_8 = "UTF-8";
+	private static final String BULKUPLOAD_CHANNEL_ORGID_LOG = "bulkupload channel name:{},OrgId:{}";
 
 	private final ProfileService profileService;
 
@@ -109,7 +110,7 @@ public class ProfileController {
 			@RequestHeader(Constants.X_AUTH_USER_ID) String userId,
             @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) throws UnsupportedEncodingException {
 		if (log.isInfoEnabled()) {
-			log.info("bulkupload channel name:{},OrgId:{}",
+			log.info(BULKUPLOAD_CHANNEL_ORGID_LOG,
 					URLDecoder.decode(channel, UTF_8), rootOrgId);
 		}
 		SBApiResponse uploadResponse = profileService.bulkUpload(multipartFile, rootOrgId, URLDecoder.decode(channel, UTF_8), userId, userAuthToken);
@@ -179,7 +180,7 @@ public class ProfileController {
 										@RequestHeader(Constants.X_AUTH_USER_ID) String userId,
 										@RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) throws UnsupportedEncodingException {
 		if (log.isInfoEnabled()) {
-			log.info("bulkupload channel name:{},OrgId:{}",
+			log.info(BULKUPLOAD_CHANNEL_ORGID_LOG,
 					URLDecoder.decode(channel, UTF_8), rootOrgId);
 		}
 		SBApiResponse uploadResponse = profileService.bulkUploadV2(multipartFile, rootOrgId, URLDecoder.decode(channel, UTF_8), userId, userAuthToken);
@@ -211,7 +212,7 @@ public class ProfileController {
                                                     @RequestParam(Constants.ORG_ID) String childOrgId,
                                                     @RequestParam(Constants.CHANNEL) String childChannel) throws UnsupportedEncodingException {
         if (log.isInfoEnabled()) {
-            log.info("bulkupload channel name:{},OrgId:{}", URLDecoder.decode(childChannel, UTF_8), rootOrgId);
+            log.info(BULKUPLOAD_CHANNEL_ORGID_LOG, URLDecoder.decode(childChannel, UTF_8), rootOrgId);
         }
         SBApiResponse uploadResponse = profileService.bulkUploadBySuperAdmin(multipartFile, rootOrgId, userId, userAuthToken, childOrgId, URLDecoder.decode(childChannel, UTF_8));
         return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());

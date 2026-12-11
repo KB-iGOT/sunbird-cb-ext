@@ -617,15 +617,19 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    try {
-                        Files.delete(file.toPath());
-                    } catch (IOException e) {
-                        logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
-                    }
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
                 // Ignore cleanup failure; the downloaded temp file could not be deleted.
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
         }
     }
 

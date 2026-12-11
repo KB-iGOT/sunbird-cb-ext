@@ -266,15 +266,19 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    try {
-                        Files.delete(file.toPath());
-                    } catch (IOException e) {
-                        logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
-                    }
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
                 // ignore: best-effort cleanup of the downloaded temp file
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
         }
     }
 

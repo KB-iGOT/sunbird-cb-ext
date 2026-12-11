@@ -411,14 +411,18 @@ public BPReportsServiceImpl(
         try {
             File file = new File(filePath);
             if (file.exists()) {
-                try {
-                    Files.delete(file.toPath());
-                } catch (IOException e) {
-                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
-                }
+                deleteQuietly(file);
             }
         } catch (Exception e) {
             logger.warn("Failed to delete temporary file: {}, Exception: {}", filePath, e);
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath());
         }
     }
 
