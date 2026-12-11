@@ -850,7 +850,8 @@ public class UserMigrationBulkConsumer {
     private Map.Entry<Map<String, Set<String>>, Map<String, String>> resolveOrgHierarchyContext(
             String frameworkId, String rootOrgId, String userAuthToken) throws Exception {
         if (serverProperties.isBulkUserTransferUseCbOrgHierarchyService()) {
-            List<Map<String, String>> masterData = orgHierarchyServiceClient.fetchMasterData(rootOrgId, userAuthToken);
+            logger.debug("Fetching org hierarchy context from cb-org-hierarchy-service using frameworkId: {}", frameworkId);
+            List<Map<String, String>> masterData = orgHierarchyServiceClient.fetchMasterData(frameworkId, userAuthToken);
             Map<String, String> orgIdToChannelMap = new HashMap<>();
             Set<String> descendantOrgIds = new HashSet<>();
             for (Map<String, String> org : masterData) {
@@ -883,27 +884,37 @@ public class UserMigrationBulkConsumer {
             String targetOrgId = extractOrgIdFromName(targetOrgName);
 
             if (StringUtils.isAnyBlank(emailId, currentOrgId, targetOrgId)) {
+                logger.warn("Bulk transfer V2 row rejected - missing required fields. emailId: {}, currentOrgId: {}, targetOrgId: {}",
+                        emailId, currentOrgId, targetOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.MISSING_REQUIRED_FIELDS);
                 return false;
             }
 
             if (!currentOrgId.equalsIgnoreCase(rootOrgId)) {
+                logger.warn("Bulk transfer V2 row rejected - organization mismatch. emailId: {}, currentOrgId: {}, rootOrgId: {}",
+                        emailId, currentOrgId, rootOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.ORGANIZATION_MISMATCH);
                 return false;
             }
 
             if (!orgIdToChannelMap.containsKey(currentOrgId)) {
+                logger.warn("Bulk transfer V2 row rejected - current org not found in hierarchy. emailId: {}, currentOrgId: {}",
+                        emailId, currentOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.CURRENT_ORG_NOT_FOUND);
                 return false;
             }
 
             if (!isValidTransferBasedOnRoleV2(userRoles, currentOrgId, targetOrgId, orgHierarchyMap, orgCache)) {
+                logger.warn("Bulk transfer V2 row rejected - transfer not allowed for roles. emailId: {}, currentOrgId: {}, targetOrgId: {}, userRoles: {}",
+                        emailId, currentOrgId, targetOrgId, userRoles);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.TRANSFER_NOT_ALLOWED);
                 return false;
             }
 
             Map<String, Object> userDetails = getUserByEmailAndOrg(emailId, currentOrgId);
             if (MapUtils.isEmpty(userDetails)) {
+                logger.warn("Bulk transfer V2 row rejected - user not found in current org. emailId: {}, currentOrgId: {}",
+                        emailId, currentOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.USER_NOT_FOUND_IN_CURRENT_ORG);
                 return false;
             }
@@ -912,16 +923,22 @@ public class UserMigrationBulkConsumer {
 
             String targetChannel = resolveTargetChannel(targetOrgId, orgIdToChannelMap, orgCache);
             if (StringUtils.isBlank(targetChannel)) {
+                logger.warn("Bulk transfer V2 row rejected - target org not found. emailId: {}, targetOrgId: {}", emailId, targetOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.TARGET_ORG_NOT_FOUND);
                 return false;
             }
 
+            logger.debug("Bulk transfer V2 row passed all validations, attempting transfer. emailId: {}, userId: {}, currentOrgId: {}, targetOrgId: {}",
+                    emailId, userId, currentOrgId, targetOrgId);
             boolean success = processUserTransfer(userId, targetOrgId, targetChannel, Constants.TRUE.equalsIgnoreCase(notifyUser), userAuthToken);
 
             if (success) {
+                logger.debug("Bulk transfer V2 row succeeded. emailId: {}, userId: {}, targetOrgId: {}", emailId, userId, targetOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.SUCCESS_UPPERCASE, "");
                 return true;
             } else {
+                logger.warn("Bulk transfer V2 row failed - user transfer call unsuccessful. emailId: {}, userId: {}, targetOrgId: {}",
+                        emailId, userId, targetOrgId);
                 updateRowStatus(row, statusColumnIndex, errorColumnIndex, Constants.FAILED_UPPERCASE, Constants.USER_TRANSFER_FAILED);
                 return false;
             }

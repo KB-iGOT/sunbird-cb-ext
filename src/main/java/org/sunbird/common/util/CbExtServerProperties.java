@@ -1432,9 +1432,6 @@ public class CbExtServerProperties {
 	@Value("${org.hierarchy.service.complete.path:/org/v2/hierarchy}")
 	private String orgHierarchyServiceCompletePath;
 
-	@Value("${org.hierarchy.service.master.data.redis.ttl:14400}")
-	private int orgHierarchyServiceMasterDataRedisTtl;
-
 	@Value("${bulk.user.transfer.use.cb.org.hierarchy.service:false}")
 	private boolean bulkUserTransferUseCbOrgHierarchyService;
 
@@ -4845,10 +4842,6 @@ public class CbExtServerProperties {
 
 	public String getOrgHierarchyServiceCompletePath() {
 		return orgHierarchyServiceCompletePath;
-	}
-
-	public int getOrgHierarchyServiceMasterDataRedisTtl() {
-		return orgHierarchyServiceMasterDataRedisTtl;
 	}
 
 	public boolean isBulkUserTransferUseCbOrgHierarchyService() {
