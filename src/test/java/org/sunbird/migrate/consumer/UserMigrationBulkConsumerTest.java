@@ -77,6 +77,13 @@ class UserMigrationBulkConsumerTest {
     private UserMigrationBulkConsumer consumer;
     private final List<String> writtenFiles = new ArrayList<>();
 
+    /**
+     * Windows blocks deleting a file that still has an open handle; POSIX (Linux/Mac) does not,
+     * so forcing a delete failure there instead requires removing write permission on the file's
+     * own parent directory. Tests that simulate a deletion failure branch on this.
+     */
+    private static final boolean IS_WINDOWS = System.getProperty("os.name", "").toLowerCase().contains("win");
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -1235,12 +1242,18 @@ class UserMigrationBulkConsumerTest {
         byte[] wbBytes = buildWorkbook(Collections.singletonList(
                 new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "true"}));
 
-        String fileName = "test-" + UUID.randomUUID() + ".xlsx";
+        String fileName = "lockdir-" + UUID.randomUUID() + "/test-" + UUID.randomUUID() + ".xlsx";
         writtenFiles.add(fileName);
+        File localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
         AtomicReference<FileInputStream> lockHolder = new AtomicReference<>();
         doAnswer(invocation -> {
-            Files.write(Paths.get(Constants.LOCAL_BASE_PATH + fileName), wbBytes);
-            lockHolder.set(new FileInputStream(Constants.LOCAL_BASE_PATH + fileName));
+            localFile.getParentFile().mkdirs();
+            Files.write(localFile.toPath(), wbBytes);
+            if (IS_WINDOWS) {
+                lockHolder.set(new FileInputStream(localFile));
+            } else {
+                localFile.getParentFile().setWritable(false);
+            }
             return new SBApiResponse();
         }).when(storageService).downloadFile(eq(fileName), anyString());
         stubUploadCapture(true);
@@ -1248,9 +1261,11 @@ class UserMigrationBulkConsumerTest {
         try {
             consumer.initiateBulkUserTransferProcess(message("REG-50", "org1", fileName, "token", "fw1"));
 
-            File localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
             assertTrue(localFile.exists());
         } finally {
+            if (!IS_WINDOWS) {
+                localFile.getParentFile().setWritable(true);
+            }
             FileInputStream lock = lockHolder.get();
             if (lock != null) {
                 lock.close();
@@ -1419,12 +1434,18 @@ class UserMigrationBulkConsumerTest {
         byte[] wbBytes = buildWorkbook(Collections.singletonList(
                 new String[]{"user@example.com", "Current Org <org1>", "Target Org <org2>", "false"}));
 
-        String fileName = "test-" + UUID.randomUUID() + ".xlsx";
+        String fileName = "lockdir-" + UUID.randomUUID() + "/test-" + UUID.randomUUID() + ".xlsx";
         writtenFiles.add(fileName);
+        File localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
         AtomicReference<FileInputStream> lockHolder = new AtomicReference<>();
         doAnswer(invocation -> {
-            Files.write(Paths.get(Constants.LOCAL_BASE_PATH + fileName), wbBytes);
-            lockHolder.set(new FileInputStream(Constants.LOCAL_BASE_PATH + fileName));
+            localFile.getParentFile().mkdirs();
+            Files.write(localFile.toPath(), wbBytes);
+            if (IS_WINDOWS) {
+                lockHolder.set(new FileInputStream(localFile));
+            } else {
+                localFile.getParentFile().setWritable(false);
+            }
             return new SBApiResponse();
         }).when(storageService).downloadFile(eq(fileName), anyString());
         stubUploadCapture(true);
@@ -1432,9 +1453,11 @@ class UserMigrationBulkConsumerTest {
         try {
             consumer.initiateBulkUserTransferProcessV2(message("REG-67", "org1", fileName, "token", "fw1"));
 
-            File localFile = new File(Constants.LOCAL_BASE_PATH + fileName);
             assertTrue(localFile.exists());
         } finally {
+            if (!IS_WINDOWS) {
+                localFile.getParentFile().setWritable(true);
+            }
             FileInputStream lock = lockHolder.get();
             if (lock != null) {
                 lock.close();

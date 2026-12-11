@@ -1498,7 +1498,7 @@ class BPReportsServiceV2ImplTest {
     }
 
     @Test
-    void processBPReportV2_localDirectoryCreationFails_marksFailedWithoutUpload() {
+    void processBPReportV2_localDirectoryCreationFails_marksFailedWithoutUpload() throws IOException {
         String courseId = "course:bad1";
         String batchId = "batch1";
         String orgId = "orgDirFail";
@@ -1506,6 +1506,13 @@ class BPReportsServiceV2ImplTest {
         Map<String, Object> batchDetails = buildBatchDetails(courseId, batchId, Collections.emptyList(), null, null);
         stubBatchDetails(batchDetails);
         stubSingleApprovedUserWithEmptyProfilesAndCerts(batchId);
+
+        // Pre-create a plain file where the code expects to create a directory, forcing
+        // mkdirs() to fail deterministically on every OS (unlike relying on ':' being an
+        // invalid path character, which is true on Windows but not on Linux).
+        String parentPath = Constants.LOCAL_BASE_PATH + Constants.BP_REPORT_LOCAL_SUBDIR + orgId;
+        new File(parentPath).mkdirs();
+        new File(parentPath, courseId).createNewFile();
 
         try {
             service.processBPReportV2(buildKafkaRequest(courseId, batchId, orgId));
