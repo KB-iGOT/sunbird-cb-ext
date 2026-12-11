@@ -220,7 +220,7 @@ public class Base64Util {
         int output_len = len / 3 * 4;
 
         // Account for the tail of the data and the padding bytes, if any.
-        if (encoder.do_padding) {
+        if (encoder.doPadding) {
             if (len % 3 > 0) {
                 output_len += 4;
             }
@@ -238,9 +238,9 @@ public class Base64Util {
         }
 
         // Account for the newlines, if any.
-        if (encoder.do_newline && len > 0) {
+        if (encoder.doNewline && len > 0) {
             output_len += (((len - 1) / (3 * Encoder.LINE_GROUPS)) + 1) *
-                    (encoder.do_cr ? 2 : 1);
+                    (encoder.doCr ? 2 : 1);
         }
 
         encoder.output = new byte[output_len];
@@ -491,6 +491,8 @@ public class Base64Util {
                             return false;
                         }
                         break;
+                    default:
+                        break;
                 }
             }
 
@@ -534,6 +536,8 @@ public class Base64Util {
                     // Read all the padding '='s we expected and no more.
                     // Fine.
                     break;
+                default:
+                    break;
             }
 
             this.state = localState;
@@ -571,9 +575,9 @@ public class Base64Util {
                 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v',
                 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '_',
         };
-        public final boolean do_padding;
-        public final boolean do_newline;
-        public final boolean do_cr;
+        public final boolean doPadding;
+        public final boolean doNewline;
+        public final boolean doCr;
         private final byte[] tail;
         private final byte[] alphabet;
         /* package */ int tailLen;
@@ -582,15 +586,15 @@ public class Base64Util {
         public Encoder(int flags, byte[] output) {
             this.output = output;
 
-            do_padding = (flags & NO_PADDING) == 0;
-            do_newline = (flags & NO_WRAP) == 0;
-            do_cr = (flags & CRLF) != 0;
+            doPadding = (flags & NO_PADDING) == 0;
+            doNewline = (flags & NO_WRAP) == 0;
+            doCr = (flags & CRLF) != 0;
             alphabet = ((flags & URL_SAFE) == 0) ? ENCODE : ENCODE_WEBSAFE;
 
             tail = new byte[2];
             tailLen = 0;
 
-            count = do_newline ? LINE_GROUPS : -1;
+            count = doNewline ? LINE_GROUPS : -1;
         }
 
         /**
@@ -649,7 +653,7 @@ public class Base64Util {
                 output[op++] = localAlphabet[(v >> 6) & 0x3f];
                 output[op++] = localAlphabet[v & 0x3f];
                 if (--localCount == 0) {
-                    if (do_cr) output[op++] = '\r';
+                    if (doCr) output[op++] = '\r';
                     output[op++] = '\n';
                     localCount = LINE_GROUPS;
                 }
@@ -671,7 +675,7 @@ public class Base64Util {
                 p += 3;
                 op += 4;
                 if (--localCount == 0) {
-                    if (do_cr) output[op++] = '\r';
+                    if (doCr) output[op++] = '\r';
                     output[op++] = '\n';
                     localCount = LINE_GROUPS;
                 }
@@ -689,12 +693,12 @@ public class Base64Util {
                     tailLen -= t;
                     output[op++] = localAlphabet[(v >> 6) & 0x3f];
                     output[op++] = localAlphabet[v & 0x3f];
-                    if (do_padding) {
+                    if (doPadding) {
                         output[op++] = '=';
                         output[op++] = '=';
                     }
-                    if (do_newline) {
-                        if (do_cr) output[op++] = '\r';
+                    if (doNewline) {
+                        if (doCr) output[op++] = '\r';
                         output[op++] = '\n';
                     }
                 } else if (p - tailLen == len - 2) {
@@ -705,15 +709,15 @@ public class Base64Util {
                     output[op++] = localAlphabet[(v >> 12) & 0x3f];
                     output[op++] = localAlphabet[(v >> 6) & 0x3f];
                     output[op++] = localAlphabet[v & 0x3f];
-                    if (do_padding) {
+                    if (doPadding) {
                         output[op++] = '=';
                     }
-                    if (do_newline) {
-                        if (do_cr) output[op++] = '\r';
+                    if (doNewline) {
+                        if (doCr) output[op++] = '\r';
                         output[op++] = '\n';
                     }
-                } else if (do_newline && op > 0 && localCount != LINE_GROUPS) {
-                    if (do_cr) output[op++] = '\r';
+                } else if (doNewline && op > 0 && localCount != LINE_GROUPS) {
+                    if (doCr) output[op++] = '\r';
                     output[op++] = '\n';
                 }
 

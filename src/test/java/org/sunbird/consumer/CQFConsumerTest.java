@@ -1,6 +1,5 @@
 package org.sunbird.consumer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +27,7 @@ class CQFConsumerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        cqfConsumer = new CQFConsumer(new ObjectMapper(), cqfAssessmentService);
+        cqfConsumer = new CQFConsumer(cqfAssessmentService);
     }
 
     private void invokeProcessCQFPostPublish(String assessmentId) throws Exception {

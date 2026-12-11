@@ -13,7 +13,6 @@ import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.FracApiResponse;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.ProjectUtil;
@@ -38,18 +37,15 @@ public class MasterDataServiceImpl implements MasterDataService {
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
     private final CbExtServerProperties cbExtServerProperties;
     private final ObjectMapper mapper;
-    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     private final CassandraOperation cassandraOperation;
     private final RedisCacheMgr redisCacheMgr;
 
     public MasterDataServiceImpl(CbExtServerProperties cbExtServerProperties,
                                   ObjectMapper mapper,
-                                  OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
                                   CassandraOperation cassandraOperation,
                                   RedisCacheMgr redisCacheMgr) {
         this.cbExtServerProperties = cbExtServerProperties;
         this.mapper = mapper;
-        this.outboundRequestHandlerService = outboundRequestHandlerService;
         this.cassandraOperation = cassandraOperation;
         this.redisCacheMgr = redisCacheMgr;
     }

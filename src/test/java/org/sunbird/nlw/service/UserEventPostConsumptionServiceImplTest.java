@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.cassandra.utils.CassandraOperation;
@@ -42,8 +41,6 @@ class UserEventPostConsumptionServiceImplTest {
     @Mock
     private Producer producer;
     @Mock
-    private KafkaTemplate<String, String> kafkaTemplate;
-    @Mock
     private CassandraOperation cassandraOperation;
 
     private UserEventPostConsumptionServiceImpl service;
@@ -52,7 +49,7 @@ class UserEventPostConsumptionServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new UserEventPostConsumptionServiceImpl(serverProperties, new ObjectMapper(), producer,
-                kafkaTemplate, cassandraOperation);
+                cassandraOperation);
 
         when(serverProperties.getCsvDelimiter()).thenReturn(',');
         when(serverProperties.getUserEventEnrolmentTable()).thenReturn(ENROLMENT_TABLE);

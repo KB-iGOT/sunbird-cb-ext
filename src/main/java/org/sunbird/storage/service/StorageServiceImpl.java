@@ -31,7 +31,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.cloud.storage.BaseStorageService;
@@ -53,8 +52,6 @@ public class StorageServiceImpl implements StorageService {
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
 	private BaseStorageService storageService = null;
 
-	private final RestTemplate restTemplate;
-
 	private final CbExtServerProperties serverProperties;
 
 	private final AccessTokenValidator accessTokenValidator;
@@ -65,10 +62,9 @@ public class StorageServiceImpl implements StorageService {
 
 	private final ObjectMapper mapper;
 
-	public StorageServiceImpl(RestTemplate restTemplate, CbExtServerProperties serverProperties,
+	public StorageServiceImpl(CbExtServerProperties serverProperties,
 			AccessTokenValidator accessTokenValidator, UserUtilityService userUtilityService,
 			CassandraOperation cassandraOperation, ObjectMapper mapper) {
-		this.restTemplate = restTemplate;
 		this.serverProperties = serverProperties;
 		this.accessTokenValidator = accessTokenValidator;
 		this.userUtilityService = userUtilityService;
@@ -127,8 +123,9 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
@@ -155,8 +152,9 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
@@ -210,8 +208,9 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
@@ -374,8 +373,9 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if(file.exists()) {
-					boolean deleted = file.delete();
-					if (!deleted) {
+					try {
+						Files.delete(file.toPath());
+					} catch (IOException e) {
 						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 					}
 				}
@@ -491,8 +491,9 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					boolean deleted = file.delete();
-					if (!deleted) {
+					try {
+						Files.delete(file.toPath());
+					} catch (IOException e) {
 						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 					}
 				}
@@ -623,8 +624,9 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
@@ -654,8 +656,9 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
@@ -684,8 +687,9 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					boolean deleted = file.delete();
-					if (!deleted) {
+					try {
+						Files.delete(file.toPath());
+					} catch (IOException e) {
 						logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 					}
 				}
@@ -735,14 +739,16 @@ public class StorageServiceImpl implements StorageService {
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 		} finally {
 			if (file != null && file.exists()) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}
 			if (tempFile != null && tempFile.exists()) {
-				boolean tempDeleted = tempFile.delete();
-				if (!tempDeleted) {
+				try {
+					Files.delete(tempFile.toPath());
+				} catch (IOException e) {
 					logger.warn("Failed to delete temporary file: {}", tempFile.getAbsolutePath());
 				}
 			}
@@ -1090,8 +1096,9 @@ public class StorageServiceImpl implements StorageService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    boolean deleted = file.delete();
-                    if (!deleted) {
+                    try {
+                        Files.delete(file.toPath());
+                    } catch (IOException e) {
                         logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
                     }
                 }
@@ -1420,8 +1427,9 @@ public class StorageServiceImpl implements StorageService {
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				boolean deleted = file.delete();
-				if (!deleted) {
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
 					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
 				}
 			}

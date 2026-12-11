@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.sunbird.cassandra.utils.CassandraOperation;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.core.producer.Producer;
@@ -34,9 +33,6 @@ import static org.mockito.Mockito.when;
 class WATConsumerTest {
 
     @Mock
-    private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-    @Mock
     private CbExtServerProperties cbExtServerProperties;
 
     @Mock
@@ -52,7 +48,7 @@ class WATConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        watConsumer = new WATConsumer(outboundRequestHandlerService, cbExtServerProperties, producer,
+        watConsumer = new WATConsumer(cbExtServerProperties, producer,
                 cassandraOperation);
         setField("telemetryEventTopicName", "telemetry-topic");
 

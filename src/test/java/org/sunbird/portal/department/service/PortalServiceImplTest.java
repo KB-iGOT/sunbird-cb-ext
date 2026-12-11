@@ -4,7 +4,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 
@@ -26,9 +25,6 @@ class PortalServiceImplTest {
     private CbExtServerProperties serverConfig;
 
     @Mock
-    private CassandraOperation cassandraOperation;
-
-    @Mock
     private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
     private PortalServiceImpl service;
@@ -36,7 +32,7 @@ class PortalServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new PortalServiceImpl(serverConfig, cassandraOperation, outboundRequestHandlerService);
+        service = new PortalServiceImpl(serverConfig, outboundRequestHandlerService);
 
         when(serverConfig.getSbUrl()).thenReturn("http://sunbird");
         when(serverConfig.getSbOrgSearchPath()).thenReturn("/org/search");

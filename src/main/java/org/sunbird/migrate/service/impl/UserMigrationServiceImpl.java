@@ -969,8 +969,9 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    boolean deleted = file.delete();
-                    if (!deleted) {
+                    try {
+                        Files.delete(file.toPath());
+                    } catch (IOException e) {
                         log.warn("Failed to delete file: {}", file.getAbsolutePath());
                     }
                 }

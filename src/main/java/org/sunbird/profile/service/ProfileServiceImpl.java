@@ -1290,7 +1290,9 @@ public class ProfileServiceImpl implements ProfileService {
 			} else {
 				try {
 					errMsg = "Failed to auto onboard org.";
-					log.warn("{}. Error: {}", errMsg, mapper.writeValueAsString(orgResponse));
+					if (log.isWarnEnabled()) {
+						log.warn("{}. Error: {}", errMsg, mapper.writeValueAsString(orgResponse));
+					}
 				} catch (Exception e) {
 					// Intentionally ignored: failure to serialize orgResponse for logging should not affect the flow.
 				}
@@ -1315,7 +1317,9 @@ public class ProfileServiceImpl implements ProfileService {
 		} else {
 			try {
 				errMsg = "Failed to Self migrate User.";
-				log.warn("{}. Error: {}", errMsg, mapper.writeValueAsString(migrateResponse));
+				if (log.isWarnEnabled()) {
+					log.warn("{}. Error: {}", errMsg, mapper.writeValueAsString(migrateResponse));
+				}
 			} catch (Exception e) {
 				// Intentionally ignored: failure to serialize migrateResponse for logging should not affect the flow.
 			}
@@ -2060,8 +2064,9 @@ public class ProfileServiceImpl implements ProfileService {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if(file.exists()) {
-					boolean deleted = file.delete();
-					if (!deleted) {
+					try {
+						Files.delete(file.toPath());
+					} catch (IOException e) {
 						log.warn("Failed to delete file: {}", file.getAbsolutePath());
 					}
 				}

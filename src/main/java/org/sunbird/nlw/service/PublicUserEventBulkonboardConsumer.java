@@ -225,7 +225,7 @@ public class PublicUserEventBulkonboardConsumer {
      * Cleans up the headers by removing any surrounding quotes.
      */
     private void cleanHeaders(List<String> headers) {
-        headers.replaceAll(header -> header.replaceAll("(?:^\")|(?:\"$)", ""));
+        headers.replaceAll(header -> header.replaceAll("^\"|\"$", ""));
     }
 
     // RFC 4180 compliant format to properly handle quoted fields containing the delimiter character

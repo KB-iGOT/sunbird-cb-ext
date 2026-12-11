@@ -65,7 +65,7 @@ class SummaryModelTest {
     @Test
     void latestReviews_constructorAndGetters_returnSuppliedValues() {
         Timestamp date = new Timestamp(System.currentTimeMillis());
-        SummaryModel.latestReviews review = new SummaryModel.latestReviews(
+        SummaryModel.LatestReviews review = new SummaryModel.LatestReviews(
                 "Course", "user1", date, 4.5f, "Great course", "John");
 
         assertEquals("Course", review.getObjectType());
@@ -79,7 +79,7 @@ class SummaryModelTest {
     @Test
     void latestReviews_setters_updateFieldValues() {
         Timestamp originalDate = new Timestamp(System.currentTimeMillis());
-        SummaryModel.latestReviews review = new SummaryModel.latestReviews(
+        SummaryModel.LatestReviews review = new SummaryModel.LatestReviews(
                 "Course", "user1", originalDate, 4.5f, "Great course", "John");
 
         Timestamp newDate = new Timestamp(originalDate.getTime() + 1000);

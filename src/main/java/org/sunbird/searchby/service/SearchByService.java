@@ -171,7 +171,9 @@ public class SearchByService {
 			Exception err = new Exception(FACET_ERROR);
 			logger.error(FACET_ERROR, err);
 			try {
-				logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				}
 			} catch (Exception e) {
 				// Ignore - best effort logging only
 			}
@@ -248,7 +250,9 @@ public class SearchByService {
 			Exception err = new Exception(COMPETENCY_ERROR);
 			logger.error(COMPETENCY_ERROR, err);
 			try {
-				logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				}
 			} catch (Exception e) {
 				// Ignore - best effort logging only
 			}
@@ -307,7 +311,9 @@ public class SearchByService {
 			Exception err = new Exception(FACET_ERROR);
 			logger.error(FACET_ERROR, err);
 			try {
-				logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(compositeSearchResult));
+				}
 			} catch (Exception e) {
 				// Ignore - best effort logging only
 			}
@@ -351,7 +357,9 @@ public class SearchByService {
 				Exception err = new Exception(COMPETENCY_ERROR);
 				logger.error(COMPETENCY_ERROR, err);
 				try {
-					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(orgSearchRes));
+					if (logger.isInfoEnabled()) {
+						logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(orgSearchRes));
+					}
 				} catch (Exception e) {
 					// Ignore - best effort logging only
 				}
@@ -375,7 +383,9 @@ public class SearchByService {
 			Exception err = new Exception(COMPETENCY_ERROR);
 			logger.error(COMPETENCY_ERROR, err);
 			try {
-				logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(allOrgResponses));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(allOrgResponses));
+				}
 			} catch (Exception e) {
 				// Ignore - best effort logging only
 			}
@@ -426,7 +436,9 @@ public class SearchByService {
 			Exception err = new Exception(POSITION_ERROR);
 			logger.error(POSITION_ERROR, err);
 			try {
-				logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				if (logger.isInfoEnabled()) {
+					logger.info(RECEIVED_RESPONSE_LOG_MSG + "{}", (new ObjectMapper()).writeValueAsString(fracSearchRes));
+				}
 			} catch (Exception e) {
 				// Ignore - best effort logging only
 			}

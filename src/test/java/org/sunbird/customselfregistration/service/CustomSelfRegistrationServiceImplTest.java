@@ -65,7 +65,7 @@ class CustomSelfRegistrationServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new CustomSelfRegistrationServiceImpl(accessTokenValidator,
-                new com.fasterxml.jackson.databind.ObjectMapper(), serverProperties, storageService,
+                serverProperties, storageService,
                 outboundRequestHandlerService, pdfGeneratorService, cassandraOperation, qrRegistrationCodeRepository);
 
         when(serverProperties.getUrlCustomerSelfRegistration()).thenReturn("https://reg.example.com");

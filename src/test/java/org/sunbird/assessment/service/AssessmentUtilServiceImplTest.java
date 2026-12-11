@@ -202,13 +202,7 @@ class AssessmentUtilServiceImplTest {
     }
 
     private Map<String, Object> userQuestion(String questionId, String questionType, List<Map<String, Object>> options) {
-        Map<String, Object> question = new HashMap<>();
-        question.put(AssessmentUtilServiceImpl.QUESTION_ID, questionId);
-        if (questionType != null) {
-            question.put(AssessmentUtilServiceImpl.QUESTION_TYPE, questionType);
-        }
-        question.put(AssessmentUtilServiceImpl.OPTIONS, options);
-        return question;
+        return mcqQuestion(questionId, questionType, options);
     }
 
     @Test

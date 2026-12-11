@@ -18,7 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestTemplate;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.ContentService;
@@ -63,8 +62,6 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 
 	private final ObjectMapper mapper;
 
-	private final RestTemplate restTemplate;
-
 	private final AllocationServiceV2 allocationService;
 
 	static final String TEMPLATE_PATH = "templates/";
@@ -85,14 +82,12 @@ public class PdfGeneratorServiceImpl implements PdfGeneratorService {
 	private final ContentService contentService;
 
 	public PdfGeneratorServiceImpl(ObjectMapper mapper,
-									RestTemplate restTemplate,
 									AllocationServiceV2 allocationService,
 									CassandraOperation cassandraOperation,
 									CbExtServerProperties serverProperties,
 									OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
 									ContentService contentService) {
 		this.mapper = mapper;
-		this.restTemplate = restTemplate;
 		this.allocationService = allocationService;
 		this.cassandraOperation = cassandraOperation;
 		this.serverProperties = serverProperties;

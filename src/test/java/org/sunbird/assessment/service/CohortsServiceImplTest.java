@@ -22,7 +22,6 @@ import org.sunbird.common.service.ContentService;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
-import org.sunbird.common.util.IndexerService;
 import org.sunbird.user.service.UserUtilityService;
 
 import java.util.ArrayList;
@@ -47,7 +46,6 @@ class CohortsServiceImplTest {
     @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     @Mock private CbExtServerProperties cbExtServerProperties;
     @Mock private CassandraOperation cassandraOperation;
-    @Mock private IndexerService indexerService;
 
     private CohortsServiceImpl service;
 
@@ -56,7 +54,7 @@ class CohortsServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new CohortsServiceImpl(
                 userUtilService, contentService, userAssessmentTopPerformerRepo,
-                outboundRequestHandlerService, cbExtServerProperties, cassandraOperation, indexerService);
+                outboundRequestHandlerService, cbExtServerProperties, cassandraOperation);
 
         // default: content under test is never the Comprehensive Assessment category unless a
         // test overrides this to exercise the autoEnrollComprehensiveAssessmentViaCourseService path.

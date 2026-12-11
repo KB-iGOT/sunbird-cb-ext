@@ -567,7 +567,9 @@ public class OrgHierarchyBulkUploadConsumer {
                 .append(frameworkId).append("&category=")
                 .append(category);
         logger.info("Updating framework Term with URL: {}", strUrl);
-        logger.info("Request body for updating framework Term: {}", objectMapper.writeValueAsString(createReq));
+        if (logger.isInfoEnabled()) {
+            logger.info("Request body for updating framework Term: {}", objectMapper.writeValueAsString(createReq));
+        }
         Map<String, Object> termResponse = outboundRequestHandler.fetchResultUsingPatch(
                 strUrl.toString(), createReq, null);
         if (MapUtils.isNotEmpty(termResponse)
@@ -575,7 +577,9 @@ public class OrgHierarchyBulkUploadConsumer {
             logger.info("Updated framework Term successfully");
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -592,7 +596,9 @@ public class OrgHierarchyBulkUploadConsumer {
             logger.info("Created framework Term successfully");
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to create the framework term: {}", objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to create the framework term: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }

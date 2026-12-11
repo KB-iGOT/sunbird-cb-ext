@@ -8,8 +8,6 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.sunbird.cqfassessment.service.CQFAssessmentService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -21,15 +19,12 @@ public class CQFConsumer {
     Logger logger = LogManager.getLogger(CQFConsumer.class);
 
     
-    private final ObjectMapper mapper;
     private final CQFAssessmentService cqfAssessmentService;
 
     public CQFConsumer(
-        ObjectMapper mapper,
         CQFAssessmentService cqfAssessmentService
     ) {
 
-        this.mapper = mapper;
         this.cqfAssessmentService = cqfAssessmentService;
     }
 

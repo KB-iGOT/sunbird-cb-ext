@@ -20,7 +20,6 @@ import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
-import org.sunbird.common.util.IndexerService;
 import org.sunbird.core.producer.Producer;
 import org.sunbird.storage.service.StorageServiceImpl;
 import org.sunbird.user.service.UserUtilityService;
@@ -59,7 +58,6 @@ class OrgDesignationMappingServiceImplTest {
     @Mock private AccessTokenValidator accessTokenValidator;
     @Mock private UserUtilityService userUtilityService;
     @Mock private RedisCacheMgr redisCache;
-    @Mock private IndexerService indexerService;
     @Mock private org.elasticsearch.client.RestHighLevelClient esClient;
 
     private OrgDesignationMappingServiceImpl service;
@@ -70,7 +68,7 @@ class OrgDesignationMappingServiceImplTest {
         MockitoAnnotations.openMocks(this);
         service = new OrgDesignationMappingServiceImpl(outboundRequestHandler, serverProperties, storageService,
                 kafkaProducer, cassandraOperation, new ObjectMapper(), accessTokenValidator, userUtilityService,
-                redisCache, indexerService, esClient);
+                redisCache, esClient);
 
         when(serverProperties.getSpvChannelName()).thenReturn("spvChannel");
         when(serverProperties.getOrgDesignationBulkUploadContainerName()).thenReturn("container");

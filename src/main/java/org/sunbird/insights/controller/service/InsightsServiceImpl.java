@@ -13,7 +13,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 import org.sunbird.cache.RedisCacheMgr;
-import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.*;
 import org.sunbird.insights.entity.LearnerStatsEntity;
@@ -40,8 +39,6 @@ public class InsightsServiceImpl implements InsightsService {
 
     private final RedisCacheMgr redisCacheMgr;
 
-    private final CassandraOperation cassandraOperation;
-
     private final CbExtServerProperties extServerProperties;
 
     private final UserUtilityService userUtilityService;
@@ -58,14 +55,12 @@ public class InsightsServiceImpl implements InsightsService {
 
     public InsightsServiceImpl(CbExtServerProperties serverProperties,
             RedisCacheMgr redisCacheMgr,
-            CassandraOperation cassandraOperation,
             CbExtServerProperties extServerProperties,
             UserUtilityService userUtilityService,
             AccessTokenValidator accessTokenValidator,
             LearnerStatsRepository learnerStatsRepository) {
         this.serverProperties = serverProperties;
         this.redisCacheMgr = redisCacheMgr;
-        this.cassandraOperation = cassandraOperation;
         this.extServerProperties = extServerProperties;
         this.userUtilityService = userUtilityService;
         this.accessTokenValidator = accessTokenValidator;

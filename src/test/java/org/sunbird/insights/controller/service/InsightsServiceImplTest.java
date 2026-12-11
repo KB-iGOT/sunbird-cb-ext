@@ -60,7 +60,7 @@ class InsightsServiceImplTest {
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
         serverPropsMock = mock(CbExtServerProperties.class);
-        service = new InsightsServiceImpl(serverPropsMock, redisCacheMgr, null, serverPropsMock,
+        service = new InsightsServiceImpl(serverPropsMock, redisCacheMgr, serverPropsMock,
                 userUtilityService, accessTokenValidator, learnerStatsRepository);
 
         Map<String, List<String>> weekRangeFields = new HashMap<>();
@@ -130,7 +130,7 @@ class InsightsServiceImplTest {
 
     @Test
     void init_populatesWeekRangeMapsFromProperties() throws Exception {
-        InsightsServiceImpl freshService = new InsightsServiceImpl(null, null, null, serverPropsMock, null, null, null);
+        InsightsServiceImpl freshService = new InsightsServiceImpl(null, null, serverPropsMock, null, null, null);
 
         Map<String, String> weekRange = new HashMap<>();
         weekRange.put(Constants.W4, "w1,w2,w3,w4");

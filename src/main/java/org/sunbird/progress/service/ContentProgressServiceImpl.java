@@ -43,18 +43,15 @@ public class ContentProgressServiceImpl implements ContentProgressService {
 
     private final UserUtilityService userUtilityService;
 
-    private final ObjectMapper objectMapper;
-
     private final ContentServiceImpl contentServiceImpl;
 
     public ContentProgressServiceImpl(CbExtServerProperties cbExtServerProperties, Producer kafkaProducer,
-            CassandraOperation cassandraOperation, UserUtilityService userUtilityService, ObjectMapper objectMapper,
+            CassandraOperation cassandraOperation, UserUtilityService userUtilityService,
             ContentServiceImpl contentServiceImpl) {
         this.cbExtServerProperties = cbExtServerProperties;
         this.kafkaProducer = kafkaProducer;
         this.cassandraOperation = cassandraOperation;
         this.userUtilityService = userUtilityService;
-        this.objectMapper = objectMapper;
         this.contentServiceImpl = contentServiceImpl;
     }
 

@@ -30,6 +30,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -456,8 +457,9 @@ public CalendarBulkUploadServiceImpl(
             if (fis != null)
                 fis.close();
             if (file != null) {
-                boolean deleted = file.delete();
-                if (!deleted) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
                     logger.warn("Failed to delete file: {}", file.getAbsolutePath());
                 }
             }

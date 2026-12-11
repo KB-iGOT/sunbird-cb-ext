@@ -1,6 +1,5 @@
 package org.sunbird.org.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.ss.usermodel.*;
@@ -16,10 +15,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -49,13 +46,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
     private final Logger logger = LoggerFactory.getLogger(OrgHierarchyServiceImpl.class);
 
 
-    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
-
     private final CbExtServerProperties serverProperties;
-
-    private final RedisCacheMgr redisCacheMgr;
-
-    private final ObjectMapper objectMapper;
 
     private final ExcelUtil excelUtil;
 
@@ -71,10 +62,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
 
     private final UserUtilityService userUtilityService;
 
-    public OrgHierarchyServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
-            CbExtServerProperties serverProperties,
-            RedisCacheMgr redisCacheMgr,
-            ObjectMapper objectMapper,
+    public OrgHierarchyServiceImpl(CbExtServerProperties serverProperties,
             ExcelUtil excelUtil,
             FrameworkUtil frameworkUtil,
             AccessTokenValidator accessTokenValidator,
@@ -82,10 +70,7 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             CassandraOperation cassandraOperation,
             Producer kafkaProducer,
             UserUtilityService userUtilityService) {
-        this.outboundRequestHandler = outboundRequestHandler;
         this.serverProperties = serverProperties;
-        this.redisCacheMgr = redisCacheMgr;
-        this.objectMapper = objectMapper;
         this.excelUtil = excelUtil;
         this.frameworkUtil = frameworkUtil;
         this.accessTokenValidator = accessTokenValidator;
@@ -281,9 +266,10 @@ public class OrgHierarchyServiceImpl implements OrgHierarchyService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    boolean deleted = file.delete();
-                    if (!deleted) {
-                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                    try {
+                        Files.delete(file.toPath());
+                    } catch (IOException e) {
+                        logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
                     }
                 }
             } catch (Exception e1) {

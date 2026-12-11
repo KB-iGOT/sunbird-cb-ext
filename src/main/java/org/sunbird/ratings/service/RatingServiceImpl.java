@@ -164,7 +164,7 @@ public class RatingServiceImpl implements RatingService {
             validationBody = new ValidationBody();
             validationBody.setActivityId(activityId);
             validationBody.setActivityType(activityType);
-            List<SummaryModel.latestReviews> latest50Reviews = new ArrayList<>();
+            List<SummaryModel.LatestReviews> latest50Reviews = new ArrayList<>();
             validateRatingsInfo(validationBody, "getSummary");
 
             Map<String, Object> request = new HashMap<>();
@@ -205,7 +205,7 @@ public class RatingServiceImpl implements RatingService {
                         final SummaryNodeModel summaryNodeModel = localMapper.convertValue(reviewMap.get(user), SummaryNodeModel.class);
                         Long updatedTime = ((UUID.fromString(summaryNodeModel.getDate()).timestamp() - 0x01b21dd213814000L)) / 10000L;
 
-                        latest50Reviews.add(new SummaryModel.latestReviews(Constants.REVIEW,
+                        latest50Reviews.add(new SummaryModel.LatestReviews(Constants.REVIEW,
                                 userModel.getId(),
                                 new Timestamp(updatedTime),
                                 summaryNodeModel.getRating().floatValue(),

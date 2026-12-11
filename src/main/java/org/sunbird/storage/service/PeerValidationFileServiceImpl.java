@@ -21,6 +21,8 @@ import scala.Option;
 import javax.annotation.PostConstruct;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 
 @Service
 public class PeerValidationFileServiceImpl implements PeerValidationFileService {
@@ -99,17 +101,20 @@ public class PeerValidationFileServiceImpl implements PeerValidationFileService 
 
             logger.error("Failed to upload peer validation file", e);
 
-            response.getParams().setStatus(Constants.FAILED);
-            response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
-            response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            if (response != null) {
+                response.getParams().setStatus(Constants.FAILED);
+                response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+                response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
+            }
 
             return response;
 
         } finally {
 
             if (file != null && file.exists()) {
-                boolean deleted = file.delete();
-                if (!deleted) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
                     logger.warn("Failed to delete file: {}", file.getAbsolutePath());
                 }
             }

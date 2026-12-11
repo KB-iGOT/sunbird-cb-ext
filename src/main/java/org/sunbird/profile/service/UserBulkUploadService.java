@@ -37,6 +37,7 @@ import org.sunbird.user.service.UserUtilityService;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -480,8 +481,9 @@ public class UserBulkUploadService {
             if (fis != null)
                 fis.close();
             if (file != null) {
-                boolean deleted = file.delete();
-                if (!deleted) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
                     logger.warn("Failed to delete file: {}", file.getAbsolutePath());
                 }
             }
@@ -518,7 +520,7 @@ public class UserBulkUploadService {
                 List<CSVRecord> csvRecords = csvParser.getRecords();
                 List<Map<String, String>> updatedRecords = new ArrayList<>();
                 List<String> headers = new ArrayList<>(csvParser.getHeaderNames());
-                headers.replaceAll(header -> header.replaceAll("(?:^\")|(?:\"$)", ""));
+                headers.replaceAll(header -> header.replaceAll("(?:^\"|\"$)", ""));
 
                if (!headers.contains(Constants.PASCALCASESTATUS)) {
                    headers.add(Constants.PASCALCASESTATUS);
@@ -789,8 +791,9 @@ public class UserBulkUploadService {
            if (fileWriter != null)
                fileWriter.close();
             if (file != null) {
-                boolean deleted = file.delete();
-                if (!deleted) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
                     logger.warn("Failed to delete file: {}", file.getAbsolutePath());
                 }
             }

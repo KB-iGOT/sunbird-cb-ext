@@ -54,7 +54,7 @@ class ContentProgressServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new ContentProgressServiceImpl(cbExtServerProperties, kafkaProducer, cassandraOperation,
-                userUtilityService, new com.fasterxml.jackson.databind.ObjectMapper(), contentServiceImpl);
+                userUtilityService, contentServiceImpl);
 
         when(cbExtServerProperties.getSbApiKey()).thenReturn("api-key");
         when(cbExtServerProperties.getUpdateContentProgressKafkaTopic()).thenReturn("update-content-progress-topic");

@@ -20,7 +20,6 @@ import org.springframework.util.ObjectUtils;
 import org.sunbird.assessment.repo.AssessmentRepository;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.ContentService;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.*;
 import org.sunbird.core.producer.Producer;
 
@@ -40,7 +39,6 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
     
     private final CbExtServerProperties serverProperties;
     private final Producer kafkaProducer;
-    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     private final AssessmentUtilServiceV2 assessUtilServ;
     private final ObjectMapper mapper;
     private final AssessmentRepository assessmentRepository;
@@ -50,7 +48,6 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
     public AssessmentServiceV4Impl(
         CbExtServerProperties serverProperties,
         Producer kafkaProducer,
-        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
         AssessmentUtilServiceV2 assessUtilServ,
         ObjectMapper mapper,
         AssessmentRepository assessmentRepository,
@@ -59,7 +56,6 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
     ) {
         this.serverProperties = serverProperties;
         this.kafkaProducer = kafkaProducer;
-        this.outboundRequestHandlerService = outboundRequestHandlerService;
         this.assessUtilServ = assessUtilServ;
         this.mapper = mapper;
         this.assessmentRepository = assessmentRepository;

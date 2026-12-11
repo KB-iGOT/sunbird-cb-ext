@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.sunbird.assessment.repo.AssessmentRepository;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.ContentService;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -38,7 +37,6 @@ class AssessmentServiceV4ImplTest {
 
     @Mock private CbExtServerProperties serverProperties;
     @Mock private Producer kafkaProducer;
-    @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     @Mock private AssessmentUtilServiceV2 assessUtilServ;
     @Mock private ObjectMapper mapper;
     @Mock private AssessmentRepository assessmentRepository;
@@ -55,7 +53,6 @@ class AssessmentServiceV4ImplTest {
         service = new AssessmentServiceV4Impl(
                 serverProperties,
                 kafkaProducer,
-                outboundRequestHandlerService,
                 assessUtilServ,
                 realMapper,
                 assessmentRepository,

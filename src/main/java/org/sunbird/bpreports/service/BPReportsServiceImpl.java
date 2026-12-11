@@ -411,8 +411,9 @@ public BPReportsServiceImpl(
         try {
             File file = new File(filePath);
             if (file.exists()) {
-                boolean deleted = file.delete();
-                if (!deleted) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
                     logger.warn("Failed to delete file: {}", file.getAbsolutePath());
                 }
             }

@@ -10,7 +10,6 @@ import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.FracApiResponse;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 
@@ -33,7 +32,6 @@ import static org.mockito.Mockito.when;
 class MasterDataServiceImplTest {
 
     @Mock private CbExtServerProperties cbExtServerProperties;
-    @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     @Mock private CassandraOperation cassandraOperation;
     @Mock private RedisCacheMgr redisCacheMgr;
 
@@ -42,7 +40,7 @@ class MasterDataServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new MasterDataServiceImpl(cbExtServerProperties, new ObjectMapper(), outboundRequestHandlerService,
+        service = new MasterDataServiceImpl(cbExtServerProperties, new ObjectMapper(),
                 cassandraOperation, redisCacheMgr);
     }
 

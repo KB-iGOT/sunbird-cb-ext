@@ -10,7 +10,6 @@ import org.springframework.http.HttpStatus;
 import org.sunbird.assessment.repo.AssessmentRepository;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -44,7 +43,6 @@ class AssessmentServiceV2ImplTest {
     @Mock private Producer kafkaProducer;
     @Mock private AssessmentRepository assessmentRepository;
     @Mock private RedisCacheMgr redisCacheMgr;
-    @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     @Mock private AccessTokenValidator accessTokenValidator;
 
     private AssessmentServiceV2Impl service;
@@ -55,7 +53,7 @@ class AssessmentServiceV2ImplTest {
         MockitoAnnotations.openMocks(this);
         realMapper = new ObjectMapper();
         service = new AssessmentServiceV2Impl(assessUtilServ, serverProperties, kafkaProducer, assessmentRepository,
-                redisCacheMgr, outboundRequestHandlerService, realMapper, accessTokenValidator);
+                redisCacheMgr, realMapper, accessTokenValidator);
 
         when(serverProperties.getAssessmentLevelParams()).thenReturn(Arrays.asList(
                 Constants.IDENTIFIER, Constants.PRIMARY_CATEGORY, Constants.EXPECTED_DURATION,

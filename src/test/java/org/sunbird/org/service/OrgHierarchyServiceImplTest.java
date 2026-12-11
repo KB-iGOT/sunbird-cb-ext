@@ -10,10 +10,8 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
-import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -43,9 +41,7 @@ import static org.mockito.Mockito.when;
 
 class OrgHierarchyServiceImplTest {
 
-    @Mock private OutboundRequestHandlerServiceImpl outboundRequestHandler;
     @Mock private CbExtServerProperties serverProperties;
-    @Mock private RedisCacheMgr redisCacheMgr;
     @Mock private ExcelUtil excelUtil;
     @Mock private FrameworkUtil frameworkUtil;
     @Mock private AccessTokenValidator accessTokenValidator;
@@ -59,8 +55,7 @@ class OrgHierarchyServiceImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new OrgHierarchyServiceImpl(outboundRequestHandler, serverProperties, redisCacheMgr,
-                new com.fasterxml.jackson.databind.ObjectMapper(), excelUtil, frameworkUtil, accessTokenValidator,
+        service = new OrgHierarchyServiceImpl(serverProperties, excelUtil, frameworkUtil, accessTokenValidator,
                 storageService, cassandraOperation, kafkaProducer, userUtilityService);
 
         when(serverProperties.getBulkUploadOrgHierarchyReferenceWorkSpaceName()).thenReturn("Reference");

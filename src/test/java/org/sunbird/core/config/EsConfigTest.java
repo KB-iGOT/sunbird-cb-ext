@@ -25,7 +25,7 @@ class EsConfigTest {
         configuration.setUserESUserName("userEsUser");
         configuration.setUserESPassword("userEsPass");
 
-        esConfig = new EsConfig(configuration);
+        esConfig = new EsConfig();
     }
 
     @Test

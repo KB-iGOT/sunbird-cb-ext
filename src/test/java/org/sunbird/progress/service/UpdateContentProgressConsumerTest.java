@@ -6,7 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.web.client.RestTemplate;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -50,9 +49,6 @@ class UpdateContentProgressConsumerTest {
     @Mock
     private PropertiesConfig configuration;
 
-    @Mock
-    private RestTemplate restTemplate;
-
     private UpdateContentProgressConsumer consumer;
 
     private final ObjectMapper realMapper = new ObjectMapper();
@@ -60,8 +56,8 @@ class UpdateContentProgressConsumerTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        consumer = new UpdateContentProgressConsumer(outboundReqService, cbExtServerProperties, null,
-                cassandraOperation, configuration, restTemplate);
+        consumer = new UpdateContentProgressConsumer(outboundReqService, cbExtServerProperties,
+                cassandraOperation, configuration);
         setField("mapper", new ObjectMapper());
 
         when(cbExtServerProperties.getCourseServiceHost()).thenReturn("http://course-service");

@@ -28,7 +28,6 @@ import org.sunbird.common.service.ContentService;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
-import org.sunbird.common.util.IndexerService;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.core.logger.CbExtLogger;
 import org.sunbird.user.service.UserUtilityService;
@@ -48,7 +47,6 @@ public class CohortsServiceImpl implements CohortsService {
     private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     private final CbExtServerProperties cbExtServerProperties;
     private final CassandraOperation cassandraOperation;
-    private final IndexerService indexerService;
 
 public CohortsServiceImpl(
         UserUtilityService userUtilService,
@@ -56,8 +54,7 @@ public CohortsServiceImpl(
         UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo,
         OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
         CbExtServerProperties cbExtServerProperties,
-        CassandraOperation cassandraOperation,
-        IndexerService indexerService) {
+        CassandraOperation cassandraOperation) {
 
     this.userUtilService = userUtilService;
     this.contentService = contentService;
@@ -65,7 +62,6 @@ public CohortsServiceImpl(
     this.outboundRequestHandlerService = outboundRequestHandlerService;
     this.cbExtServerProperties = cbExtServerProperties;
     this.cassandraOperation = cassandraOperation;
-    this.indexerService = indexerService;
 }
 
 	@Override

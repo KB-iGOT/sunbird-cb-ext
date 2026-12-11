@@ -113,7 +113,7 @@ public class Constants {
 	public static final boolean FETCH_ON_LEVEL = false;
 	public static final boolean SKIP_ACCESS_CHECK = true;
 	public static final List<String> MINIMUL_FIELDS = Collections
-			.unmodifiableList(Arrays.asList(IDENTIFIER, "duration", "downloadUrl", "description", "mimeType",
+			.unmodifiableList(Arrays.asList(IDENTIFIER, Constants.DURATION, Constants.DOWNLOAD_URL, Constants.DESCRIPTION, "mimeType",
 					"artifactUrl", "name", STATUS, "resourceType", "categoryType", "category"));
 	public static final String FETCH_RESULT_CONSTANT = ".fetchResult:";
 	public static final String URI_CONSTANT = "URI: ";

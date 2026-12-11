@@ -20,13 +20,6 @@ public class EsConfig {
 
 
 	
-	private final CbExtServerProperties configuration;
-
-	public EsConfig(CbExtServerProperties configuration) {
-
-		   this.configuration = configuration;
-	}
-
 	@Bean(name = "esClient", destroyMethod = "close")
 	public RestHighLevelClient getCbEsRestClient(CbExtServerProperties configuration) {
 		return createRestClient(configuration.getEsHostList(), configuration.getEsUser(),

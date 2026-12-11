@@ -303,8 +303,10 @@ public class UserRegistrationServiceImpl implements UserRegistrationService {
 					}
 				} else {
 					try {
-						LOGGER.error("Failed to auto onboard organisation. Error: {}",
-								(new ObjectMapper()).writeValueAsString(orgResponse));
+						if (LOGGER.isErrorEnabled()) {
+							LOGGER.error("Failed to auto onboard organisation. Error: {}",
+									(new ObjectMapper()).writeValueAsString(orgResponse));
+						}
 					} catch (Exception e) {
 						// intentionally ignored: failure to serialize the response for logging should not fail the flow
 					}

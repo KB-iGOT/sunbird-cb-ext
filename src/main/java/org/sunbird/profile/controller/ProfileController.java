@@ -108,8 +108,10 @@ public class ProfileController {
 			@RequestHeader(Constants.X_AUTH_USER_CHANNEL) String channel,
 			@RequestHeader(Constants.X_AUTH_USER_ID) String userId,
             @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) throws UnsupportedEncodingException {
-		log.info("bulkupload channel name:{},OrgId:{}",
-				URLDecoder.decode(channel, UTF_8), rootOrgId);
+		if (log.isInfoEnabled()) {
+			log.info("bulkupload channel name:{},OrgId:{}",
+					URLDecoder.decode(channel, UTF_8), rootOrgId);
+		}
 		SBApiResponse uploadResponse = profileService.bulkUpload(multipartFile, rootOrgId, URLDecoder.decode(channel, UTF_8), userId, userAuthToken);
 		return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
 	}
@@ -176,8 +178,10 @@ public class ProfileController {
 										@RequestHeader(Constants.X_AUTH_USER_CHANNEL) String channel,
 										@RequestHeader(Constants.X_AUTH_USER_ID) String userId,
 										@RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) throws UnsupportedEncodingException {
-		log.info("bulkupload channel name:{},OrgId:{}",
-				URLDecoder.decode(channel, UTF_8), rootOrgId);
+		if (log.isInfoEnabled()) {
+			log.info("bulkupload channel name:{},OrgId:{}",
+					URLDecoder.decode(channel, UTF_8), rootOrgId);
+		}
 		SBApiResponse uploadResponse = profileService.bulkUploadV2(multipartFile, rootOrgId, URLDecoder.decode(channel, UTF_8), userId, userAuthToken);
 		return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
 	}
@@ -206,7 +210,9 @@ public class ProfileController {
                                                     @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken,
                                                     @RequestParam(Constants.ORG_ID) String childOrgId,
                                                     @RequestParam(Constants.CHANNEL) String childChannel) throws UnsupportedEncodingException {
-        log.info(String.format("bulkupload channel name:%s,OrgId:%s", URLDecoder.decode(childChannel, UTF_8), rootOrgId));
+        if (log.isInfoEnabled()) {
+            log.info("bulkupload channel name:{},OrgId:{}", URLDecoder.decode(childChannel, UTF_8), rootOrgId);
+        }
         SBApiResponse uploadResponse = profileService.bulkUploadBySuperAdmin(multipartFile, rootOrgId, userId, userAuthToken, childOrgId, URLDecoder.decode(childChannel, UTF_8));
         return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
     }

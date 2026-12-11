@@ -17,6 +17,7 @@ import org.springframework.util.CollectionUtils;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.Constants;
+import org.sunbird.core.exception.InvalidDataInputException;
 import org.sunbird.staff.model.StaffAuditInfo;
 import org.sunbird.staff.model.StaffInfo;
 
@@ -297,7 +298,7 @@ public class StaffServiceImpl implements StaffService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
+			throw new InvalidDataInputException(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
 		}
 	}
 
@@ -339,7 +340,7 @@ public class StaffServiceImpl implements StaffService {
 		}
 
 		if (position && filled && vacant) {
-			throw new Exception(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
+			throw new InvalidDataInputException(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
 		} else {
 			if (position)
 				errObjList.remove(Constants.POSITION);
@@ -350,7 +351,7 @@ public class StaffServiceImpl implements StaffService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
+			throw new InvalidDataInputException(REQUIRED_FIELDS_EMPTY_MSG + errObjList.toString());
 		}
 	}
 }

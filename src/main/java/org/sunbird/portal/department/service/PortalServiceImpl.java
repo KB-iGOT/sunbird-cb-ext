@@ -9,7 +9,6 @@ import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
-import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SunbirdApiResp;
 import org.sunbird.common.model.SunbirdApiRespContent;
 import org.sunbird.common.model.SunbirdApiResultResponse;
@@ -29,14 +28,11 @@ public class PortalServiceImpl implements PortalService {
 
 	private final CbExtServerProperties serverConfig;
 
-	private final CassandraOperation cassandraOperation;
-
 	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	public PortalServiceImpl(CbExtServerProperties serverConfig, CassandraOperation cassandraOperation,
+	public PortalServiceImpl(CbExtServerProperties serverConfig,
 			OutboundRequestHandlerServiceImpl outboundRequestHandlerService) {
 		this.serverConfig = serverConfig;
-		this.cassandraOperation = cassandraOperation;
 		this.outboundRequestHandlerService = outboundRequestHandlerService;
 	}
 

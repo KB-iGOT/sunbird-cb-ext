@@ -111,7 +111,7 @@ public class SummaryModel {
         this.latest50Reviews = latest50Reviews;
     }
 
-    public static class latestReviews {
+    public static class LatestReviews {
         private String objectType;
         private String user_id;
         private Timestamp date;
@@ -119,7 +119,7 @@ public class SummaryModel {
         private String review;
         private String firstName;
 
-        public latestReviews(String objectType, String user_id, Timestamp date, Float rating, String review, String firstName) {
+        public LatestReviews(String objectType, String user_id, Timestamp date, Float rating, String review, String firstName) {
             this.objectType = objectType;
             this.user_id = user_id;
             this.date = date;

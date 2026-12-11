@@ -10,7 +10,6 @@ import org.apache.commons.csv.CSVRecord;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.cassandra.utils.CassandraOperation;
@@ -49,8 +48,6 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
 
     private final Producer producer;
 
-    private final KafkaTemplate<String, String> kafkaTemplate;
-
     private final CassandraOperation cassandraOperation;
 
     Logger logger = LogManager.getLogger(CQFConsumer.class);
@@ -60,12 +57,10 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
     public UserEventPostConsumptionServiceImpl(CbExtServerProperties serverProperties,
             ObjectMapper objectMapper,
             Producer producer,
-            KafkaTemplate<String, String> kafkaTemplate,
             CassandraOperation cassandraOperation) {
         this.serverProperties = serverProperties;
         this.objectMapper = objectMapper;
         this.producer = producer;
-        this.kafkaTemplate = kafkaTemplate;
         this.cassandraOperation = cassandraOperation;
     }
 
@@ -163,7 +158,7 @@ public class UserEventPostConsumptionServiceImpl implements UserEventPostConsump
     }
 
     private void cleanHeaders(List<String> headers) {
-        headers.replaceAll(header -> header.replaceAll("(?:^\")|(?:\"$)", ""));
+        headers.replaceAll(header -> header.replaceAll("(?:^\"|\"$)", ""));
     }
 
     // RFC 4180 compliant format to properly handle quoted fields containing the delimiter character

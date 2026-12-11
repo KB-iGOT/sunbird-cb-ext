@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.client.RestTemplate;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.ContentService;
@@ -43,7 +42,6 @@ import org.mockito.MockedStatic;
 
 class PdfGeneratorServiceImplTest {
 
-    @Mock private RestTemplate restTemplate;
     @Mock private AllocationServiceV2 allocationService;
     @Mock private CassandraOperation cassandraOperation;
     @Mock private CbExtServerProperties serverProperties;
@@ -55,7 +53,7 @@ class PdfGeneratorServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new PdfGeneratorServiceImpl(new ObjectMapper(), restTemplate, allocationService,
+        service = new PdfGeneratorServiceImpl(new ObjectMapper(), allocationService,
                 cassandraOperation, serverProperties, outboundRequestHandlerService, contentService);
         setField("htmlFolderPath", System.getProperty("java.io.tmpdir"));
         setField("pdfFolderPath", System.getProperty("java.io.tmpdir"));
@@ -1122,7 +1120,7 @@ class PdfGeneratorServiceImplTest {
         com.fasterxml.jackson.core.JsonProcessingException badJsonException =
                 new com.fasterxml.jackson.core.JsonProcessingException("bad json") {};
         when(badMapper.writeValueAsString(any())).thenThrow(badJsonException);
-        PdfGeneratorServiceImpl badService = new PdfGeneratorServiceImpl(badMapper, restTemplate, allocationService,
+        PdfGeneratorServiceImpl badService = new PdfGeneratorServiceImpl(badMapper, allocationService,
                 cassandraOperation, serverProperties, outboundRequestHandlerService, contentService);
 
         Map<String, Object> batch = new HashMap<>();
@@ -1151,7 +1149,7 @@ class PdfGeneratorServiceImplTest {
         com.fasterxml.jackson.core.JsonProcessingException badJsonException =
                 new com.fasterxml.jackson.core.JsonProcessingException("bad json") {};
         when(badMapper.writeValueAsString(any())).thenThrow(badJsonException);
-        PdfGeneratorServiceImpl badService = new PdfGeneratorServiceImpl(badMapper, restTemplate, allocationService,
+        PdfGeneratorServiceImpl badService = new PdfGeneratorServiceImpl(badMapper, allocationService,
                 cassandraOperation, serverProperties, outboundRequestHandlerService, contentService);
 
         RuntimeException ex = assertThrows(RuntimeException.class,

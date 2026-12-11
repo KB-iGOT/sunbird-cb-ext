@@ -19,7 +19,6 @@ import org.springframework.util.ObjectUtils;
 import org.sunbird.assessment.repo.AssessmentRepository;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
@@ -46,7 +45,6 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
     private final Producer kafkaProducer;
     private final AssessmentRepository assessmentRepository;
     private final RedisCacheMgr redisCacheMgr;
-    private final  OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     private final ObjectMapper mapper;
     private final AccessTokenValidator accessTokenValidator;
 
@@ -56,7 +54,6 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
         Producer kafkaProducer,
         AssessmentRepository assessmentRepository,
         RedisCacheMgr redisCacheMgr,
-        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
         ObjectMapper mapper,
         AccessTokenValidator accessTokenValidator) {
 
@@ -65,7 +62,6 @@ public class AssessmentServiceV2Impl implements AssessmentServiceV2 {
             this.kafkaProducer = kafkaProducer;
             this.assessmentRepository = assessmentRepository;
             this.redisCacheMgr = redisCacheMgr;
-            this.outboundRequestHandlerService = outboundRequestHandlerService;
             this.mapper = mapper;
             this.accessTokenValidator = accessTokenValidator;
         }

@@ -11,6 +11,9 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -36,6 +39,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -1128,66 +1132,22 @@ class UserBulkUploadServiceTest {
         };
     }
 
-    @Test
-    void processBulkUpload_mobileNumberInvalidColumnTypeAbortsProcessing() throws Exception {
-        String fileName = "mobile-col-type-" + System.nanoTime() + ".xlsx";
-        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
-        Object[] row = baseValidRow();
-        row[2] = true; // Mobile Number - boolean (invalid column type)
-        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
-        createLocalFile(fileName, bytes);
-
-        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
-
-        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
-        Map<String, Object> fields = fieldsCaptor.getValue();
-        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
-        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
+    static Stream<Arguments> invalidColumnTypeCases() {
+        return Stream.of(
+                Arguments.of("mobile-col-type-", 2), // Mobile Number - boolean (invalid column type)
+                Arguments.of("empid-col-type-", 9), // Employee ID - boolean (invalid column type)
+                Arguments.of("pincode-col-type-", 10), // Pin Code - boolean (invalid column type)
+                Arguments.of("extid-col-type-", 11) // External System ID - boolean (invalid column type)
+        );
     }
 
-    @Test
-    void processBulkUpload_employeeIdInvalidColumnTypeAbortsProcessing() throws Exception {
-        String fileName = "empid-col-type-" + System.nanoTime() + ".xlsx";
+    @ParameterizedTest
+    @MethodSource("invalidColumnTypeCases")
+    void processBulkUpload_invalidColumnTypeAbortsProcessing(String fileNamePrefix, int columnIndex) throws Exception {
+        String fileName = fileNamePrefix + System.nanoTime() + ".xlsx";
         HashMap<String, String> inputDataMap = validInputDataMap(fileName);
         Object[] row = baseValidRow();
-        row[9] = true; // Employee ID - boolean (invalid column type)
-        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
-        createLocalFile(fileName, bytes);
-
-        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
-
-        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
-        Map<String, Object> fields = fieldsCaptor.getValue();
-        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
-        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
-    }
-
-    @Test
-    void processBulkUpload_pincodeInvalidColumnTypeAbortsProcessing() throws Exception {
-        String fileName = "pincode-col-type-" + System.nanoTime() + ".xlsx";
-        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
-        Object[] row = baseValidRow();
-        row[10] = true; // Pin Code - boolean (invalid column type)
-        byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
-        createLocalFile(fileName, bytes);
-
-        invokePrivate("processBulkUpload", new Class<?>[]{HashMap.class}, inputDataMap);
-
-        ArgumentCaptor<Map<String, Object>> fieldsCaptor = ArgumentCaptor.forClass(Map.class);
-        verify(cassandraOperation).updateRecord(anyString(), anyString(), fieldsCaptor.capture(), anyMap());
-        Map<String, Object> fields = fieldsCaptor.getValue();
-        assertEquals(Constants.FAILED_UPPERCASE, fields.get(Constants.STATUS));
-        assertEquals(0, fields.get(Constants.TOTAL_RECORDS));
-    }
-
-    @Test
-    void processBulkUpload_externalSystemIdInvalidColumnTypeAbortsProcessing() throws Exception {
-        String fileName = "extid-col-type-" + System.nanoTime() + ".xlsx";
-        HashMap<String, String> inputDataMap = validInputDataMap(fileName);
-        Object[] row = baseValidRow();
-        row[11] = true; // External System ID - boolean (invalid column type)
+        row[columnIndex] = true;
         byte[] bytes = buildWorkbookBytesMixed(xlsxHeader(), new Object[][]{row});
         createLocalFile(fileName, bytes);
 

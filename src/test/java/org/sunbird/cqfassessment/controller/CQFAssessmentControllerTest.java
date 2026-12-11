@@ -2,6 +2,9 @@ package org.sunbird.cqfassessment.controller;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
@@ -10,6 +13,7 @@ import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.cqfassessment.service.CQFAssessmentService;
 
 import java.util.HashMap;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -83,40 +87,25 @@ class CQFAssessmentControllerTest {
         assertSame(serviceResponse, response.getBody());
     }
 
-    @Test
-    void readAssessment_editModeNullIsTreatedAsFalse() {
-        SBApiResponse serviceResponse = responseWithCode(HttpStatus.OK);
-        when(cqfAssessmentService.readAssessment(anyString(), anyString(), eq(false), anyString(), anyString()))
-                .thenReturn(serviceResponse);
-
-        ResponseEntity<SBApiResponse> response = controller.readAssessment("assess-1", "content-1", "v1", "token", null);
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(cqfAssessmentService).readAssessment("assess-1", "token", false, "content-1", "v1");
+    static Stream<Arguments> readAssessmentEditModeCases() {
+        return Stream.of(
+                Arguments.of(null, false), // null is treated as false
+                Arguments.of("true", true), // "true" is parsed as true
+                Arguments.of("", false) // empty string is treated as false
+        );
     }
 
-    @Test
-    void readAssessment_editModeTrueIsParsed() {
+    @ParameterizedTest
+    @MethodSource("readAssessmentEditModeCases")
+    void readAssessment_editModeParsedCorrectly(String editModeParam, boolean expectedEditMode) {
         SBApiResponse serviceResponse = responseWithCode(HttpStatus.OK);
-        when(cqfAssessmentService.readAssessment(anyString(), anyString(), eq(true), anyString(), anyString()))
+        when(cqfAssessmentService.readAssessment(anyString(), anyString(), eq(expectedEditMode), anyString(), anyString()))
                 .thenReturn(serviceResponse);
 
-        ResponseEntity<SBApiResponse> response = controller.readAssessment("assess-1", "content-1", "v1", "token", "true");
+        ResponseEntity<SBApiResponse> response = controller.readAssessment("assess-1", "content-1", "v1", "token", editModeParam);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(cqfAssessmentService).readAssessment("assess-1", "token", true, "content-1", "v1");
-    }
-
-    @Test
-    void readAssessment_editModeEmptyStringIsTreatedAsFalse() {
-        SBApiResponse serviceResponse = responseWithCode(HttpStatus.OK);
-        when(cqfAssessmentService.readAssessment(anyString(), anyString(), eq(false), anyString(), anyString()))
-                .thenReturn(serviceResponse);
-
-        ResponseEntity<SBApiResponse> response = controller.readAssessment("assess-1", "content-1", "v1", "token", "");
-
-        assertEquals(HttpStatus.OK, response.getStatusCode());
-        verify(cqfAssessmentService).readAssessment("assess-1", "token", false, "content-1", "v1");
+        verify(cqfAssessmentService).readAssessment("assess-1", "token", expectedEditMode, "content-1", "v1");
     }
 
     @Test

@@ -19,6 +19,7 @@ import org.sunbird.consumer.security.EncryptionService;
 import org.sunbird.storage.service.StorageService;
 
 import java.io.*;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -142,8 +143,9 @@ public KafkaConsumer(
             throw new RuntimeException(e);
         } finally {
             if (mFile != null) {
-                boolean deleted = mFile.delete();
-                if (!deleted) {
+                try {
+                    Files.delete(mFile.toPath());
+                } catch (IOException e) {
                     logger.warn("Failed to delete file: {}", mFile.getAbsolutePath());
                 }
             }
@@ -173,7 +175,11 @@ public KafkaConsumer(
                     JsonNode.class
             );
             if (response.getStatusCode().is2xxSuccessful()) {
-                return response.getBody().path("result").get("printUri").asText();
+                JsonNode body = response.getBody();
+                if (body == null) {
+                    throw new RuntimeException("Failed to retrieve externalId. Response body is null.");
+                }
+                return body.path("result").get("printUri").asText();
             } else {
                 throw new RuntimeException("Failed to retrieve externalId. Status code: " + response.getStatusCodeValue());
             }

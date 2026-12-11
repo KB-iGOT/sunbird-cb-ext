@@ -1,6 +1,5 @@
 package org.sunbird.customselfregistration.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import net.glxn.qrgen.core.image.ImageType;
 import net.glxn.qrgen.javase.QRCode;
 import org.apache.commons.collections.CollectionUtils;
@@ -61,8 +60,6 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
 
     final AccessTokenValidator accessTokenValidator;
 
-    private final ObjectMapper mapper;
-
     final CbExtServerProperties serverProperties;
 
     final StorageServiceImpl storageService;
@@ -75,13 +72,12 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
 
     private final CustomSelfRegistrationRepository qrRegistrationCodeRepository;
 
-    public CustomSelfRegistrationServiceImpl(AccessTokenValidator accessTokenValidator, ObjectMapper mapper,
+    public CustomSelfRegistrationServiceImpl(AccessTokenValidator accessTokenValidator,
             CbExtServerProperties serverProperties, StorageServiceImpl storageService,
             OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
             PdfGeneratorServiceImpl pdfGeneratorService, CassandraOperation cassandraOperation,
             CustomSelfRegistrationRepository qrRegistrationCodeRepository) {
         this.accessTokenValidator = accessTokenValidator;
-        this.mapper = mapper;
         this.serverProperties = serverProperties;
         this.storageService = storageService;
         this.outboundRequestHandlerService = outboundRequestHandlerService;
@@ -265,7 +261,9 @@ public class CustomSelfRegistrationServiceImpl implements CustomSelfRegistration
             String orgName= (String) cassandraResponse.get(0).get(Constants.ORG_NAME_LOWERCASE);
             session.put(Constants.ORGANISATION_NAME,orgName);
             session.put(Constants.ORGANISATIONLOGO, (String) cassandraResponse.get(0).get(Constants.LOGO));
-            logger.info("CustomSelfRegistrationServiceImpl::populateSession : Session information: {} {}", session.get(Constants.ORGANIZATION_ID), session.get(Constants.ORGANISATION_NAME));
+            if (logger.isInfoEnabled()) {
+                logger.info("CustomSelfRegistrationServiceImpl::populateSession : Session information: {} {}", session.get(Constants.ORGANIZATION_ID), session.get(Constants.ORGANISATION_NAME));
+            }
             return session;
         } else {
             logger.info("Cassadra records not found for this orgid : {}", orgId);

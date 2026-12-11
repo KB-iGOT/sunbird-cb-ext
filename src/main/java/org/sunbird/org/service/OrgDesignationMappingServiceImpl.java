@@ -39,7 +39,6 @@ import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
-import org.sunbird.common.util.IndexerService;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.core.producer.Producer;
 import org.sunbird.org.model.CustomResponseDTO;
@@ -88,8 +87,6 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
 
     private final RedisCacheMgr redisCache;
 
-    private final IndexerService indexerService;
-
     private final RestHighLevelClient esClient;
 
     public OrgDesignationMappingServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
@@ -101,7 +98,6 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                                              AccessTokenValidator accessTokenValidator,
                                              UserUtilityService userUtilityService,
                                              RedisCacheMgr redisCache,
-                                             IndexerService indexerService,
                                              RestHighLevelClient esClient) {
         this.outboundRequestHandler = outboundRequestHandler;
         this.serverProperties = serverProperties;
@@ -112,7 +108,6 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
         this.accessTokenValidator = accessTokenValidator;
         this.userUtilityService = userUtilityService;
         this.redisCache = redisCache;
-        this.indexerService = indexerService;
         this.esClient = esClient;
     }
 
@@ -583,9 +578,10 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    boolean deleted = file.delete();
-                    if (!deleted) {
-                        logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                    try {
+                        Files.delete(file.toPath());
+                    } catch (IOException e) {
+                        logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
                     }
                 }
             } catch (Exception e1) {
@@ -922,9 +918,10 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             if (fis != null)
                 fis.close();
             if (file != null) {
-                boolean deleted = file.delete();
-                if (!deleted) {
-                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
                 }
             }
         }
@@ -1070,7 +1067,9 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             logger.info("Created framework Term successfully");
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to create the competencyTheme object: {}", objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to create the competencyTheme object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1088,7 +1087,9 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             logger.info("Updated framework Term successfully");
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1107,7 +1108,9 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             logger.info("Published Framework : {}", frameworkId);
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to publish the framework: {}", objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to publish the framework: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }

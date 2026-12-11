@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
@@ -15,6 +18,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -145,12 +149,21 @@ class OrgHierarchyForNewOrgConsumerTest {
 
     // ---------------- createTermAndPublishFrameworkHierarchy ----------------
 
-    @Test
-    void createTerm_blankRequiredField_returnsEarly() {
+    static Stream<Arguments> createTermBlankFieldCases() {
+        return Stream.of(
+                Arguments.of("rootOrg1", "", "org1"),
+                Arguments.of("", "OrgName1", "org1"),
+                Arguments.of("rootOrg1", "OrgName1", "")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("createTermBlankFieldCases")
+    void createTerm_blankRequiredField_returnsEarly(String sbRootOrgId, String orgName, String orgId) {
         Map<String, String> input = new HashMap<>();
-        input.put(Constants.SB_ROOT_ORG_ID, "rootOrg1");
-        input.put(Constants.ORG_NAME, "");
-        input.put(Constants.ORG_ID, "org1");
+        input.put(Constants.SB_ROOT_ORG_ID, sbRootOrgId);
+        input.put(Constants.ORG_NAME, orgName);
+        input.put(Constants.ORG_ID, orgId);
 
         consumer.createTermAndPublishFrameworkHierarchy(input);
         verifyNoInteractions(outboundRequestHandler);
@@ -246,28 +259,6 @@ class OrgHierarchyForNewOrgConsumerTest {
     }
 
     // ---------------- createTermAndPublishFrameworkHierarchy: additional blank-field branches ----------------
-
-    @Test
-    void createTerm_sbRootOrgIdBlank_returnsEarly() {
-        Map<String, String> input = new HashMap<>();
-        input.put(Constants.SB_ROOT_ORG_ID, "");
-        input.put(Constants.ORG_NAME, "OrgName1");
-        input.put(Constants.ORG_ID, "org1");
-
-        consumer.createTermAndPublishFrameworkHierarchy(input);
-        verifyNoInteractions(outboundRequestHandler);
-    }
-
-    @Test
-    void createTerm_orgIdBlank_returnsEarly() {
-        Map<String, String> input = new HashMap<>();
-        input.put(Constants.SB_ROOT_ORG_ID, "rootOrg1");
-        input.put(Constants.ORG_NAME, "OrgName1");
-        input.put(Constants.ORG_ID, "");
-
-        consumer.createTermAndPublishFrameworkHierarchy(input);
-        verifyNoInteractions(outboundRequestHandler);
-    }
 
     // ---------------- publishFramework ----------------
 

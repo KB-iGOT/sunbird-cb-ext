@@ -16,7 +16,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.sunbird.cassandra.utils.CassandraOperation;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.core.logger.CbExtLogger;
@@ -38,8 +37,6 @@ import com.fasterxml.jackson.databind.ser.impl.SimpleFilterProvider;
 @Service
 public class WATConsumer {
 
-	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
 	private final CbExtServerProperties cbExtServerProperties;
 
 	private final Producer producer;
@@ -49,9 +46,7 @@ public class WATConsumer {
 	@Value("${kafka.topics.parent.telemetry.event}")
 	public String telemetryEventTopicName;
 
-	public WATConsumer(OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
-			CbExtServerProperties cbExtServerProperties, Producer producer, CassandraOperation cassandraOperation) {
-		this.outboundRequestHandlerService = outboundRequestHandlerService;
+	public WATConsumer(CbExtServerProperties cbExtServerProperties, Producer producer, CassandraOperation cassandraOperation) {
 		this.cbExtServerProperties = cbExtServerProperties;
 		this.producer = producer;
 		this.cassandraOperation = cassandraOperation;

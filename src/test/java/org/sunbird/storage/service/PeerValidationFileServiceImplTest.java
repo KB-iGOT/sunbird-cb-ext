@@ -2,6 +2,9 @@ package org.sunbird.storage.service;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
@@ -11,6 +14,8 @@ import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.common.util.Constants;
+
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -43,26 +48,19 @@ class PeerValidationFileServiceImplTest {
         field.set(service, value);
     }
 
-    @Test
-    void uploadPeerValidationFile_blankUserId_badRequest() {
-        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
-        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", "data".getBytes());
-        SBApiResponse response = service.uploadPeerValidationFile(file, "form1", "token");
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    static Stream<Arguments> uploadPeerValidationFileBadRequestCases() {
+        return Stream.of(
+                Arguments.of("", "application/pdf", "data".getBytes()), // blank user id
+                Arguments.of("user1", "application/pdf", new byte[0]), // empty file
+                Arguments.of("user1", null, "data".getBytes()) // null content type
+        );
     }
 
-    @Test
-    void uploadPeerValidationFile_emptyFile_badRequest() {
-        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
-        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", "application/pdf", new byte[0]);
-        SBApiResponse response = service.uploadPeerValidationFile(file, "form1", "token");
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
-    }
-
-    @Test
-    void uploadPeerValidationFile_nullContentType_badRequest() {
-        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
-        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", null, "data".getBytes());
+    @ParameterizedTest
+    @MethodSource("uploadPeerValidationFileBadRequestCases")
+    void uploadPeerValidationFile_invalidInput_badRequest(String userIdFromToken, String contentType, byte[] content) {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn(userIdFromToken);
+        MockMultipartFile file = new MockMultipartFile("file", "a.pdf", contentType, content);
         SBApiResponse response = service.uploadPeerValidationFile(file, "form1", "token");
         assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
     }

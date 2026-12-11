@@ -28,6 +28,7 @@ import org.sunbird.storage.service.StorageServiceImpl;
 import javax.annotation.PostConstruct;
 import javax.annotation.PreDestroy;
 import java.io.*;
+import java.nio.file.Files;
 import java.sql.Timestamp;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -206,9 +207,10 @@ public class UserMigrationBulkConsumer {
                 fis.close();
             }
             if (file != null && file.exists()) {
-                boolean deleted = file.delete();
-                if (!deleted) {
-                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
                 }
             }
         }
@@ -845,9 +847,10 @@ public class UserMigrationBulkConsumer {
                 fis.close();
             }
             if (file != null && file.exists()) {
-                boolean deleted = file.delete();
-                if (!deleted) {
-                    logger.warn("Failed to delete file: {}", file.getAbsolutePath());
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
                 }
             }
         }

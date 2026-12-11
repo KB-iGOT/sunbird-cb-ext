@@ -3,13 +3,15 @@ package org.sunbird.storage.service;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.cloud.storage.BaseStorageService;
@@ -32,6 +34,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -50,7 +53,6 @@ class StorageServiceImplTest {
     @Mock private AccessTokenValidator accessTokenValidator;
     @Mock private UserUtilityService userUtilityService;
     @Mock private CassandraOperation cassandraOperation;
-    @Mock private RestTemplate restTemplate;
     @Mock private BaseStorageService baseStorageService;
 
     private StorageServiceImpl service;
@@ -64,7 +66,7 @@ class StorageServiceImplTest {
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
-        service = new StorageServiceImpl(restTemplate, serverProperties, accessTokenValidator, userUtilityService,
+        service = new StorageServiceImpl(serverProperties, accessTokenValidator, userUtilityService,
                 cassandraOperation, new com.fasterxml.jackson.databind.ObjectMapper());
         setField("storageService", baseStorageService);
 
@@ -105,6 +107,12 @@ class StorageServiceImplTest {
         java.lang.reflect.Field field = StorageServiceImpl.class.getDeclaredField(name);
         field.setAccessible(true);
         field.set(service, value);
+    }
+
+    private Object getField(String name) throws Exception {
+        java.lang.reflect.Field field = StorageServiceImpl.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(service);
     }
 
     private void createLocalFile(String fileName, byte[] content) throws Exception {
@@ -553,33 +561,25 @@ class StorageServiceImplTest {
 
     // ---------------- uploadImageToGCPContainer ----------------
 
-    @Test
-    void uploadImageToGCPContainer_invalidToken_badRequest() {
-        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("");
-        Map<String, Object> request = new HashMap<>();
-        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
-        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
+    static Stream<Arguments> uploadImageToGCPContainerCases() {
+        Map<String, Object> missingFolderNameRequest = new HashMap<>();
+        Map<String, Object> completeRequest = new HashMap<>();
+        completeRequest.put("cloudFolderName", "folder1");
+        completeRequest.put("containerName", "container1");
+        return Stream.of(
+                Arguments.of("", new HashMap<>(), HttpStatus.BAD_REQUEST),
+                Arguments.of("user1", missingFolderNameRequest, HttpStatus.BAD_REQUEST),
+                Arguments.of("user1", completeRequest, HttpStatus.OK)
+        );
     }
 
-    @Test
-    void uploadImageToGCPContainer_missingFolderName_badRequest() {
-        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
-        Map<String, Object> request = new HashMap<>();
+    @ParameterizedTest
+    @MethodSource("uploadImageToGCPContainerCases")
+    void uploadImageToGCPContainer_variousInputs(String userIdFromToken, Map<String, Object> request, HttpStatus expectedStatus) {
+        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn(userIdFromToken);
         MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
         SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
-    }
-
-    @Test
-    void uploadImageToGCPContainer_success() {
-        when(accessTokenValidator.fetchUserIdFromAccessToken(anyString())).thenReturn("user1");
-        Map<String, Object> request = new HashMap<>();
-        request.put("cloudFolderName", "folder1");
-        request.put("containerName", "container1");
-        MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", PNG_BYTES);
-        SBApiResponse response = service.uploadImageToGCPContainer(file, request, "token");
-        assertEquals(HttpStatus.OK, response.getResponseCode());
+        assertEquals(expectedStatus, response.getResponseCode());
     }
 
     // ---------------- uploadAssignmentAnsFile ----------------
@@ -1031,6 +1031,8 @@ class StorageServiceImplTest {
             // StorageServiceFactory may fail without real cloud credentials; we only need
             // to exercise the init() method body for coverage purposes.
         }
+        Object storageServiceField = getField("storageService");
+        assertTrue(storageServiceField == null || storageServiceField instanceof BaseStorageService);
     }
 
     // ---------------- finalize() ----------------

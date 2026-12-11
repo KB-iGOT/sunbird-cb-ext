@@ -2,6 +2,8 @@ package org.sunbird.ehrms.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpMethod;
@@ -12,7 +14,6 @@ import org.springframework.web.client.RestTemplate;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 
@@ -31,7 +32,6 @@ import static org.mockito.Mockito.when;
 
 class EhrmsProfileDetailImplTest {
 
-    @Mock private AccessTokenValidator accessTokenValidator;
     @Mock private CbExtServerProperties serverConfig;
     @Mock private RedisCacheMgr redisCacheMgr;
     @Mock private RestTemplate restTemplate;
@@ -45,7 +45,7 @@ class EhrmsProfileDetailImplTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new EhrmsProfileDetailImpl(accessTokenValidator, serverConfig, redisCacheMgr, restTemplate,
+        service = new EhrmsProfileDetailImpl(serverConfig, redisCacheMgr, restTemplate,
                 cassandraOperation);
 
         when(serverConfig.getEhrmsAuthUrl()).thenReturn("http://auth-url");
@@ -74,32 +74,15 @@ class EhrmsProfileDetailImplTest {
         assertEquals(HttpStatus.OK, response.getResponseCode());
     }
 
-    @Test
-    void fetchEhrmsProfileDetail_noAdditionalProperties_returnsBadRequest() {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{}",
+            "{\"additionalProperties\":{}}",
+            "{\"additionalProperties\":{\"externalSystemId\":\"\"}}"
+    })
+    void fetchEhrmsProfileDetail_invalidProfileDetailsJson_returnsBadRequest(String profileDetailsJson) {
         when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any(), anyString()))
-                .thenReturn(cassandraResultWithProfileDetails("{}"));
-
-        SBApiResponse response = service.fetchEhrmsProfileDetail(USER_ID, AUTH_TOKEN);
-
-        assertEquals(Constants.FAILED, response.getParams().getStatus());
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
-    }
-
-    @Test
-    void fetchEhrmsProfileDetail_emptyAdditionalProperties_returnsBadRequest() {
-        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any(), anyString()))
-                .thenReturn(cassandraResultWithProfileDetails("{\"additionalProperties\":{}}"));
-
-        SBApiResponse response = service.fetchEhrmsProfileDetail(USER_ID, AUTH_TOKEN);
-
-        assertEquals(Constants.FAILED, response.getParams().getStatus());
-        assertEquals(HttpStatus.BAD_REQUEST, response.getResponseCode());
-    }
-
-    @Test
-    void fetchEhrmsProfileDetail_missingExternalSystemId_returnsBadRequest() {
-        when(cassandraOperation.getRecordsByProperties(anyString(), anyString(), anyMap(), any(), anyString()))
-                .thenReturn(cassandraResultWithProfileDetails("{\"additionalProperties\":{\"externalSystemId\":\"\"}}"));
+                .thenReturn(cassandraResultWithProfileDetails(profileDetailsJson));
 
         SBApiResponse response = service.fetchEhrmsProfileDetail(USER_ID, AUTH_TOKEN);
 

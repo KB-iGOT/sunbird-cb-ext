@@ -13,7 +13,6 @@ import org.jboss.resteasy.spi.ApplicationException;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
-import org.springframework.web.client.RestTemplate;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.Config;
 import org.sunbird.common.model.NotificationRequest;
@@ -43,26 +42,18 @@ public class UpdateContentProgressConsumer {
     private ObjectMapper mapper = new ObjectMapper();
 
 
-    private final CbExtServerProperties serverProperties;
-
     private final CassandraOperation cassandraOperation;
 
     private final PropertiesConfig configuration;
 
-    private final RestTemplate restTemplate;
-
     public UpdateContentProgressConsumer(OutboundRequestHandlerServiceImpl outboundReqService,
                                           CbExtServerProperties cbExtServerProperties,
-                                          CbExtServerProperties serverProperties,
                                           CassandraOperation cassandraOperation,
-                                          PropertiesConfig configuration,
-                                          RestTemplate restTemplate) {
+                                          PropertiesConfig configuration) {
         this.outboundReqService = outboundReqService;
         this.cbExtServerProperties = cbExtServerProperties;
-        this.serverProperties = serverProperties;
         this.cassandraOperation = cassandraOperation;
         this.configuration = configuration;
-        this.restTemplate = restTemplate;
     }
 
     private static final String BLENDED_PROGRAM_TAG = "#blended_program_name";

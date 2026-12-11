@@ -17,7 +17,6 @@ import org.springframework.web.client.RestTemplate;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.ProjectUtil;
@@ -30,8 +29,6 @@ public class EhrmsProfileDetailImpl implements EhrmsService {
     private final Logger logger = LoggerFactory.getLogger(getClass().getName());
     private final ObjectMapper mapper = new ObjectMapper();
 
-    private final AccessTokenValidator accessTokenValidator;
-
     private final CbExtServerProperties serverConfig;
 
     private final RedisCacheMgr redisCacheMgr;
@@ -40,12 +37,10 @@ public class EhrmsProfileDetailImpl implements EhrmsService {
 
     private final CassandraOperation cassandraOperation;
 
-    public EhrmsProfileDetailImpl(AccessTokenValidator accessTokenValidator,
-            CbExtServerProperties serverConfig,
+    public EhrmsProfileDetailImpl(CbExtServerProperties serverConfig,
             RedisCacheMgr redisCacheMgr,
             RestTemplate restTemplate,
             CassandraOperation cassandraOperation) {
-        this.accessTokenValidator = accessTokenValidator;
         this.serverConfig = serverConfig;
         this.redisCacheMgr = redisCacheMgr;
         this.restTemplate = restTemplate;

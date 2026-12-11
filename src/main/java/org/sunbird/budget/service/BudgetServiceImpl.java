@@ -22,6 +22,7 @@ import org.sunbird.budget.model.BudgetInfo;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.Constants;
+import org.sunbird.core.exception.InvalidDataInputException;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -428,7 +429,7 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
+			throw new InvalidDataInputException(EMPTY_FIELDS_MSG + errObjList.toString());
 		}
 	}
 
@@ -484,7 +485,7 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (schemeName && sBudgetAllocated && tBudgetAllocated && tBudgetUtilization) {
-			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
+			throw new InvalidDataInputException(EMPTY_FIELDS_MSG + errObjList.toString());
 		} else {
 			if (schemeName)
 				errObjList.remove(Constants.SCHEME_NAME);
@@ -497,7 +498,7 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
+			throw new InvalidDataInputException(EMPTY_FIELDS_MSG + errObjList.toString());
 		}
 	}
 
@@ -566,7 +567,7 @@ public class BudgetServiceImpl implements BudgetService {
 		}
 
 		if (!CollectionUtils.isEmpty(errObjList)) {
-			throw new Exception(EMPTY_FIELDS_MSG + errObjList.toString());
+			throw new InvalidDataInputException(EMPTY_FIELDS_MSG + errObjList.toString());
 		}
 	}
 }

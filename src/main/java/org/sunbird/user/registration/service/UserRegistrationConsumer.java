@@ -114,8 +114,10 @@ public class UserRegistrationConsumer {
 	public void processCreateUserMessage(ConsumerRecord<String, String> data) {
 		try {
 			WfRequest wfRequest = gson.fromJson(data.value(), WfRequest.class);
-			LOGGER.info("Consumed Request in Topic to create user in registration:: {}",
-					mapper.writeValueAsString(wfRequest));
+			if (LOGGER.isInfoEnabled()) {
+				LOGGER.info("Consumed Request in Topic to create user in registration:: {}",
+						mapper.writeValueAsString(wfRequest));
+			}
 			userRegService.initiateCreateUserFlow(wfRequest.getApplicationId());
 		} catch (Exception e) {
 			LOGGER.error("Failed to process message in Topic to create user in registration.", e);
@@ -126,8 +128,10 @@ public class UserRegistrationConsumer {
 	public void processAutoCreateUserEvent(ConsumerRecord<String, String> data) {
 		try {
 			UserRegistration userRegistration = gson.fromJson(data.value(), UserRegistration.class);
-			LOGGER.info("Consumed Request in Topic to auto create user in registration:: {}",
-					mapper.writeValueAsString(userRegistration));
+			if (LOGGER.isInfoEnabled()) {
+				LOGGER.info("Consumed Request in Topic to auto create user in registration:: {}",
+						mapper.writeValueAsString(userRegistration));
+			}
 			userRegService.initiateCreateUserFlow(userRegistration.getRegistrationCode());
 			if (StringUtils.isNotEmpty(userRegistration.getRegistrationLink())) {
 				String orgId = userRegistration.getSbOrgId();
