@@ -10,11 +10,11 @@ import java.io.IOException;
 public interface UserMigrationService {
     public SBApiResponse migrateUsers();
 
-    ResponseEntity<ByteArrayResource> downloadBulkTransferSampleFile(String rootOrgId, String userAuthToken, String orgHierarchyFrameworkId) throws IOException;
+    ResponseEntity<ByteArrayResource> downloadBulkTransferSampleFile(String rootOrgId, String userAuthToken, String l0OrgId) throws IOException;
 
     SBApiResponse bulkUploadUserTransfer(MultipartFile file, String rootOrgId, String userAuthToken, String frameworkId, String orgId);
 
-    SBApiResponse bulkUploadUserTransferV2(MultipartFile file, String rootOrgId, String userAuthToken, String frameworkId, String orgId);
+    SBApiResponse bulkUploadUserTransferV2(MultipartFile file, String rootOrgId, String userAuthToken, String l0OrgId, String orgId);
 
     SBApiResponse getBulkUploadDetailsForOrgDesignationMapping(String orgId, String rootOrgId, String userAuthToken);
 

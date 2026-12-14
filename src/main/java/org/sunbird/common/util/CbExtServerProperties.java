@@ -1432,9 +1432,6 @@ public class CbExtServerProperties {
 	@Value("${org.hierarchy.service.complete.path:/org/v2/hierarchy}")
 	private String orgHierarchyServiceCompletePath;
 
-	@Value("${bulk.user.transfer.use.cb.org.hierarchy.service:false}")
-	private boolean bulkUserTransferUseCbOrgHierarchyService;
-
 	public int getUserSearchLimit() {
 		return userSearchLimit;
 	}
@@ -4842,9 +4839,5 @@ public class CbExtServerProperties {
 
 	public String getOrgHierarchyServiceCompletePath() {
 		return orgHierarchyServiceCompletePath;
-	}
-
-	public boolean isBulkUserTransferUseCbOrgHierarchyService() {
-		return bulkUserTransferUseCbOrgHierarchyService;
 	}
 }

@@ -1,6 +1,7 @@
 package org.sunbird.migrate;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,9 +26,9 @@ public class UserMigrationController {
     }
 
     @GetMapping("/v1/getMappingFile/sample/{orgHierarchyFrameworkId}")
-    public ResponseEntity<?> getSampleMappingFileBulkUpload(@RequestHeader(Constants.X_AUTH_USER_ORG_ID) String rootOrgId, @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken, @PathVariable(Constants.ORG_HIERARCHY_FRAMEWORK_ID_KEY) String orgHierarchyFrameworkId) throws IOException {
+    public ResponseEntity<ByteArrayResource> getSampleMappingFileBulkUpload(@RequestHeader(Constants.X_AUTH_USER_ORG_ID) String rootOrgId, @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken, @PathVariable(Constants.ORG_HIERARCHY_FRAMEWORK_ID_KEY) String l0OrgId) throws IOException {
 
-        return userMigrationService.downloadBulkTransferSampleFile(rootOrgId, userAuthToken, orgHierarchyFrameworkId);
+        return userMigrationService.downloadBulkTransferSampleFile(rootOrgId, userAuthToken, l0OrgId);
     }
 
     @PostMapping("/v1/hierarchy/bulkUpload/{frameworkId}")
@@ -45,11 +46,11 @@ public class UserMigrationController {
     @PostMapping("/v2/hierarchy/bulkUpload/{frameworkId}")
     public ResponseEntity<?> bulkUploadOrgHierarchyMappingV2(@RequestHeader(Constants.X_AUTH_USER_ORG_ID) String rootOrgId,
                                                              @RequestParam(value = "file") MultipartFile file,
-                                                             @PathVariable(Constants.FRAMEWORK_ID) String frameworkId,
+                                                             @PathVariable(Constants.FRAMEWORK_ID) String l0OrgId,
                                                              @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken,
                                                              @RequestParam(value = Constants.ORG_ID) String orgId) {
 
-        SBApiResponse uploadResponse = userMigrationService.bulkUploadUserTransferV2(file, rootOrgId, userAuthToken, frameworkId, orgId);
+        SBApiResponse uploadResponse = userMigrationService.bulkUploadUserTransferV2(file, rootOrgId, userAuthToken, l0OrgId, orgId);
         return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
 
     }

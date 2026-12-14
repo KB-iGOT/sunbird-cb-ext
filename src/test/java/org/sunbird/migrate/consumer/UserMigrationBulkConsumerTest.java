@@ -1,5 +1,6 @@
 package org.sunbird.migrate.consumer;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -15,6 +16,7 @@ import org.sunbird.core.config.PropertiesConfig;
 import org.sunbird.migrate.service.OrgHierarchyServiceClient;
 import org.sunbird.migrate.service.impl.UserMigrationServiceImpl;
 import org.sunbird.profile.service.ProfileService;
+import org.sunbird.storage.service.StorageServiceImpl;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -49,6 +51,7 @@ class UserMigrationBulkConsumerTest {
     private ProfileService profileService;
     private PropertiesConfig configuration;
     private CassandraOperation cassandraOperation;
+    private StorageServiceImpl storageService;
     private UserMigrationBulkConsumer consumer;
 
     @BeforeEach
@@ -60,6 +63,7 @@ class UserMigrationBulkConsumerTest {
         profileService = mock(ProfileService.class);
         configuration = mock(PropertiesConfig.class);
         cassandraOperation = mock(CassandraOperation.class);
+        storageService = mock(StorageServiceImpl.class);
         consumer = new UserMigrationBulkConsumer(orgHierarchyServiceClient);
         ReflectionTestUtils.setField(consumer, "serverProperties", serverProperties);
         ReflectionTestUtils.setField(consumer, "userMigrationService", userMigrationService);
@@ -67,6 +71,8 @@ class UserMigrationBulkConsumerTest {
         ReflectionTestUtils.setField(consumer, "profileService", profileService);
         ReflectionTestUtils.setField(consumer, "configuration", configuration);
         ReflectionTestUtils.setField(consumer, "cassandraOperation", cassandraOperation);
+        ReflectionTestUtils.setField(consumer, "storageService", storageService);
+        ReflectionTestUtils.setField(consumer, "objectMapper", new ObjectMapper());
     }
 
     private Row buildRow(String emailId, String currentOrgName, String targetOrgName, String notifyUser) {
@@ -102,10 +108,26 @@ class UserMigrationBulkConsumerTest {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
-    void resolveOrgHierarchyContext_cbOrgHierarchyServiceEnabled_fetchesByFrameworkIdNotRootOrgId() {
-        when(serverProperties.isBulkUserTransferUseCbOrgHierarchyService()).thenReturn(true);
+    void initiateBulkUserTransferProcessV2_readsL0OrgIdFromFrameworkIdKey_andFetchesMasterData() throws Exception {
+        when(orgHierarchyServiceClient.fetchMasterData(FRAMEWORK_ID, ACCESS_TOKEN)).thenReturn(Collections.emptyList());
+        when(storageService.downloadFile(anyString(), anyString())).thenReturn(new SBApiResponse());
 
+        Map<String, Object> message = new HashMap<>();
+        message.put(Constants.IDENTIFIER, "identifier-1");
+        message.put(Constants.ROOT_ORG_ID, ROOT_ORG_ID);
+        message.put(Constants.FILE_NAME, "missing-file.xlsx");
+        message.put(Constants.X_AUTH_TOKEN, ACCESS_TOKEN);
+        message.put(Constants.FRAMEWORK_ID, FRAMEWORK_ID);
+        String jsonMessage = new ObjectMapper().writeValueAsString(message);
+
+        consumer.initiateBulkUserTransferProcessV2(jsonMessage);
+
+        verify(orgHierarchyServiceClient).fetchMasterData(FRAMEWORK_ID, ACCESS_TOKEN);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void resolveOrgHierarchyContext_fetchesByL0OrgIdNotRootOrgId() {
         Map<String, String> l0Org = new HashMap<>();
         l0Org.put("id", FRAMEWORK_ID);
         l0Org.put("channel", "L0 Org");
@@ -129,18 +151,6 @@ class UserMigrationBulkConsumerTest {
         assertEquals("Child Org", orgIdToChannelMap.get("child-org-1"));
         assertTrue(context.getKey().get(ROOT_ORG_ID).contains("child-org-1"));
         assertFalse(context.getKey().get(ROOT_ORG_ID).contains(ROOT_ORG_ID));
-    }
-
-    @Test
-    void resolveOrgHierarchyContext_cbOrgHierarchyServiceDisabled_fallsBackToFrameworkUtilData() throws Exception {
-        when(serverProperties.isBulkUserTransferUseCbOrgHierarchyService()).thenReturn(false);
-        when(userMigrationService.getCompleteFrameworkDataFromUtil(FRAMEWORK_ID)).thenReturn(new HashMap<>());
-
-        Map.Entry<Map<String, Set<String>>, Map<String, String>> context = ReflectionTestUtils.invokeMethod(
-                consumer, "resolveOrgHierarchyContext", FRAMEWORK_ID, ROOT_ORG_ID, ACCESS_TOKEN);
-
-        assertTrue(context.getKey().isEmpty());
-        assertTrue(context.getValue().isEmpty());
     }
 
     @Test
