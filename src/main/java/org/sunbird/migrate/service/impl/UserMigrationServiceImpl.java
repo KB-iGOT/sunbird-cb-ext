@@ -484,23 +484,6 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         return errMsg;
     }
 
-    private void addTermToHierarchy(String orgId, Map<String, Map<String, Object>> termMap,
-                                    List<Map<String, String>> hierarchyList) {
-        Map<String, Object> term = termMap.get(orgId);
-        if (MapUtils.isNotEmpty(term)) {
-            Map<String, String> hierarchyEntry = new HashMap<>();
-            hierarchyEntry.put(Constants.CHANNEL, (String) term.get(Constants.NAME));
-            hierarchyEntry.put(Constants.ID, orgId);
-            hierarchyEntry.put(Constants.CATEGORY, (String) term.get(Constants.CATEGORY));
-            hierarchyList.add(hierarchyEntry);
-        }
-    }
-
-    private String extractOrgId(Map<String, Object> term) {
-        Map<String, Object> additionalProperties = (Map<String, Object>) term.get(Constants.ADDITIONAL_PROPERTIES);
-        return MapUtils.isNotEmpty(additionalProperties) ? (String) additionalProperties.get(Constants.ORG_ID) : null;
-    }
-
     public Map<String, Object> getCompleteFrameworkDataFromUtil(String frameworkId) throws Exception {
         try {
             String cacheKey = Constants.BULK_TRANSFER_FRAMEWORK_HIERARCHY_CACHE_KEY_PREFIX + frameworkId;
@@ -532,115 +515,19 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         }
     }
 
-    public List<Map<String, String>> fetchCompleteFrameworkHierarchy(String frameworkId) throws Exception {
-        Map<String, Object> frameworkData = getCompleteFrameworkDataFromUtil(frameworkId);
-        List<Map<String, String>> hierarchyList = new ArrayList<>();
-
-        if (MapUtils.isNotEmpty(frameworkData) && frameworkData.containsKey(Constants.RESULT)) {
-            Map<String, Object> result = (Map<String, Object>) frameworkData.get(Constants.RESULT);
-            if (MapUtils.isNotEmpty(result) && result.containsKey(Constants.FRAMEWORK)) {
-                Map<String, Object> framework = (Map<String, Object>) result.get(Constants.FRAMEWORK);
-                if (MapUtils.isNotEmpty(framework)) {
-                    // Build complete term maps
-                    Map<String, Map<String, Object>> termMap = new HashMap<>();
-                    Map<String, List<String>> parentChildMap = new HashMap<>();
-                    buildCompleteTermMaps(framework, termMap, parentChildMap);
-
-                    // Add all terms to hierarchy
-                    for (String orgId : termMap.keySet()) {
-                        addTermToHierarchy(orgId, termMap, hierarchyList);
-                    }
+    private boolean hasAllowedRole(List<String> userRoles, List<String> allowedRoles) {
+        for (String role : userRoles) {
+            for (String allowedRole : allowedRoles) {
+                if (role != null && allowedRole != null &&
+                        role.trim().equalsIgnoreCase(allowedRole.trim())) {
+                    return true;
                 }
             }
         }
-        return hierarchyList;
+        return false;
     }
 
-    private List<Map<String, String>> fetchTokenOrgDescendantHierarchy(String frameworkId, String tokenOrg) throws Exception {
-        Map<String, Object> frameworkData = getCompleteFrameworkDataFromUtil(frameworkId);
-        List<Map<String, String>> hierarchyList = new ArrayList<>();
-
-        if (MapUtils.isNotEmpty(frameworkData) && frameworkData.containsKey(Constants.RESULT)) {
-            Map<String, Object> result = (Map<String, Object>) frameworkData.get(Constants.RESULT);
-            if (MapUtils.isNotEmpty(result) && result.containsKey(Constants.FRAMEWORK)) {
-                Map<String, Object> framework = (Map<String, Object>) result.get(Constants.FRAMEWORK);
-                if (MapUtils.isNotEmpty(framework)) {
-                    Map<String, Map<String, Object>> termMap = new HashMap<>();
-                    Map<String, List<String>> parentChildMap = new HashMap<>();
-                    buildCompleteTermMaps(framework, termMap, parentChildMap);
-                    if (termMap.containsKey(tokenOrg)) {
-                        log.info("Found token org {} in framework. Building complete descendant hierarchy.", tokenOrg);
-                        addTermToHierarchy(tokenOrg, termMap, hierarchyList);
-                        Set<String> allDescendants = getAllDescendants(tokenOrg, parentChildMap, new HashSet<>());
-                        for (String descendantOrgId : allDescendants) {
-                            addTermToHierarchy(descendantOrgId, termMap, hierarchyList);
-                        }
-                    } else {
-                        log.warn("Token org {} not found in framework {}. Returning empty hierarchy.", tokenOrg, frameworkId);
-                    }
-                }
-            }
-        }
-        return hierarchyList;
-    }
-
-    private void buildCompleteTermMaps(Map<String, Object> framework,
-                                       Map<String, Map<String, Object>> termMap,
-                                       Map<String, List<String>> parentChildMap) {
-        List<Map<String, Object>> categories = (List<Map<String, Object>>) framework.get(Constants.CATEGORIES);
-
-        if (CollectionUtils.isNotEmpty(categories)) {
-            for (Map<String, Object> category : categories) {
-                List<Map<String, Object>> terms = (List<Map<String, Object>>) category.get(Constants.TERMS);
-                if (terms != null) {
-                    for (Map<String, Object> term : terms) {
-                        String termOrgId = extractOrgId(term);
-                        if (StringUtils.isNotEmpty(termOrgId)) {
-                            termMap.put(termOrgId, term);
-
-                            // Build parent-child relationships from associations
-                            List<Map<String, Object>> associations = (List<Map<String, Object>>) term.get(Constants.ASSOCIATIONS);
-                            if (CollectionUtils.isNotEmpty(associations)) {
-                                List<String> children = new ArrayList<>();
-                                for (Map<String, Object> association : associations) {
-                                    String childOrgId = extractOrgId(association);
-                                    if (StringUtils.isNotEmpty(childOrgId)) {
-                                        children.add(childOrgId);
-                                    }
-                                }
-                                if (!children.isEmpty()) {
-                                    parentChildMap.put(termOrgId, children);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private Set<String> getAllDescendants(String parentOrgId,
-                                          Map<String, List<String>> parentChildMap,
-                                          Set<String> visited) {
-        Set<String> descendants = new HashSet<>();
-
-        if (visited.contains(parentOrgId)) {
-            return descendants;
-        }
-        visited.add(parentOrgId);
-
-        List<String> directChildren = parentChildMap.get(parentOrgId);
-        if (CollectionUtils.isNotEmpty(directChildren)) {
-            for (String childOrgId : directChildren) {
-                descendants.add(childOrgId);
-                descendants.addAll(getAllDescendants(childOrgId, parentChildMap, visited));
-            }
-        }
-
-        return descendants;
-    }
-
-    public ResponseEntity<ByteArrayResource> downloadBulkTransferSampleFile(String rootOrgId, String userAuthToken, String orgHierarchyFrameworkId) throws IOException {
+    public ResponseEntity<ByteArrayResource> downloadBulkTransferSampleFile(String rootOrgId, String userAuthToken, String l0OrgId) throws IOException {
 
         Map<String, Object> propertyMap = new HashMap<>();
         propertyMap.put(Constants.ID, rootOrgId);
@@ -673,21 +560,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
-        Boolean hasRole = false;
-        for (String role : userRoles) {
-            for (String allowedRole : allowedRoles) {
-                if (role != null && allowedRole != null &&
-                        role.trim().equalsIgnoreCase(allowedRole.trim())) {
-                    hasRole = true;
-                    break;
-                }
-            }
-            if (hasRole) {
-                break;
-            }
-        }
-
-        if (!hasRole) {
+        if (!hasAllowedRole(userRoles, allowedRoles)) {
             throw new AccessDeniedException(Constants.FILE_DOWNLOAD_PERMISSION_DENIED);
         }
 
@@ -698,7 +571,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             Sheet referenceSheet = createReferenceSheet(workbook);
             Sheet masterDataSheet = createMasterDataSheet(workbook);
 
-            List<Map<String, String>> orgList = getOrgList(orgHierarchyFrameworkId, tokenOrg, userAuthToken);
+            List<Map<String, String>> orgList = getOrgList(l0OrgId, tokenOrg, userAuthToken);
             Map<String, Map<String, String>> uniqueOrgs = getUniqueOrgs(orgList);
 
             int rowIdx = populateMasterDataSheet(masterDataSheet, uniqueOrgs);
@@ -737,20 +610,13 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         return masterDataSheet;
     }
 
-    private List<Map<String, String>> getOrgList(String orgHierarchyFrameworkId, String tokenOrg, String userAuthToken) throws Exception {
-        String baseFrameworkOrgId = orgHierarchyFrameworkId.split(Constants.ORG_HIERARCHY_SUFFIX)[0];
-        log.info("Framework processing - baseFrameworkOrgId: {}, orgHierarchyFrameworkId: {}, tokenOrg: {}",
-                baseFrameworkOrgId, orgHierarchyFrameworkId, tokenOrg);
-        boolean isRootAdmin = tokenOrg != null && tokenOrg.equals(baseFrameworkOrgId);
+    private List<Map<String, String>> getOrgList(String l0OrgId, String tokenOrg, String userAuthToken) {
+        String baseL0OrgId = l0OrgId.split(Constants.ORG_HIERARCHY_SUFFIX)[0];
+        log.info("Framework processing - baseL0OrgId: {}, l0OrgId: {}, tokenOrg: {}",
+                baseL0OrgId, l0OrgId, tokenOrg);
+        boolean isRootAdmin = tokenOrg != null && tokenOrg.equals(baseL0OrgId);
 
-        if (serverConfig.isBulkUserTransferUseCbOrgHierarchyService()) {
-            return orgHierarchyServiceClient.fetchMasterData(isRootAdmin ? baseFrameworkOrgId : tokenOrg, userAuthToken);
-        }
-        if (isRootAdmin) {
-            return fetchCompleteFrameworkHierarchy(orgHierarchyFrameworkId);
-        } else {
-            return fetchTokenOrgDescendantHierarchy(orgHierarchyFrameworkId, tokenOrg);
-        }
+        return orgHierarchyServiceClient.fetchMasterData(isRootAdmin ? baseL0OrgId : tokenOrg, userAuthToken);
     }
 
     private Map<String, Map<String, String>> getUniqueOrgs(List<Map<String, String>> orgList) {
@@ -1028,7 +894,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
     }
 
     @Override
-    public SBApiResponse bulkUploadUserTransferV2(MultipartFile file, String rootOrgId, String userAuthToken, String frameworkId, String orgId) {
+    public SBApiResponse bulkUploadUserTransferV2(MultipartFile file, String rootOrgId, String userAuthToken, String l0OrgId, String orgId) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_BULK_TRANSFER_UPLOAD);
         try {
             Map<String, Object> tokenPayload = accessTokenValidator.extractTokenPayload(userAuthToken);
@@ -1101,7 +967,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             response.setResponseCode(HttpStatus.OK);
             response.getResult().putAll(uploadedFile);
             uploadedFile.put(Constants.X_AUTH_TOKEN, userAuthToken);
-            uploadedFile.put(Constants.FRAMEWORK_ID, frameworkId);
+            uploadedFile.put(Constants.FRAMEWORK_ID, l0OrgId);
             kafkaProducer.pushWithKey(serverConfig.getOrgHierarchyUserBulkTransferTopicV2(), uploadedFile, rootOrgId);
 
         } catch (Exception e) {

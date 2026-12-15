@@ -34,22 +34,22 @@ class OrgHierarchyServiceClientTest {
     private static final String SERVICE_URL = "http://localhost:8888";
     private static final String COMPLETE_PATH = "/org/v2/hierarchy";
     private static final String ACCESS_TOKEN = "test-access-token";
-    private static final int CACHE_TTL_SECONDS = 14400;
-    private static final String CACHE_KEY = Constants.ORG_HIERARCHY_SERVICE_MASTER_DATA_CACHE_KEY_PREFIX + ORG_ID;
+    private static final String CACHE_KEY = Constants.MASTER_ORG_HIERARCHY_DATA_CACHE_KEY_PREFIX + ORG_ID;
 
     private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
     private RedisCacheMgr redisCacheMgr;
+    private ObjectMapper mapper;
     private OrgHierarchyServiceClient client;
 
     @BeforeEach
     void setUp() {
         outboundRequestHandlerService = mock(OutboundRequestHandlerServiceImpl.class);
         redisCacheMgr = mock(RedisCacheMgr.class);
+        mapper = new ObjectMapper();
         CbExtServerProperties serverConfig = mock(CbExtServerProperties.class);
         when(serverConfig.getOrgHierarchyServiceUrl()).thenReturn(SERVICE_URL);
         when(serverConfig.getOrgHierarchyServiceCompletePath()).thenReturn(COMPLETE_PATH);
-        when(serverConfig.getOrgHierarchyServiceMasterDataRedisTtl()).thenReturn(CACHE_TTL_SECONDS);
-        client = new OrgHierarchyServiceClient(outboundRequestHandlerService, serverConfig, redisCacheMgr, new ObjectMapper());
+        client = new OrgHierarchyServiceClient(outboundRequestHandlerService, serverConfig, redisCacheMgr, mapper);
     }
 
     private Map<String, Object> orgNode(String id, String name, List<Map<String, Object>> associations) {
@@ -69,21 +69,28 @@ class OrgHierarchyServiceClientTest {
         return response;
     }
 
+    private String asJson(Map<String, Object> value) throws Exception {
+        return mapper.writeValueAsString(value);
+    }
+
     @Test
-    void fetchMasterData_cacheHit_returnsCachedDataWithoutCallingApi() {
-        when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn("[{\"id\":\"org-root-1\",\"channel\":\"Root Org\"}]");
+    void fetchMasterData_cacheHit_returnsCachedDataWithoutCallingApiOrWritingAnything() throws Exception {
+        Map<String, Object> child = orgNode("org-child-1", "Child Org", null);
+        Map<String, Object> cachedRoot = orgNode(ORG_ID, "Root Org", Collections.singletonList(child));
+        when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(asJson(cachedRoot));
 
         List<Map<String, String>> result = client.fetchMasterData(ORG_ID, ACCESS_TOKEN);
 
-        assertEquals(1, result.size());
-        assertEquals("org-root-1", result.get(0).get(Constants.ID));
-        assertEquals("Root Org", result.get(0).get(Constants.CHANNEL));
+        assertEquals(2, result.size());
+        assertEquals(ORG_ID, result.get(0).get(Constants.ID));
+        assertEquals("org-child-1", result.get(1).get(Constants.ID));
+        assertEquals("Child Org", result.get(1).get(Constants.CHANNEL));
         verify(outboundRequestHandlerService, never()).fetchUsingGetWithHeaders(anyString(), anyMap());
         verify(redisCacheMgr, never()).putCache(anyString(), any(), anyInt());
     }
 
     @Test
-    void fetchMasterData_cacheMiss_flattensNestedTreeAndCachesResult() {
+    void fetchMasterData_cacheMiss_callsApiFlattensNestedTreeAndNeverWritesTheCache() {
         when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(null);
         Map<String, Object> child = orgNode("org-child-1", "Child Org", null);
         Map<String, Object> root = orgNode(ORG_ID, "Root Org", Collections.singletonList(child));
@@ -96,7 +103,8 @@ class OrgHierarchyServiceClientTest {
         assertEquals(ORG_ID, result.get(0).get(Constants.ID));
         assertEquals("org-child-1", result.get(1).get(Constants.ID));
         assertEquals("Child Org", result.get(1).get(Constants.CHANNEL));
-        verify(redisCacheMgr, times(1)).putCache(CACHE_KEY, result, CACHE_TTL_SECONDS);
+        // cb-org-hierarchy-service's own /complete owns writing this cache - this client only ever reads it
+        verify(redisCacheMgr, never()).putCache(anyString(), any(), anyInt());
     }
 
     @Test
@@ -118,7 +126,7 @@ class OrgHierarchyServiceClientTest {
     }
 
     @Test
-    void fetchMasterData_nonOkResponseCode_returnsEmptyListAndDoesNotCache() {
+    void fetchMasterData_nonOkResponseCode_returnsEmptyListAndNeverWritesTheCache() {
         when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(null);
         Map<String, Object> failedResponse = new HashMap<>();
         failedResponse.put(Constants.RESPONSE_CODE, "FAILED");
@@ -132,7 +140,7 @@ class OrgHierarchyServiceClientTest {
     }
 
     @Test
-    void fetchMasterData_emptyApiResponse_returnsEmptyListAndDoesNotCache() {
+    void fetchMasterData_emptyApiResponse_returnsEmptyListAndNeverWritesTheCache() {
         when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(null);
         when(outboundRequestHandlerService.fetchUsingGetWithHeaders(anyString(), anyMap()))
                 .thenReturn(null);
@@ -144,7 +152,7 @@ class OrgHierarchyServiceClientTest {
     }
 
     @Test
-    void fetchMasterData_resultNodeWithoutId_producesEmptyListAndDoesNotCache() {
+    void fetchMasterData_resultNodeWithoutId_producesEmptyListAndNeverWritesTheCache() {
         when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(null);
         Map<String, Object> nodeWithoutId = new HashMap<>();
         nodeWithoutId.put(Constants.NAME, "No Id Org");
@@ -158,8 +166,8 @@ class OrgHierarchyServiceClientTest {
     }
 
     @Test
-    void fetchMasterData_cachedNullStringOrEmptyArray_treatedAsCacheMiss() {
-        when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(Constants.NULL_STRING, Constants.EMPTY_JSON_ARRAY);
+    void fetchMasterData_cachedNullStringOrEmptyObject_treatedAsCacheMiss() {
+        when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(Constants.NULL_STRING, Constants.EMPTY_JSON_OBJECT);
         when(outboundRequestHandlerService.fetchUsingGetWithHeaders(anyString(), anyMap()))
                 .thenReturn(apiResponse(orgNode(ORG_ID, "Root Org", null)));
 

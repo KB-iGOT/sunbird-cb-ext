@@ -21,7 +21,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Service
 public class OrgHierarchyServiceClient {
@@ -42,43 +41,40 @@ public class OrgHierarchyServiceClient {
     }
 
     public List<Map<String, String>> fetchMasterData(String orgId, String accessToken) {
-        String cacheKey = Constants.ORG_HIERARCHY_SERVICE_MASTER_DATA_CACHE_KEY_PREFIX + orgId;
-        Optional<List<Map<String, String>>> cachedMasterData = readFromCache(cacheKey, orgId);
-        if (cachedMasterData.isPresent()) {
-            return cachedMasterData.get();
+        String cacheKey = Constants.MASTER_ORG_HIERARCHY_DATA_CACHE_KEY_PREFIX + orgId;
+        Map<String, Object> result = readCachedCompleteResult(cacheKey, orgId);
+
+        if (result.isEmpty()) {
+            Map<String, Object> response = callCompleteApi(orgId, accessToken);
+            if (MapUtils.isEmpty(response) || !Constants.OK.equals(response.get(Constants.RESPONSE_CODE))) {
+                log.error("cb-org-hierarchy-service /complete call failed for orgId: {}. Response: {}", orgId, response);
+                return Collections.emptyList();
+            }
+            result = (Map<String, Object>) response.get(Constants.RESULT);
         }
 
-        Map<String, Object> response = callCompleteApi(orgId, accessToken);
-        if (MapUtils.isEmpty(response) || !Constants.OK.equals(response.get(Constants.RESPONSE_CODE))) {
-            log.error("cb-org-hierarchy-service /complete call failed for orgId: {}. Response: {}", orgId, response);
-            return Collections.emptyList();
-        }
-
-        Map<String, Object> result = (Map<String, Object>) response.get(Constants.RESULT);
         List<Map<String, String>> masterData = new ArrayList<>();
         flattenOrgTree(result, masterData);
 
-        if (CollectionUtils.isNotEmpty(masterData)) {
-            redisCacheMgr.putCache(cacheKey, masterData, serverConfig.getOrgHierarchyServiceMasterDataRedisTtl());
-        } else {
+        if (masterData.isEmpty()) {
             log.warn("cb-org-hierarchy-service : hierarchy complete API returned a successful response with no org records for orgId: {}", orgId);
         }
         return masterData;
     }
 
-    private Optional<List<Map<String, String>>> readFromCache(String cacheKey, String orgId) {
+    private Map<String, Object> readCachedCompleteResult(String cacheKey, String orgId) {
         String cachedDataStr = redisCacheMgr.getCache(cacheKey);
-        if (StringUtils.isEmpty(cachedDataStr) ||
-                Constants.NULL_STRING.equalsIgnoreCase(cachedDataStr) ||
-                Constants.EMPTY_JSON_ARRAY.equals(cachedDataStr)) {
-            return Optional.empty();
+
+        if (StringUtils.isEmpty(cachedDataStr) || Constants.NULL_STRING.equalsIgnoreCase(cachedDataStr)
+                || Constants.EMPTY_JSON_OBJECT.equals(cachedDataStr)) {
+            return Collections.emptyMap();
         }
-        log.info("Cache hit for fetchMasterData, orgId: {}", orgId);
+
+        log.debug("Cache hit for fetchMasterData, orgId: {}", orgId);
         try {
-            return Optional.of(mapper.readValue(cachedDataStr, new TypeReference<List<Map<String, String>>>() {
-            }));
+            return mapper.readValue(cachedDataStr, new TypeReference<Map<String, Object>>() {});
         } catch (IOException e) {
-            throw new OrgHierarchyServiceException("Failed to parse cached org hierarchy master data for orgId: " + orgId, e);
+            throw new OrgHierarchyServiceException("Failed to parse cached org hierarchy data for orgId: " + orgId, e);
         }
     }
 
