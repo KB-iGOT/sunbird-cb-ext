@@ -10,12 +10,14 @@ import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.migrate.exception.OrgHierarchyServiceException;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -186,6 +188,74 @@ class OrgHierarchyServiceClientTest {
         List<Map<String, String>> result = client.fetchMasterData(ORG_ID, ACCESS_TOKEN);
 
         assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void fetchMasterData_flattenedEntries_carryParentIdForSubtreeFiltering() throws Exception {
+        Map<String, Object> grandchild = orgNode("org-grandchild-1", "Grandchild Org", null);
+        Map<String, Object> child = orgNode("org-child-1", "Child Org", Collections.singletonList(grandchild));
+        Map<String, Object> root = orgNode(ORG_ID, "Root Org", Collections.singletonList(child));
+        when(redisCacheMgr.getCache(CACHE_KEY)).thenReturn(asJson(root));
+
+        List<Map<String, String>> result = client.fetchMasterData(ORG_ID, ACCESS_TOKEN);
+
+        assertNull(result.get(0).get(Constants.PARENT_ID));
+        assertEquals(ORG_ID, result.get(1).get(Constants.PARENT_ID));
+        assertEquals("org-child-1", result.get(2).get(Constants.PARENT_ID));
+    }
+
+    @Test
+    void filterSubtree_orgPresentWithDescendants_returnsOnlyThatSubtree() {
+        List<Map<String, String>> masterData = flatEntries(
+                entry(ORG_ID, null),
+                entry("org-child-1", ORG_ID),
+                entry("org-grandchild-1", "org-child-1"),
+                entry("org-child-2", ORG_ID));
+
+        List<Map<String, String>> result = client.filterSubtree(masterData, "org-child-1");
+
+        assertEquals(2, result.size());
+        assertTrue(result.stream().anyMatch(e -> "org-child-1".equals(e.get(Constants.ID))));
+        assertTrue(result.stream().anyMatch(e -> "org-grandchild-1".equals(e.get(Constants.ID))));
+    }
+
+    @Test
+    void filterSubtree_rootOrgId_returnsEntireTree() {
+        List<Map<String, String>> masterData = flatEntries(
+                entry(ORG_ID, null),
+                entry("org-child-1", ORG_ID),
+                entry("org-grandchild-1", "org-child-1"),
+                entry("org-child-2", ORG_ID));
+
+        List<Map<String, String>> result = client.filterSubtree(masterData, ORG_ID);
+
+        assertEquals(masterData.size(), result.size());
+    }
+
+    @Test
+    void filterSubtree_orgNotPresentInMasterData_returnsEmptyList() {
+        List<Map<String, String>> masterData = flatEntries(entry(ORG_ID, null), entry("org-child-1", ORG_ID));
+
+        List<Map<String, String>> result = client.filterSubtree(masterData, "unknown-org");
+
+        assertTrue(result.isEmpty());
+    }
+
+    @Test
+    void filterSubtree_emptyMasterDataOrBlankOrgId_returnsEmptyList() {
+        assertTrue(client.filterSubtree(Collections.emptyList(), ORG_ID).isEmpty());
+        assertTrue(client.filterSubtree(flatEntries(entry(ORG_ID, null)), "").isEmpty());
+    }
+
+    private Map<String, String> entry(String id, String parentId) {
+        Map<String, String> entry = new HashMap<>();
+        entry.put(Constants.ID, id);
+        entry.put(Constants.PARENT_ID, parentId);
+        return entry;
+    }
+
+    private List<Map<String, String>> flatEntries(Map<String, String>... entries) {
+        return Arrays.asList(entries);
     }
 
     @Test

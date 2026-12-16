@@ -16,11 +16,16 @@ import org.sunbird.common.util.Constants;
 import org.sunbird.migrate.exception.OrgHierarchyServiceException;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class OrgHierarchyServiceClient {
@@ -54,12 +59,42 @@ public class OrgHierarchyServiceClient {
         }
 
         List<Map<String, String>> masterData = new ArrayList<>();
-        flattenOrgTree(result, masterData);
+        flattenOrgTree(result, null, masterData);
 
         if (masterData.isEmpty()) {
             log.warn("cb-org-hierarchy-service : hierarchy complete API returned a successful response with no org records for orgId: {}", orgId);
         }
         return masterData;
+    }
+
+    public List<Map<String, String>> filterSubtree(List<Map<String, String>> masterData, String orgId) {
+        if (CollectionUtils.isEmpty(masterData) || StringUtils.isEmpty(orgId)) {
+            return Collections.emptyList();
+        }
+        boolean orgPresent = masterData.stream().anyMatch(entry -> orgId.equals(entry.get(Constants.ID)));
+        if (!orgPresent) {
+            return Collections.emptyList();
+        }
+        Map<String, List<String>> childIdsByParentId = masterData.stream()
+                .collect(Collectors.groupingBy(entry -> String.valueOf(entry.get(Constants.PARENT_ID)),
+                        Collectors.mapping(entry -> entry.get(Constants.ID), Collectors.toList())));
+
+        Set<String> subtreeIds = collectDescendantIds(orgId, childIdsByParentId);
+        return masterData.stream().filter(entry -> subtreeIds.contains(entry.get(Constants.ID)))
+                .collect(Collectors.toList());
+    }
+
+    private Set<String> collectDescendantIds(String rootId, Map<String, List<String>> childIdsByParentId) {
+        Set<String> visited = new HashSet<>();
+        Deque<String> pending = new ArrayDeque<>();
+        pending.add(rootId);
+        while (!pending.isEmpty()) {
+            String currentId = pending.poll();
+            if (visited.add(currentId)) {
+                pending.addAll(childIdsByParentId.getOrDefault(currentId, Collections.emptyList()));
+            }
+        }
+        return visited;
     }
 
     private Map<String, Object> readCachedCompleteResult(String cacheKey, String orgId) {
@@ -90,9 +125,8 @@ public class OrgHierarchyServiceClient {
         return (Map<String, Object>) outboundRequestHandlerService.fetchUsingGetWithHeaders(url, headers);
     }
 
-    /** Depth-first walk of {@code /complete}'s {@code associations} tree, collecting one {id, name} entry per node. */
     @SuppressWarnings("unchecked")
-    private void flattenOrgTree(Map<String, Object> node, List<Map<String, String>> collector) {
+    private void flattenOrgTree(Map<String, Object> node, String parentId, List<Map<String, String>> collector) {
         if (MapUtils.isEmpty(node)) {
             return;
         }
@@ -101,13 +135,14 @@ public class OrgHierarchyServiceClient {
             Map<String, String> entry = new HashMap<>();
             entry.put(Constants.ID, id);
             entry.put(Constants.CHANNEL, (String) node.get(Constants.NAME));
+            entry.put(Constants.PARENT_ID, parentId);
             collector.add(entry);
         }
 
         List<Map<String, Object>> children = (List<Map<String, Object>>) node.get(Constants.ASSOCIATIONS);
         if (CollectionUtils.isNotEmpty(children)) {
             for (Map<String, Object> child : children) {
-                flattenOrgTree(child, collector);
+                flattenOrgTree(child, id, collector);
             }
         }
     }

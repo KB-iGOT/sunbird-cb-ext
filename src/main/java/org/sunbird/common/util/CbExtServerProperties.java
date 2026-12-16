@@ -4218,8 +4218,8 @@ public class CbExtServerProperties {
         return bulkTransferRedisTtl;
     }
 
-    public String getOrgTypeFieldName() {
-        return orgTypeFieldName;
+    public List<String> getOrgTypeFieldNames() {
+        return Arrays.asList(orgTypeFieldName.split(","));
     }
 
     public String getOrgHierarchyUserBulkTransfer() {
