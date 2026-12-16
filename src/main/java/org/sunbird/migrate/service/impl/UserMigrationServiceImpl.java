@@ -515,6 +515,15 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         }
     }
 
+    private String resolveOrgType(Map<String, Object> orgRecord, List<String> orgTypeFields) {
+        return orgTypeFields.stream()
+                .map(field -> (String) orgRecord.get(field))
+                .filter(value -> value != null
+                        && Arrays.asList(Constants.SPV_LOWER_CASE, Constants.MINISTRY, Constants.STATE).contains(value.toLowerCase()))
+                .findFirst()
+                .orElse(null);
+    }
+
     private boolean hasAllowedRole(List<String> userRoles, List<String> allowedRoles) {
         for (String role : userRoles) {
             for (String allowedRole : allowedRoles) {
@@ -539,15 +548,9 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         Map<String, Object> orgRecord = orgDetailsList.get(0);
-        String sbOrgType = (String) orgRecord.get(serverConfig.getOrgTypeFieldName());
+        String sbOrgType = resolveOrgType(orgRecord, serverConfig.getOrgTypeFieldNames());
         if (StringUtils.isEmpty(sbOrgType)) {
-            log.error("ERR_ORG_TYPE_NOT_FOUND: Organization type not found. Cannot determine access permissions for rootOrgId {}", rootOrgId);
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-
-        if (!Arrays.asList(Constants.SPV_LOWER_CASE, Constants.MINISTRY, Constants.STATE)
-                .contains(sbOrgType.toLowerCase())) {
-            log.error("ERR_BULK_TRANSFER_ACCESS_DENIED: Only SPV and MDO (Ministry/State) organizations can access the Bulk Transfer feature. OrgType: {}", sbOrgType);
+            log.error("ERR_BULK_TRANSFER_ACCESS_DENIED: Only SPV and MDO (Ministry/State) organizations can access the Bulk Transfer feature. rootOrgId: {}", rootOrgId);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         Map<String, Object> payload = accessTokenValidator.extractTokenPayload(userAuthToken);
@@ -571,7 +574,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             Sheet referenceSheet = createReferenceSheet(workbook);
             Sheet masterDataSheet = createMasterDataSheet(workbook);
 
-            List<Map<String, String>> orgList = getOrgList(l0OrgId, tokenOrg, userAuthToken);
+            List<Map<String, String>> orgList = getOrgList(l0OrgId, tokenOrg, userRoles, userAuthToken);
             Map<String, Map<String, String>> uniqueOrgs = getUniqueOrgs(orgList);
 
             int rowIdx = populateMasterDataSheet(masterDataSheet, uniqueOrgs);
@@ -610,13 +613,19 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         return masterDataSheet;
     }
 
-    private List<Map<String, String>> getOrgList(String l0OrgId, String tokenOrg, String userAuthToken) {
+    private List<Map<String, String>> getOrgList(String l0OrgId, String tokenOrg, List<String> userRoles, String userAuthToken) {
         String baseL0OrgId = l0OrgId.split(Constants.ORG_HIERARCHY_SUFFIX)[0];
         log.info("Framework processing - baseL0OrgId: {}, l0OrgId: {}, tokenOrg: {}",
                 baseL0OrgId, l0OrgId, tokenOrg);
-        boolean isRootAdmin = tokenOrg != null && tokenOrg.equals(baseL0OrgId);
+        List<Map<String, String>> wholeL0Data = orgHierarchyServiceClient.fetchMasterData(baseL0OrgId, userAuthToken);
 
-        return orgHierarchyServiceClient.fetchMasterData(isRootAdmin ? baseL0OrgId : tokenOrg, userAuthToken);
+        if (hasAllowedRole(userRoles, Arrays.asList(serverConfig.getBulkUserMigrationNoRestrictionRoles().split(",")))) {
+            return wholeL0Data;
+        }
+        if (!hasAllowedRole(userRoles, Arrays.asList(serverConfig.getBulkUserMigrationRestrictionRoles().split(",")))) {
+            return Collections.emptyList();
+        }
+        return orgHierarchyServiceClient.filterSubtree(wholeL0Data, tokenOrg);
     }
 
     private Map<String, Map<String, String>> getUniqueOrgs(List<Map<String, String>> orgList) {
@@ -736,14 +745,8 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             }
 
             Map<String, Object> orgRecord = orgDetailsList.get(0);
-            String sbOrgType = (String) orgRecord.get(serverConfig.getOrgTypeFieldName());
+            String sbOrgType = resolveOrgType(orgRecord, serverConfig.getOrgTypeFieldNames());
             if (StringUtils.isEmpty(sbOrgType)) {
-                setErrorData(response, "Organization type not found", HttpStatus.FORBIDDEN);
-                return response;
-            }
-
-            if (!Arrays.asList(Constants.SPV_LOWER_CASE, Constants.MINISTRY, Constants.STATE)
-                    .contains(sbOrgType.toLowerCase())) {
                 setErrorData(response, "Only SPV and MDO (Ministry/State) organizations can access the Bulk Transfer feature",
                         HttpStatus.FORBIDDEN);
                 return response;
@@ -921,13 +924,8 @@ public class UserMigrationServiceImpl implements UserMigrationService {
             }
 
             Map<String, Object> orgRecord = orgDetailsList.get(0);
-            String sbOrgType = (String) orgRecord.get(serverConfig.getOrgTypeFieldName());
+            String sbOrgType = resolveOrgType(orgRecord, serverConfig.getOrgTypeFieldNames());
             if (StringUtils.isEmpty(sbOrgType)) {
-                setErrorData(response, "Organization type not found", HttpStatus.FORBIDDEN);
-                return response;
-            }
-
-            if (!Arrays.asList(Constants.SPV_LOWER_CASE, Constants.MINISTRY, Constants.STATE).contains(sbOrgType.toLowerCase())) {
                 setErrorData(response, "Only SPV and MDO (Ministry/State) organizations can access the Bulk Transfer feature", HttpStatus.FORBIDDEN);
                 return response;
             }
