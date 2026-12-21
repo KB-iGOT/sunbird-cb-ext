@@ -44,11 +44,15 @@ public class BASE64Decoder extends CharacterDecoder {
 	byte decode_buffer[] = new byte[4];
 
 	/** Decode one BASE64 atom into 1, 2, or 3 bytes of data. */
+	@Override
 	@SuppressWarnings("fallthrough")
 	protected void decodeAtom(PushbackInputStream inStream, OutputStream outStream, int rem)
 			throws java.io.IOException {
 		int i;
-		byte a = -1, b = -1, c = -1, d = -1;
+		byte a = -1;
+		byte b = -1;
+		byte c = -1;
+		byte d = -1;
 
 		if (rem < 2) {
 			throw new IOException("BASE64Decoder: Not enough bytes for an atom.");

@@ -1,12 +1,10 @@
 package org.sunbird.assessment.service;
 
 import static java.util.stream.Collectors.toList;
-import static org.sunbird.common.util.Constants.API_USER_INSIGHTS;
 import static org.sunbird.common.util.Constants.RESPONSE;
 
 import java.io.IOException;
 import java.sql.Timestamp;
-import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -16,14 +14,12 @@ import org.apache.commons.lang.StringUtils;
 import org.mortbay.util.ajax.JSON;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
 import org.sunbird.assessment.repo.AssessmentRepository;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.service.ContentService;
-import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.*;
 import org.sunbird.core.producer.Producer;
 
@@ -37,30 +33,35 @@ import com.google.gson.reflect.TypeToken;
 @SuppressWarnings("unchecked")
 public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
 
+    private static final String COMPETENCIES_V3 = "competencies_v3";
+
     private final Logger logger = LoggerFactory.getLogger(AssessmentServiceV4Impl.class);
-    @Autowired
-    CbExtServerProperties serverProperties;
+    
+    private final CbExtServerProperties serverProperties;
+    private final Producer kafkaProducer;
+    private final AssessmentUtilServiceV2 assessUtilServ;
+    private final ObjectMapper mapper;
+    private final AssessmentRepository assessmentRepository;
+    private final AccessTokenValidator accessTokenValidator;
+    private final ContentService contentService;
 
-    @Autowired
-    Producer kafkaProducer;
-
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-    @Autowired
-    AssessmentUtilServiceV2 assessUtilServ;
-
-    @Autowired
-    ObjectMapper mapper;
-
-    @Autowired
-    AssessmentRepository assessmentRepository;
-
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
-
-    @Autowired
-    ContentService contentService;
+    public AssessmentServiceV4Impl(
+        CbExtServerProperties serverProperties,
+        Producer kafkaProducer,
+        AssessmentUtilServiceV2 assessUtilServ,
+        ObjectMapper mapper,
+        AssessmentRepository assessmentRepository,
+        AccessTokenValidator accessTokenValidator,
+        ContentService contentService
+    ) {
+        this.serverProperties = serverProperties;
+        this.kafkaProducer = kafkaProducer;
+        this.assessUtilServ = assessUtilServ;
+        this.mapper = mapper;
+        this.assessmentRepository = assessmentRepository;
+        this.accessTokenValidator = accessTokenValidator;
+        this.contentService = contentService;
+    }
 
     @Override
     public SBApiResponse retakeAssessment(String assessmentIdentifier, String token,Boolean editMode) {
@@ -121,7 +122,7 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
                 updateErrorDetails(response, Constants.USER_ID_DOESNT_EXIST, HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
-            logger.info(String.format("ReadAssessment... UserId: %s, AssessmentIdentifier: %s", userId, assessmentIdentifier));
+            logger.info("ReadAssessment... UserId: {}, AssessmentIdentifier: {}", userId, assessmentIdentifier);
 
             Map<String, Object> assessmentAllDetail = null ;
 
@@ -315,7 +316,6 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
     public SBApiResponse submitAssessmentAsync(Map<String, Object> submitRequest, String userAuthToken,boolean editMode) {
         logger.info("AssessmentServiceV4Impl::submitAssessmentAsync.. started");
         SBApiResponse outgoingResponse = ProjectUtil.createDefaultResponse(Constants.API_SUBMIT_ASSESSMENT);
-        String progressUpdateAPIRespone = "";
         try {
             String userId = accessTokenValidator.fetchUserIdFromAccessToken(userAuthToken);
             if (ObjectUtils.isEmpty(userId)) {
@@ -457,7 +457,7 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
                 }
 
         } catch (Exception e) {
-            String errMsg = String.format("Failed to process assessment submit request. Exception: ", e.getMessage());
+            String errMsg = String.format("Failed to process assessment submit request. Exception: %s", e.getMessage());
             logger.error(errMsg, e);
             updateErrorDetails(outgoingResponse, errMsg, HttpStatus.INTERNAL_SERVER_ERROR);
         }
@@ -582,7 +582,7 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
                         (String) assessmentHierarchy.get(Constants.PRIMARY_CATEGORY),null,null,false);
             }
         } catch (Exception e) {
-            errMsg = String.format("Failed to process assessent submit request. Exception: ", e.getMessage());
+            errMsg = String.format("Failed to process assessent submit request. Exception: %s", e.getMessage());
             logger.error(errMsg, e);
         }
     }
@@ -691,7 +691,7 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
             return result;
         }
 
-        Map<String, Object> userAssessmentAllDetail = new HashMap<String, Object>();
+        Map<String, Object> userAssessmentAllDetail = new HashMap<>();
 
         List<Map<String, Object>> existingDataList = assessUtilServ.readUserSubmittedAssessmentRecords(
                 userId, assessmentIdFromRequest);
@@ -778,10 +778,6 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
         } else {
             existingAssessmentData.putAll(existingDataList.get(0));
         }
-
-        //if (Constants.SUBMITTED.equalsIgnoreCase((String) existingAssessmentData.get(Constants.STATUS))) {
-        //    return Constants.ASSESSMENT_ALREADY_SUBMITTED;
-        //}
 
         Date assessmentStartTime = (Date) existingAssessmentData.get(Constants.START_TIME);
         if (assessmentStartTime == null) {
@@ -931,9 +927,9 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
                     kafkaResult.put(Constants.PRIMARY_CATEGORY, primaryCategory);
                     kafkaResult.put(Constants.TOTAL_SCORE, result.get(Constants.OVERALL_RESULT));
                     if ((primaryCategory.equalsIgnoreCase("Competency Assessment")
-                            && submitRequest.containsKey("competencies_v3")
-                            && submitRequest.get("competencies_v3") != null)) {
-                        Object[] obj = (Object[]) JSON.parse((String) submitRequest.get("competencies_v3"));
+                            && submitRequest.containsKey(COMPETENCIES_V3)
+                            && submitRequest.get(COMPETENCIES_V3) != null)) {
+                        Object[] obj = (Object[]) JSON.parse((String) submitRequest.get(COMPETENCIES_V3));
                         if (obj != null) {
                             Object map = obj[0];
                             ObjectMapper m = new ObjectMapper();
@@ -997,7 +993,7 @@ public class AssessmentServiceV4Impl implements AssessmentServiceV4 {
         if (MapUtils.isEmpty(requestBody)) {
             return Constants.INVALID_REQUEST;
         }
-        List<String> missingAttribs = new ArrayList<String>();
+        List<String> missingAttribs = new ArrayList<>();
         if (!requestBody.containsKey(Constants.ASSESSMENT_ID_KEY)
                 || StringUtils.isBlank((String) requestBody.get(Constants.ASSESSMENT_ID_KEY))) {
             missingAttribs.add(Constants.ASSESSMENT_ID_KEY);

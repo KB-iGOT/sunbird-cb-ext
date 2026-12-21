@@ -22,7 +22,6 @@ import org.apache.commons.lang3.StringUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
@@ -32,7 +31,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
-import org.springframework.web.client.RestTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.cloud.storage.BaseStorageService;
@@ -54,23 +52,47 @@ public class StorageServiceImpl implements StorageService {
 	private Logger logger = LoggerFactory.getLogger(getClass().getName());
 	private BaseStorageService storageService = null;
 
-	@Autowired
-	RestTemplate restTemplate;
+	private final CbExtServerProperties serverProperties;
 
-	@Autowired
-	private CbExtServerProperties serverProperties;
+	private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	private AccessTokenValidator accessTokenValidator;
+	private final UserUtilityService userUtilityService;
 
-	@Autowired
-	private UserUtilityService userUtilityService;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final ObjectMapper mapper;
 
-	@Autowired
-	private ObjectMapper mapper;
+	public StorageServiceImpl(CbExtServerProperties serverProperties,
+			AccessTokenValidator accessTokenValidator, UserUtilityService userUtilityService,
+			CassandraOperation cassandraOperation, ObjectMapper mapper) {
+		this.serverProperties = serverProperties;
+		this.accessTokenValidator = accessTokenValidator;
+		this.userUtilityService = userUtilityService;
+		this.cassandraOperation = cassandraOperation;
+		this.mapper = mapper;
+	}
+
+	private static final String ATTACHMENT_FILENAME_PREFIX = "attachment; filename=\"";
+	private static final String FAILED_TO_CREATE_FILE_LOG = "Failed to create file: {}";
+	private static final String FAILED_TO_DELETE_FILE_LOG = "Failed to delete file: {}";
+	private static final String FAILED_TO_READ_DOWNLOADED_FILE = "Failed to read the downloaded file: ";
+	private static final String FAILED_TO_UPLOAD_FILE_EXCEPTION = "Failed to upload file. Exception: ";
+	private static final String EXCEPTION_SUFFIX = ", Exception: ";
+	private static final String FAILED_READ_LOG_FORMAT = "{}{}{}";
+	private static final String FAILED_TO_GET_USERINFO_FROM_CASSANDRA = "Failed to get UserInfo from cassandra for userId: ";
+	private static final String USER_NOT_AUTHORIZED_FOR_ORG = "User is not authorized to download the file for other org: ";
+	private static final String LAST_MODIFIED_KEY = "lastModified";
+	private static final String FILE_META_DATA_KEY = "fileMetaData";
+	private static final String FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL = "Failed to read the downloaded file for url: ";
+	private static final String FAILED_TO_GET_USERINFO_FROM_TOKEN = "Failed to get the UserInfo from token";
+
+	private void deleteQuietly(File file) {
+		try {
+			Files.delete(file.toPath());
+		} catch (IOException e) {
+			logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+		}
+	}
 
 	@PostConstruct
 	public void init() {
@@ -92,21 +114,28 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
+			}
 			// Use try-with-resources to ensure FileOutputStream is closed
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
 			}
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -124,14 +153,18 @@ public class StorageServiceImpl implements StorageService {
 			response.getResult().putAll(uploadedFile);
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
 			if (file != null) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -165,7 +198,10 @@ public class StorageServiceImpl implements StorageService {
 
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
+			}
 
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -173,14 +209,18 @@ public class StorageServiceImpl implements StorageService {
 			return uploadFile(file, cloudFolderName, containerName);
 
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to upload file");
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -269,7 +309,7 @@ public class StorageServiceImpl implements StorageService {
 			response.setResponseCode(HttpStatus.OK);
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to delete file: " + fileName + ", Exception: ", e);
+			logger.error("Failed to delete file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to delete file. Exception: " + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -285,7 +325,7 @@ public class StorageServiceImpl implements StorageService {
 					Option.apply(Boolean.FALSE));
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to download the file: " + fileName + ", Exception: ", e);
+			logger.error("Failed to download the file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to download the file. Exception: " + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -298,23 +338,21 @@ public class StorageServiceImpl implements StorageService {
 		try {
             String userId = accessTokenValidator.fetchUserIdFromAccessToken(userToken);
 			if (StringUtils.isEmpty(userId)) {
-				logger.error("Failed to get UserId for orgId: " + orgId);
+				logger.error("Failed to get UserId for orgId: {}", orgId);
 				return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 			}
 			Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 			userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID), userInfoMap);
 			if (MapUtils.isEmpty(userInfoMap)) {
-				logger.error("Failed to get UserInfo from cassandra for userId: " + userId);
+				logger.error("{}{}", FAILED_TO_GET_USERINFO_FROM_CASSANDRA, userId);
 				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 			}
 			String rootOrgId = userInfoMap.get(userId).get(Constants.ROOT_ORG_ID);
-			if (StringUtils.isNotEmpty(orgId)) {
-				if (orgId.contains("=")) {
-					rootOrgId = "mdoid=" + rootOrgId;
-				}
+			if (StringUtils.isNotEmpty(orgId) && orgId.contains("=")) {
+				rootOrgId = "mdoid=" + rootOrgId;
 			}
 			if (!rootOrgId.equalsIgnoreCase(orgId)) {
-				logger.error("User is not authorized to download the file for other org: " + rootOrgId + ", request orgId " + orgId);
+				logger.error("{}{}, request orgId {}", USER_NOT_AUTHORIZED_FOR_ORG, rootOrgId, orgId);
 				return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 			}
 			String objectKey = "";
@@ -330,22 +368,23 @@ public class StorageServiceImpl implements StorageService {
 			Path tmpPath = Paths.get(Constants.LOCAL_BASE_PATH + fileName);
 			ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(tmpPath));
 			HttpHeaders headers = new HttpHeaders();
-			headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+			headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
 			return ResponseEntity.ok()
 					.headers(headers)
 					.contentLength(tmpPath.toFile().length())
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if(file.exists()) {
-					file.delete();
+					deleteQuietly(file);
 				}
 			} catch(Exception e1) {
+				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
 			}
 		}
 	}
@@ -357,6 +396,7 @@ public class StorageServiceImpl implements StorageService {
 				storageService = null;
 			}
 		} catch (Exception e) {
+			// Ignore failures while closing the storage service context during finalization.
 		}
 	}
 
@@ -370,14 +410,6 @@ public class StorageServiceImpl implements StorageService {
 			DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 			String todayFormattedDate = now.format(dateFormat);
 			String mdoId = "mdoid=" + orgId;
-				/*if (orgId != null && !orgId.isEmpty()) {
-					if (orgId.contains("=")) {
-						String[] array = orgId.split("=");
-						mdoId = array[1];
-					} else {
-						mdoId = orgId;
-					}
-				}*/
 			String fileName = reportFileNameMap.get(reportType);
 			String objectKey = "";
 			if (serverProperties.getReportPropertyFileAllMdo().contains(fileName)) {
@@ -389,11 +421,11 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				Model.Blob blob = storageService.getObject(serverProperties.getReportDownloadContainerName(), objectKey, Option.apply(Boolean.FALSE));
 				if (blob != null) {
-					resourceMap.put("lastModified", blob.lastModified());
-					resourceMap.put("fileMetaData", blob.metadata());
+					resourceMap.put(LAST_MODIFIED_KEY, blob.lastModified());
+					resourceMap.put(FILE_META_DATA_KEY, blob.metadata());
 				}
 			} catch (Exception e) {
-				logger.error("Failed to read the downloaded file for url: " + objectKey);
+				logger.error("{}{}", FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL, objectKey);
 				LocalDateTime yesterday = now.minusDays(1);
 				String yesterdayFormattedDate = yesterday.format(dateFormat);
 				if (serverProperties.getReportPropertyFileAllMdo().contains(fileName)) {
@@ -405,14 +437,14 @@ public class StorageServiceImpl implements StorageService {
 				try {
 					Model.Blob blob = storageService.getObject(serverProperties.getReportDownloadContainerName(), objectKey, Option.apply(Boolean.FALSE));
 					if (blob != null) {
-						resourceMap.put("lastModified", blob.lastModified());
-						resourceMap.put("fileMetaData", blob.metadata());
+						resourceMap.put(LAST_MODIFIED_KEY, blob.lastModified());
+						resourceMap.put(FILE_META_DATA_KEY, blob.metadata());
 					} else {
 						resourceMap.put("msg", "No Report Available");
 						logger.info("Unable to fetch fileInfo");
 					}
 				} catch (Exception ex) {
-					logger.error("Failed to read the downloaded file for url: " + objectKey);
+					logger.error("{}{}", FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL, objectKey);
 				}
 			}
 			reportTypeInfo.put(fileName, resourceMap);
@@ -434,13 +466,13 @@ public class StorageServiceImpl implements StorageService {
 			Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 			userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.CHANNEL), userInfoMap);
 			if (MapUtils.isEmpty(userInfoMap)) {
-				logger.error("Failed to get UserInfo from cassandra for userId: " + userId);
+				logger.error("{}{}", FAILED_TO_GET_USERINFO_FROM_CASSANDRA, userId);
 				return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 			}
 			String channel = userInfoMap.get(userId).get(Constants.CHANNEL);
 
 			if (!serverProperties.getSpvChannelName().equalsIgnoreCase(channel)) {
-				logger.error("User is not authorized to download the file for other org: ");
+				logger.error(USER_NOT_AUTHORIZED_FOR_ORG);
 				return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 			}
 			Map<String, String> spvReportSubFolderTypeMap = serverProperties.getSpvReportSubFolderTypeMap();
@@ -450,22 +482,23 @@ public class StorageServiceImpl implements StorageService {
 			Path tmpPath = Paths.get(Constants.LOCAL_BASE_PATH + fileName);
 			ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(tmpPath));
 			HttpHeaders headers = new HttpHeaders();
-			headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+			headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
 			return ResponseEntity.ok()
 					.headers(headers)
 					.contentLength(tmpPath.toFile().length())
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					file.delete();
+					deleteQuietly(file);
 				}
 			} catch (Exception e1) {
+				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
 			}
 		}
 
@@ -481,13 +514,13 @@ public class StorageServiceImpl implements StorageService {
 		Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 		userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.CHANNEL), userInfoMap);
 		if (MapUtils.isEmpty(userInfoMap)) {
-			logger.error("Failed to get UserInfo from cassandra for userId: " + userId);
+			logger.error("{}{}", FAILED_TO_GET_USERINFO_FROM_CASSANDRA, userId);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		}
 		String channel = userInfoMap.get(userId).get(Constants.CHANNEL);
 
 		if (!serverProperties.getSpvChannelName().equalsIgnoreCase(channel)) {
-			logger.error("User is not authorized to download the file for other org: ");
+			logger.error(USER_NOT_AUTHORIZED_FOR_ORG);
 			return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
 		}
 		Map<String, String> reportFileNameMap = serverProperties.getSpvReportMap();
@@ -506,11 +539,11 @@ public class StorageServiceImpl implements StorageService {
 			try {
 				Model.Blob blob = storageService.getObject(serverProperties.getReportDownloadContainerName(), objectKey, Option.apply(Boolean.FALSE));
 				if (blob != null) {
-					resourceMap.put("lastModified", blob.lastModified());
-					resourceMap.put("fileMetaData", blob.metadata());
+					resourceMap.put(LAST_MODIFIED_KEY, blob.lastModified());
+					resourceMap.put(FILE_META_DATA_KEY, blob.metadata());
 				}
 			} catch (Exception e) {
-				logger.error("Failed to read the downloaded file for url: " + objectKey);
+				logger.error("{}{}", FAILED_TO_READ_DOWNLOADED_FILE_FOR_URL, objectKey);
 			}
 			reportTypeInfo.put(fileName, resourceMap);
 		}
@@ -528,7 +561,7 @@ public class StorageServiceImpl implements StorageService {
 					Option.apply(Boolean.FALSE));
 			return response;
 		} catch (Exception e) {
-			logger.error("Failed to download the file: " + fileName + ", Exception: ", e);
+			logger.error("Failed to download the file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to download the file. Exception: " + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -542,18 +575,18 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String userId = accessTokenValidator.fetchUserIdFromAccessToken(userToken);
 			if (StringUtils.isEmpty(userId)) {
-				logger.error("Failed to get the UserInfo from token");
+				logger.error(FAILED_TO_GET_USERINFO_FROM_TOKEN);
 				response.getParams().setStatus(Constants.FAILED);
-				response.getParams().setErrmsg("Failed to get the UserInfo from token");
+				response.getParams().setErrmsg(FAILED_TO_GET_USERINFO_FROM_TOKEN);
 				response.setResponseCode(HttpStatus.UNAUTHORIZED);
 				return response;
 			}
 			Map<String, Map<String, String>> userInfoMap = new HashMap<>();
 			userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID), userInfoMap);
 			if (MapUtils.isEmpty(userInfoMap)) {
-				logger.error("Failed to get the UserInfo from token");
+				logger.error(FAILED_TO_GET_USERINFO_FROM_TOKEN);
 				response.getParams().setStatus(Constants.FAILED);
-				response.getParams().setErrmsg("Failed to get the UserInfo from token");
+				response.getParams().setErrmsg(FAILED_TO_GET_USERINFO_FROM_TOKEN);
 				response.setResponseCode(HttpStatus.UNAUTHORIZED);
 				return response;
 			}
@@ -575,20 +608,27 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
-			FileOutputStream fos = new FileOutputStream(file);
-			fos.write(mFile.getBytes());
-			fos.close();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
+			}
+			try (FileOutputStream fos = new FileOutputStream(file)) {
+				fos.write(mFile.getBytes());
+			}
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
 			if (file != null) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -600,20 +640,27 @@ public class StorageServiceImpl implements StorageService {
 		try {
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
-			FileOutputStream fos = new FileOutputStream(file);
-			fos.write(mFile.getBytes());
-			fos.close();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
+			}
+			try (FileOutputStream fos = new FileOutputStream(file)) {
+				fos.write(mFile.getBytes());
+			}
 			return uploadFile(file, cloudFolderName, containerName);
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
 			if (file != null) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 		}
 	}
@@ -627,22 +674,23 @@ public class StorageServiceImpl implements StorageService {
 			Path tmpPath = Paths.get(Constants.LOCAL_BASE_PATH + fileName);
 			ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(tmpPath));
 			HttpHeaders headers = new HttpHeaders();
-			headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+			headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
 			return ResponseEntity.ok()
 					.headers(headers)
 					.contentLength(tmpPath.toFile().length())
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
 				File file = new File(Constants.LOCAL_BASE_PATH + fileName);
 				if (file.exists()) {
-					file.delete();
+					deleteQuietly(file);
 				}
 			} catch (Exception e1) {
+				// Ignore failure to delete the temporary local file; it is best-effort cleanup.
 			}
 		}
 
@@ -663,7 +711,10 @@ public class StorageServiceImpl implements StorageService {
 				return response;
 			}
 			tempFile = new File(System.currentTimeMillis() + "_" + fileName);
-			tempFile.createNewFile();
+			boolean tempCreated = tempFile.createNewFile();
+			if (!tempCreated) {
+				logger.warn("Failed to create temporary file: {}", tempFile.getAbsolutePath());
+			}
 			try (FileInputStream fis = new FileInputStream(file);
 				 FileOutputStream fos = new FileOutputStream(tempFile)) {
 				byte[] buffer = new byte[1024];
@@ -684,10 +735,18 @@ public class StorageServiceImpl implements StorageService {
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 			if (tempFile != null && tempFile.exists()) {
-				tempFile.delete();
+				try {
+					Files.delete(tempFile.toPath());
+				} catch (IOException e) {
+					logger.warn("Failed to delete temporary file: {}", tempFile.getAbsolutePath());
+				}
 			}
 		}
 
@@ -704,20 +763,20 @@ public class StorageServiceImpl implements StorageService {
 
 			ByteArrayResource resource = new ByteArrayResource(Files.readAllBytes(tmpPath));
 			HttpHeaders headers = new HttpHeaders();
-			headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+			headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
 			return ResponseEntity.ok()
 					.headers(headers)
 					.contentLength(tmpPath.toFile().length())
 					.contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
 					.body(resource);
 		} catch (Exception e) {
-			logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+			logger.error(FAILED_READ_LOG_FORMAT, FAILED_TO_READ_DOWNLOADED_FILE, fileName, EXCEPTION_SUFFIX, e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
 		} finally {
 			try {
 				Files.deleteIfExists(tmpPath);
 			} catch (IOException e) {
-				logger.error("Failed to delete the temporary file: " + fileName + ", Exception: ", e);
+				logger.error("Failed to delete the temporary file: {}{}", fileName, EXCEPTION_SUFFIX, e);
 			}
 		}
 	}
@@ -756,9 +815,9 @@ public class StorageServiceImpl implements StorageService {
 				return uploadFile(file, (String) requestBody.get("cloudFolderName"), (String) requestBody.get("containerName"));
 			}
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
-			response.getParams().setErrmsg("Failed to upload file. Exception: " + e.getMessage());
+			response.getParams().setErrmsg(FAILED_TO_UPLOAD_FILE_EXCEPTION + e.getMessage());
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		}
@@ -1017,7 +1076,7 @@ public class StorageServiceImpl implements StorageService {
             HttpHeaders headers = new HttpHeaders();
             headers.add(
                     HttpHeaders.CONTENT_DISPOSITION,
-                    "attachment; filename=\"" + fileName + "\""
+                    ATTACHMENT_FILENAME_PREFIX + fileName + "\""
             );
 
             return ResponseEntity.ok()
@@ -1033,7 +1092,7 @@ public class StorageServiceImpl implements StorageService {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    deleteQuietly(file);
                 }
             } catch (Exception ignore) {
             }
@@ -1135,7 +1194,7 @@ public class StorageServiceImpl implements StorageService {
 			InputStreamResource resource = new InputStreamResource(inputStream);
 
 			HttpHeaders headers = new HttpHeaders();
-			headers.add(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + fileName + "\"");
+			headers.add(HttpHeaders.CONTENT_DISPOSITION, ATTACHMENT_FILENAME_PREFIX + fileName + "\"");
 			headers.add(HttpHeaders.CACHE_CONTROL, "no-cache, no-store, must-revalidate");
 
 			logger.info("Successfully started streaming CSV file: {}, size: {} bytes", fileName, blobMetadata.contentLength());
@@ -1342,7 +1401,10 @@ public class StorageServiceImpl implements StorageService {
 
 			String sanitizedFilename = sanitizeFilename(mFile.getOriginalFilename());
 			file = new File(System.currentTimeMillis() + "_" + sanitizedFilename);
-			file.createNewFile();
+			boolean created = file.createNewFile();
+			if (!created) {
+				logger.warn(FAILED_TO_CREATE_FILE_LOG, file.getAbsolutePath());
+			}
 
 			try (FileOutputStream fos = new FileOutputStream(file)) {
 				fos.write(mFile.getBytes());
@@ -1350,14 +1412,18 @@ public class StorageServiceImpl implements StorageService {
 			return uploadFile(file, cloudFolderName, containerName);
 
 		} catch (Exception e) {
-			logger.error("Failed to upload file. Exception: ", e);
+			logger.error(FAILED_TO_UPLOAD_FILE_EXCEPTION, e);
 			response.getParams().setStatus(Constants.FAILED);
 			response.getParams().setErrmsg("Failed to upload file");
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			return response;
 		} finally {
 			if (file != null && file.exists()) {
-				file.delete();
+				try {
+					Files.delete(file.toPath());
+				} catch (IOException e) {
+					logger.warn(FAILED_TO_DELETE_FILE_LOG, file.getAbsolutePath());
+				}
 			}
 		}
 	}

@@ -9,7 +9,6 @@ import org.apache.commons.collections.MapUtils;
 import org.codehaus.plexus.util.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.ObjectUtils;
@@ -22,7 +21,6 @@ import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.core.exception.ApplicationLogicError;
-import org.sunbird.staff.model.StaffInfo;
 
 /**
  * Implementation of ExploreCourseService
@@ -37,20 +35,25 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 
 	private Logger logger = LoggerFactory.getLogger(ExploreCourseServiceImpl.class);
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
+    private final RedisCacheMgr redisCacheMgr;
+    private final CbExtServerProperties serverProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
+public ExploreCourseServiceImpl(
+        CassandraOperation cassandraOperation,
+        RedisCacheMgr redisCacheMgr,
+        CbExtServerProperties serverProperties,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        AccessTokenValidator accessTokenValidator) {
 
-	@Autowired
-	CbExtServerProperties serverProperties;
-
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-	@Autowired
-	AccessTokenValidator accessTokenValidator;
+    this.cassandraOperation = cassandraOperation;
+    this.redisCacheMgr = redisCacheMgr;
+    this.serverProperties = serverProperties;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.accessTokenValidator = accessTokenValidator;
+}
 
 	@Override
 	public SBApiResponse getExploreCourseListWithToken(String authToken) {
@@ -81,7 +84,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 				});
 				courseList = courseList.stream().sorted(customComparator).collect(Collectors.toList());
 			}
-			List<String> identifierList = new ArrayList<String>();
+			List<String> identifierList = new ArrayList<>();
 			for (Map<String, Object> course : courseList) {
 				identifierList.add((String) course.get(Constants.IDENTIFIER));
 			}
@@ -104,7 +107,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 			logger.error(errMsg, e);
 		}
 		if (StringUtils.isNotEmpty(errMsg)) {
-			logger.error("Failed to initialize the Open Course Details to Cache. ErrMsg: " + errMsg);
+			logger.error("Failed to initialize the Open Course Details to Cache. ErrMsg: {}", errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.getParams().setStatus(Constants.FAILED);
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -124,7 +127,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 		try {
 			StringBuilder sbUrl = new StringBuilder(serverProperties.getKmBaseHost());
 			sbUrl.append(serverProperties.getKmBaseContentSearch());
-			Map<String, String> headers = new HashMap<String, String>();
+			Map<String, String> headers = new HashMap<>();
 			headers.put(Constants.CONTENT_TYPE, Constants.APPLICATION_JSON);
 			return outboundRequestHandlerService.fetchResultUsingPost(sbUrl.toString(),
 					getContentSearchRequest(identifierList), headers);
@@ -136,12 +139,12 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 
 	private Map<String, Object> getContentSearchRequest(List<String> identifierList) {
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
-		Map<String, Object> filters = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
+		Map<String, Object> filters = new HashMap<>();
 		filters.put(Constants.IDENTIFIER, identifierList);
 		filters.put(Constants.STATUS, Constants.LIVE);
 		requestBody.put(Constants.FILTERS, filters);
-		Map<String, Object> sortBy = new HashMap<String, Object>();
+		Map<String, Object> sortBy = new HashMap<>();
 		sortBy.put(Constants.LAST_UPDATED_ON, Constants.DESCENDING_ORDER);
 		requestBody.put(Constants.SORT_BY, sortBy);
 		requestBody.put(Constants.FIELDS, serverProperties.getKmCompositeSearchFields());
@@ -164,7 +167,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 				});
 				courseList = courseList.stream().sorted(customComparator).collect(Collectors.toList());
 			}
-			List<String> identifierList = new ArrayList<String>();
+			List<String> identifierList = new ArrayList<>();
 			for (Map<String, Object> course : courseList) {
 				identifierList.add((String) course.get(Constants.IDENTIFIER));
 			}
@@ -195,7 +198,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 			logger.error(errMsg, e);
 		}
 		if (StringUtils.isNotEmpty(errMsg)) {
-			logger.error("Failed to initialize the Open Course Details to Cache. ErrMsg: " + errMsg);
+			logger.error("Failed to initialize the Open Course Details to Cache. ErrMsg: {}", errMsg);
 			response.getParams().setErrmsg(errMsg);
 			response.getParams().setStatus(Constants.FAILED);
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
@@ -237,7 +240,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 
 					if (updateResponse != null && !Constants.SUCCESS.equalsIgnoreCase(
 							(String) updateResponse.get(Constants.RESPONSE))) {
-						errMsg = String.format("Failed to update details");
+						errMsg = "Failed to update details";
 						response.getParams().setErrmsg(errMsg);
 						response.setResponseCode(HttpStatus.BAD_REQUEST);
 						break;
@@ -250,7 +253,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 							Constants.TABLE_EXPLORE_COURSE_LIST_V2, request);
 					response.setResponseCode(HttpStatus.OK);
 					if (!Constants.SUCCESS.equalsIgnoreCase((String) response.get(Constants.RESPONSE))) {
-						errMsg = String.format("Failed to create position");
+						errMsg = "Failed to create position";
 						response.setResponseCode(HttpStatus.BAD_REQUEST);
 						response.getParams().setErrmsg(errMsg);
 						break;
@@ -260,7 +263,7 @@ public class ExploreCourseServiceImpl implements ExploreCourseService {
 				}
 			}
 		} catch (Exception e) {
-			errMsg = String.format("Exception occurred while performing upsert operation");
+			errMsg = "Exception occurred while performing upsert operation";
 			logger.error(errMsg, e);
 		}
 		if (StringUtils.isNotBlank(errMsg)) {

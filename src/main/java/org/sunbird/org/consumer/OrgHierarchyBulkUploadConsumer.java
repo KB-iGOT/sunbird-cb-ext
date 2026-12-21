@@ -14,7 +14,6 @@ import org.apache.poi.xssf.usermodel.XSSFSheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -36,40 +35,45 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 
 @Component
 public class OrgHierarchyBulkUploadConsumer {
 
-    @Autowired
-    StorageService storageService;
+    final StorageService storageService;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    final ObjectMapper objectMapper;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    final CassandraOperation cassandraOperation;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    FrameworkUtil frameworkUtil;
+    final FrameworkUtil frameworkUtil;
 
     private final Logger logger = LoggerFactory.getLogger(OrgHierarchyBulkUploadConsumer.class);
+
+    public OrgHierarchyBulkUploadConsumer(StorageService storageService, ObjectMapper objectMapper,
+            CassandraOperation cassandraOperation, CbExtServerProperties serverProperties,
+            OutboundRequestHandlerServiceImpl outboundRequestHandler, RedisCacheMgr redisCacheMgr,
+            FrameworkUtil frameworkUtil) {
+        this.storageService = storageService;
+        this.objectMapper = objectMapper;
+        this.cassandraOperation = cassandraOperation;
+        this.serverProperties = serverProperties;
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.redisCacheMgr = redisCacheMgr;
+        this.frameworkUtil = frameworkUtil;
+    }
 
 
     @KafkaListener(topics = "${kafka.topics.org.hierarchy.bulk.upload.event}", groupId = "${kafka.topics.org.hierarchy.bulk.upload.event.group}")
     public void processOrgHierarchyBulkUploadMessage(ConsumerRecord<String, String> data) {
         logger.info(
                 "processOrgHierarchyBulkUploadMessage::processMessage: Received event to initiate Process OrgHierarchy BulkUpload Process...");
-        logger.info("Received message:: " + data.value());
+        logger.info("Received message:: {}", data.value());
         try {
             if (StringUtils.isNoneBlank(data.value())) {
                 CompletableFuture.runAsync(() -> {
@@ -79,7 +83,7 @@ public class OrgHierarchyBulkUploadConsumer {
                 logger.error("Error in Process OrgHierarchy BulkUpload Mapping Bulk Upload Consumer: Invalid Kafka Msg");
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in Process OrgHierarchy BulkUpload Message Consumer: Error Msg :%s", e.getMessage()), e);
+            logger.error("Error in Process OrgHierarchy BulkUpload Message Consumer: Error Msg :{}", e.getMessage(), e);
         }
     }
 
@@ -98,15 +102,13 @@ public class OrgHierarchyBulkUploadConsumer {
                 storageService.downloadFile(inputDataMap.get(Constants.FILE_NAME), serverProperties.getOrgHierarchyBulkUploadContainerName());
                 processBulkHierarchyUpload(inputDataMap);
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
-                    e);
+            logger.error("Error in the scheduler to upload bulk users {}", e.getMessage(), e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("initiateUserBulkUploadProcess: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("initiateUserBulkUploadProcess: Completed. Time taken: {} milli-seconds", duration);
     }
 
     public void updateOrgHierarchyMappingBulkUploadStatus(String rootOrgId, String identifier, String status, int totalRecordsCount,
@@ -132,7 +134,7 @@ public class OrgHierarchyBulkUploadConsumer {
             cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD, Constants.ORG_HIERARCHY_MAPPING_BULK_UPLOAD,
                     fieldsToBeUpdated, compositeKeys);
         } catch (Exception e) {
-            logger.error(String.format("Error in Updating  Bulk Upload Status in Cassandra %s", e.getMessage()), e);
+            logger.error("Error in Updating  Bulk Upload Status in Cassandra {}", e.getMessage(), e);
         }
     }
 
@@ -191,7 +193,7 @@ public class OrgHierarchyBulkUploadConsumer {
         fileOut.close();
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getOrgHierarchyBulkUploadContainerName(), serverProperties.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s", uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}", uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;
@@ -213,9 +215,7 @@ public class OrgHierarchyBulkUploadConsumer {
         FileInputStream fis = new FileInputStream(file);
         XSSFWorkbook wb = new XSSFWorkbook(fis);
         XSSFSheet sheet = wb.getSheetAt(0);
-        Map<String, Set<String>> parentToChildrenMap = new HashMap<>();
 
-        int totalRecordsCount = 0;
         int noOfSuccessfulRecords = 0;
         int failedRecordsCount = 0;
         int totalNumberOfRecordInSheet = 0;
@@ -252,18 +252,18 @@ public class OrgHierarchyBulkUploadConsumer {
         }
 
         String frameworkId = processFrameworkCreate(serverProperties.getOrgHierarchyMasterFramework(), orgId);
-        logger.info("Framework created with ID: " + frameworkId);
+        logger.info("Framework created with ID: {}", frameworkId);
         if (StringUtils.isBlank(frameworkId)) {
             logger.error("Failed to create or retrieve framework ID for org hierarchy bulk upload.");
             return;
         }
         boolean newFrameworkPublishSuccess = publishFramework(frameworkId, orgId, wb, 10);
         String newFrameworkstatus = newFrameworkPublishSuccess ? Constants.SUCCESSFUL_UPPERCASE : Constants.FAILED_UPPERCASE;
-        logger.info("Framework published with status: " + newFrameworkstatus);
+        logger.info("Framework published with status: {}", newFrameworkstatus);
         String createdBy = inputDataMap.get(Constants.CREATED_BY);
         List<Map<String, Object>> frameworkData = getMasterCompetencyFrameworkData(frameworkId);
         if (CollectionUtils.isEmpty(frameworkData)) {
-            logger.error("Framework data not found for ID: " + frameworkId);
+            logger.error("Framework data not found for ID: {}", frameworkId);
         }
         int levelCount = serverProperties.getOrgHierarchyLevelCount();
 
@@ -309,7 +309,6 @@ public class OrgHierarchyBulkUploadConsumer {
                 errorCell.setCellValue(e.getMessage());
                 failedRecordsCount++;
             }
-            totalRecordsCount++;
             totalNumberOfRecordInSheet++;
         }
 
@@ -329,7 +328,7 @@ public class OrgHierarchyBulkUploadConsumer {
 
         if (noOfSuccessfulRecords > 0) {
             logger.info("Successfully processed {} records in the hierarchy upload", noOfSuccessfulRecords);
-            logger.info("Retiring framework: " + currentFramework);
+            logger.info("Retiring framework: {}", currentFramework);
             retireFramework(currentFramework, inputDataMap.get(Constants.CREATED_BY), orgId);
             String orgUpdateUrl = serverProperties.getSbUrl() + serverProperties.getUpdateOrgPath();
             Map<String, Object> orgResponse = outboundRequestHandler.fetchResultUsingPatch(orgUpdateUrl, createOrgHierarchyRequestMap(orgId, Constants.ORG_HIERARCHY_FRAMEWORK_ID_KEY, Constants.ORG_HIERARCHY_FRAMEWORK_STATUS_KEY, frameworkId, Constants.COMPLETED), ProjectUtil.getDefaultHeadrs(inputDataMap.get(Constants.X_AUTH_TOKEN)));
@@ -341,7 +340,7 @@ public class OrgHierarchyBulkUploadConsumer {
                 logger.info("Organization updated successfully. orgId: {}, result: {}", orgId, orgResult);
             }
         } else {
-            logger.info("No successful records processed in the hierarchy upload. Retiring framework: " + currentFramework);
+            logger.info("No successful records processed in the hierarchy upload. Retiring framework: {}", currentFramework);
             retireFramework(frameworkId, inputDataMap.get(Constants.CREATED_BY), orgId);
         }
 
@@ -504,15 +503,15 @@ public class OrgHierarchyBulkUploadConsumer {
 
     private void updateAssociationsInFrameworkData(List<Map<String, Object>> frameworkData, String category, String parentCode, List<Map<String, Object>> associations) {
         for (Map<String, Object> categoryObj : frameworkData) {
-            logger.info("Updating associations for category: " + category);
-            logger.info("Parent code: " + parentCode);
-            logger.info("Associations: " + associations);
+            logger.info("Updating associations for category: {}", category);
+            logger.info("Parent code: {}", parentCode);
+            logger.info("Associations: {}", associations);
             if (category.equalsIgnoreCase((String) categoryObj.get(Constants.NAME))) {
                 List<Map<String, Object>> terms = (List<Map<String, Object>>) categoryObj.get(Constants.TERMS);
                 if (terms != null) {
                     for (Map<String, Object> term : terms) {
                         if (parentCode.equals(term.get(Constants.CODE))) {
-                            logger.info("Found term with code: " + parentCode);
+                            logger.info("Found term with code: {}", parentCode);
                             term.put(Constants.ASSOCIATIONS, associations);
                             return;
                         }
@@ -524,11 +523,11 @@ public class OrgHierarchyBulkUploadConsumer {
 
     private Map<String, Object> findTermInFramework(List<Map<String, Object>> frameworkData, String category, String name) {
         String identifier = extractIdentifier(name);
-        logger.info("Extracted identifier: " + identifier);
+        logger.info("Extracted identifier: {}", identifier);
         if (StringUtils.isNotBlank(identifier)) {
             Map<String, Object> termById = findTermInFrameworkByIdentifier(frameworkData, category, identifier);
             if (termById != null) {
-                logger.info("Found term by identifier: " + identifier);
+                logger.info("Found term by identifier: {}", identifier);
                 return termById;
             }
         }
@@ -542,13 +541,13 @@ public class OrgHierarchyBulkUploadConsumer {
                 for (Map<String, Object> t : terms) {
                     String termName = (String) t.get(Constants.NAME);
                     if (extractName(name).equalsIgnoreCase(termName)) {
-                        logger.info("Found term by name: " + termName);
+                        logger.info("Found term by name: {}", termName);
                         return t;
                     }
                 }
             }
         }
-        logger.info("Term not found in framework data for category: " + category + ", name: " + name);
+        logger.info("Term not found in framework data for category: {}, name: {}", category, name);
         return null;
     }
 
@@ -567,8 +566,10 @@ public class OrgHierarchyBulkUploadConsumer {
         strUrl.append(serverProperties.getKmFrameworkTermUpdatePath() + "/" + code).append("?framework=")
                 .append(frameworkId).append("&category=")
                 .append(category);
-        logger.info("Updating framework Term with URL: " + strUrl.toString());
-        logger.info("Request body for updating framework Term: " + objectMapper.writeValueAsString(createReq));
+        logger.info("Updating framework Term with URL: {}", strUrl);
+        if (logger.isInfoEnabled()) {
+            logger.info("Request body for updating framework Term: {}", objectMapper.writeValueAsString(createReq));
+        }
         Map<String, Object> termResponse = outboundRequestHandler.fetchResultUsingPatch(
                 strUrl.toString(), createReq, null);
         if (MapUtils.isNotEmpty(termResponse)
@@ -576,7 +577,9 @@ public class OrgHierarchyBulkUploadConsumer {
             logger.info("Updated framework Term successfully");
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to update the framework object: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -593,14 +596,15 @@ public class OrgHierarchyBulkUploadConsumer {
             logger.info("Created framework Term successfully");
             return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to create the framework term: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to create the framework term: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
 
     private List<Map<String, Object>> getMasterCompetencyFrameworkData(String frameworkId) throws Exception {
-            List<Map<String, Object>> masterData = populateDataFromFrameworkTerm(frameworkId);
-            return masterData;
+            return populateDataFromFrameworkTerm(frameworkId);
     }
 
     private List<Map<String, Object>> populateDataFromFrameworkTerm(String frameworkName) throws Exception {
@@ -649,7 +653,7 @@ public class OrgHierarchyBulkUploadConsumer {
             logger.info("Org hierarchy published successfully.");
             return true;
         } else {
-            logger.error("Failed to publish org hierarchy: " + response);
+            logger.error("Failed to publish org hierarchy: {}", response);
             try {
                 XSSFSheet sheet = wb.getSheetAt(0);
                 int lastRowNum = sheet.getLastRowNum() + 1;
@@ -659,7 +663,7 @@ public class OrgHierarchyBulkUploadConsumer {
                 Cell errorCell = summaryRow.createCell(levelCount + 1);
                 errorCell.setCellValue("Failed to publish org hierarchy: " + (response != null ? response.toString() : "null"));
             } catch (Exception ex) {
-                logger.error("Failed to write publish error to Excel: " + ex.getMessage());
+                logger.error("Failed to write publish error to Excel: {}", ex.getMessage());
             }
             return false;
         }
@@ -669,14 +673,14 @@ public class OrgHierarchyBulkUploadConsumer {
         Map<String, Object> categoryObj = frameworkData.stream()
                 .filter(n -> category.equalsIgnoreCase((String) n.get(Constants.NAME)))
                 .findFirst().orElse(null);
-        logger.info("Searching for identifier: " + identifier + " in category: " + category);
+        logger.info("Searching for identifier: {} in category: {}", identifier, category);
         if (MapUtils.isNotEmpty(categoryObj)) {
             List<Map<String, Object>> terms = (List<Map<String, Object>>) categoryObj.get(Constants.TERMS);
-            logger.info("Found " + (terms != null ? terms.size() : 0) + " terms in category: " + category);
+            logger.info("Found {} terms in category: {}", (terms != null ? terms.size() : 0), category);
             if (CollectionUtils.isNotEmpty(terms)) {
                 for (Map<String, Object> t : terms) {
                     Map<String, Object> additionalProps = (Map<String, Object>) t.get(Constants.ADDITIONAL_PROPERTIES);
-                    logger.info("Checking term: " + t.get(Constants.NAME) + " with identifier: " + (additionalProps != null ? additionalProps.get(Constants.IDENTIFIER) : "null"));
+                    logger.info("Checking term: {} with identifier: {}", t.get(Constants.NAME), (additionalProps != null ? additionalProps.get(Constants.IDENTIFIER) : "null"));
                     if (MapUtils.isNotEmpty(additionalProps) && identifier.equals(additionalProps.get(Constants.IDENTIFIER))) {
                         return t;
                     }
@@ -700,7 +704,7 @@ public class OrgHierarchyBulkUploadConsumer {
             strUrl.append(masterFramework);
             logger.info("Printing URL for copy: {}", strUrl);
             logger.info("Printing request: {}", request);
-            Map<String, Object> frameworkResponse = (Map<String, Object>) outboundRequestHandler.fetchResultUsingPost(
+            Map<String, Object> frameworkResponse = outboundRequestHandler.fetchResultUsingPost(
                     strUrl.toString(),
                     request, headers);
             if (org.apache.commons.collections.MapUtils.isNotEmpty(frameworkResponse) && Constants.OK.equalsIgnoreCase(

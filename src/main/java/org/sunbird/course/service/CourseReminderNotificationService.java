@@ -5,7 +5,6 @@ import com.google.gson.Gson;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.util.CbExtServerProperties;
@@ -27,17 +26,22 @@ public class CourseReminderNotificationService {
 	private static final CbExtLogger logger = new CbExtLogger(CourseReminderNotificationService.class.getName());
 	private Map<String, CourseDetails> courseIdAndCourseNameMap = new HashMap<>();
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
+    private final CbExtServerProperties serverProperties;
+    private final NotificationUtil notificationUtil;
+    private final PropertiesConfig configuration;
 
-	@Autowired
-	CbExtServerProperties serverProperties;
+public CourseReminderNotificationService(
+        CassandraOperation cassandraOperation,
+        CbExtServerProperties serverProperties,
+        NotificationUtil notificationUtil,
+        PropertiesConfig configuration) {
 
-	@Autowired
-	NotificationUtil notificationUtil;
-
-	@Autowired
-	PropertiesConfig configuration;
+    this.cassandraOperation = cassandraOperation;
+    this.serverProperties = serverProperties;
+    this.notificationUtil = notificationUtil;
+    this.configuration = configuration;
+}
 
 	public void initiateCourseReminderEmail() {
 		logger.info("CourseReminderNotificationService:: initiateCourseReminderEmail: Started");
@@ -73,7 +77,7 @@ public class CourseReminderNotificationService {
 			Map.Entry<String, UserCourseProgressDetails> userCourseProgressDetailsEntry) {
 		try {
 			if (!StringUtils.isEmpty(userCourseProgressDetailsEntry.getValue().getEmail())
-					&& userCourseProgressDetailsEntry.getValue().getIncompleteCourses().size() > 0) {
+					&& !userCourseProgressDetailsEntry.getValue().getIncompleteCourses().isEmpty()) {
 				Map<String, Object> params = new HashMap<>();
 				for (int i = 0; i < userCourseProgressDetailsEntry.getValue().getIncompleteCourses().size(); i++) {
 					String courseId = Constants.COURSE_KEYWORD + (i + 1);
@@ -103,7 +107,7 @@ public class CourseReminderNotificationService {
 
 	private void fetchCourseIdsAndSetCourseNameAndThumbnail(List<Map<String, Object>> userCoursesList)
 			throws IOException {
-		Set<Object> courseIds = new HashSet<>();
+		Set<Object> courseIds;
 		List<String> desiredKeys = Collections.singletonList(Constants.COURSE_ID);
 		courseIds = userCoursesList.stream()
 				.flatMap(x -> desiredKeys.stream().filter(x::containsKey).distinct().map(x::get))

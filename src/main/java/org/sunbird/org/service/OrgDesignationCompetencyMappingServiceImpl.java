@@ -12,7 +12,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -48,39 +47,59 @@ import java.util.stream.Collectors;
 @Service
 public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignationCompetencyMappingService {
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
     private final Logger logger = LoggerFactory.getLogger(OrgDesignationCompetencyMappingServiceImpl.class);
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private static final String DESIGNATION = "Designation";
+    private static final String COMPETENCY_AREA = "Competency Area";
+    private static final String COMPETENCY_THEME = "Competency Theme";
+    private static final String TERMS = "terms";
+    private static final String ASSOCIATIONS = "associations";
+    private static final String SUB_THEMES_PREFIX = "SubThemes_";
+    private static final String NAMED_RANGES = "NamedRanges";
+    private static final String INDIRECT_PREFIX = "INDIRECT(\"";
+    private static final String ISSUE_ADDING_SUBTHEME_MSG = "Issue while adding the subTheme to the framework for competency theme.";
 
-    @Autowired
-    Producer kafkaProducer;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final UserUtilityService userUtilityService;
+
+    private final RedisCacheMgr redisCacheMgr;
+
+    public OrgDesignationCompetencyMappingServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
+            CbExtServerProperties serverProperties,
+            StorageServiceImpl storageService,
+            Producer kafkaProducer,
+            CassandraOperation cassandraOperation,
+            ObjectMapper objectMapper,
+            AccessTokenValidator accessTokenValidator,
+            UserUtilityService userUtilityService,
+            RedisCacheMgr redisCacheMgr) {
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.serverProperties = serverProperties;
+        this.storageService = storageService;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.objectMapper = objectMapper;
+        this.accessTokenValidator = accessTokenValidator;
+        this.userUtilityService = userUtilityService;
+        this.redisCacheMgr = redisCacheMgr;
+    }
 
     @Override
     public ResponseEntity<ByteArrayResource> bulkUploadOrganisationCompetencyMapping(String rootOrgId, String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             // Create sheets with safe names
             Sheet yourWorkspaceSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadCompetencyYourWorkSpaceName()));
@@ -88,9 +107,9 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             Sheet orgDesignationMasterSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadMasterDesignationWorkSpaceName()));
 
             // Headers for all sheets
-            String[] headersWorksheet = {"Designation", "Competency Area", "Competency Theme", "Competency SubTheme"};
-            String[] headersCompetency = {"Competency Area", "Competency Theme", "Competency SubTheme"};
-            String[] headersDesignation = {"Designation"};
+            String[] headersWorksheet = {DESIGNATION, COMPETENCY_AREA, COMPETENCY_THEME, "Competency SubTheme"};
+            String[] headersCompetency = {COMPETENCY_AREA, COMPETENCY_THEME, "Competency SubTheme"};
+            String[] headersDesignation = {DESIGNATION};
             // Create header rows in each sheet
 
             createHeaderRowForYourWorkBook(yourWorkspaceSheet, headersWorksheet);
@@ -108,13 +127,11 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             setUpDropdowns(workbook, yourWorkspaceSheet, orgDesignationMasterSheet, referenceSheetCompetency);
 
             // Set column widths to avoid cell overlap
-            //setColumnWidths(yourWorkspaceSheet);
             setColumnWidths(referenceSheetCompetency);
             setColumnWidths(orgDesignationMasterSheet);
 
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
-            workbook.close();
 
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
@@ -129,7 +146,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     .body(resource);
 
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("Error while generating bulk upload organisation competency mapping file", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
     }
@@ -166,7 +183,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getCompetencyDesignationBulkUploadContainerName());
             if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
                 setErrorData(response, String.format("Failed to upload file. Error: %s",
-                        (String) uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
+                        uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
 
@@ -195,7 +212,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             kafkaProducer.pushWithKey(serverProperties.getCompetencyDesignationBulkUploadTopic(), uploadedFile, rootOrgId);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process Org competency Designation bulk upload request. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to process Org competency Designation bulk upload request. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -282,19 +299,19 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             Map<String, Object> competencyThemeFrameworkObject = getAllCompetenciesMapping.stream().filter(n -> ((String) (n.get("code")))
                     .equalsIgnoreCase(Constants.THEME)).findFirst().orElse(null);
             if (MapUtils.isNotEmpty(competencyAreaFrameworkObject) && MapUtils.isNotEmpty(competencyThemeFrameworkObject)) {
-                List<Map<String, Object>> competencyAreaTerms = (List<Map<String, Object>>) competencyAreaFrameworkObject.get("terms");
-                List<Map<String, Object>> competencyThemeTerms = (List<Map<String, Object>>) competencyThemeFrameworkObject.get("terms");
+                List<Map<String, Object>> competencyAreaTerms = (List<Map<String, Object>>) competencyAreaFrameworkObject.get(TERMS);
+                List<Map<String, Object>> competencyThemeTerms = (List<Map<String, Object>>) competencyThemeFrameworkObject.get(TERMS);
                 if (CollectionUtils.isNotEmpty(competencyAreaTerms) && CollectionUtils.isNotEmpty(competencyThemeTerms)) {
                     for (Map<String, Object> competencyAreaTerm : competencyAreaTerms) {
                         String competencyArea = (String) competencyAreaTerm.get(Constants.NAME);
-                        List<Map<String, Object>> competencyAreaAssociations = (List<Map<String, Object>>) competencyAreaTerm.get("associations");
+                        List<Map<String, Object>> competencyAreaAssociations = (List<Map<String, Object>>) competencyAreaTerm.get(ASSOCIATIONS);
                         for (Map<String, Object> competencyAreaAssociation : competencyAreaAssociations) {
                             String competencySubTheme = (String) competencyAreaAssociation.get(Constants.NAME);
                             String identifier = (String) competencyAreaAssociation.get(Constants.IDENTIFIER);
                             Map<String, Object> themeObject = competencyThemeTerms.stream().filter(theme -> ((String) theme.get(Constants.IDENTIFIER)).equalsIgnoreCase(identifier))
                                     .findFirst().orElse(null);
                             if (MapUtils.isNotEmpty(themeObject)) {
-                                List<Map<String, Object>> themeObjectAssociations = (List<Map<String, Object>>) themeObject.get("associations");
+                                List<Map<String, Object>> themeObjectAssociations = (List<Map<String, Object>>) themeObject.get(ASSOCIATIONS);
                                 if (CollectionUtils.isNotEmpty(themeObjectAssociations)) {
                                     for (Map<String, Object> themeAssociation : themeObjectAssociations) {
                                         String subTheme = (String) themeAssociation.get("name");
@@ -330,7 +347,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             Map<String, Object> orgFrameworkObject = getAllDesignationForOrg.stream().filter(n -> ((String) (n.get("code")))
                     .equalsIgnoreCase(Constants.ORG)).findFirst().orElse(null);
             if (MapUtils.isNotEmpty(orgFrameworkObject)) {
-                List<Map<String, Object>> orgFrameworkTerms = (List<Map<String, Object>>) orgFrameworkObject.get("terms");
+                List<Map<String, Object>> orgFrameworkTerms = (List<Map<String, Object>>) orgFrameworkObject.get(TERMS);
                 if (CollectionUtils.isNotEmpty(orgFrameworkTerms)) {
                     List<Map<String, Object>> designationAssociation = (List<Map<String, Object>>) orgFrameworkTerms.get(0).get(Constants.ASSOCIATIONS);
                     if (CollectionUtils.isNotEmpty(designationAssociation)) {
@@ -368,13 +385,13 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         setDependentDropdownForColumn(validationHelper, yourWorkspaceSheet, 2, "Themes_");
 
         // Dropdown for "Competency SubTheme" depending on Competency Theme
-        setDependentDropdownForColumn(validationHelper, yourWorkspaceSheet, 3, "SubThemes_");
+        setDependentDropdownForColumn(validationHelper, yourWorkspaceSheet, 3, SUB_THEMES_PREFIX);
     }
 
     private void createOrUpdateNamedRangesSheet(Workbook workbook, Sheet referenceSheetCompetency) {
-        Sheet namedRangesSheet = workbook.getSheet("NamedRanges");
+        Sheet namedRangesSheet = workbook.getSheet(NAMED_RANGES);
         if (namedRangesSheet == null) {
-            namedRangesSheet = workbook.createSheet("NamedRanges");
+            namedRangesSheet = workbook.createSheet(NAMED_RANGES);
         } else {
             // Clear existing content
             int lastRowNum = namedRangesSheet.getLastRowNum();
@@ -420,7 +437,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         for (Map.Entry<String, Set<String>> entry : subThemesMap.entrySet()) {
             String theme = entry.getKey();
             Set<String> subThemes = entry.getValue();
-            writeNamedRange(namedRangesSheet, "SubThemes_" + makeNameSafe(theme), subThemes);
+            writeNamedRange(namedRangesSheet, SUB_THEMES_PREFIX + makeNameSafe(theme), subThemes);
         }
 
         makeSheetReadOnly(namedRangesSheet);
@@ -437,7 +454,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         // Define named range
         Name namedRange = namedRangesSheet.getWorkbook().createName();
         namedRange.setNameName(name);
-        namedRange.setRefersToFormula("'" + "NamedRanges" + "'!$A$" + (startRow - values.size() + 1) + ":$A$" + startRow);
+        namedRange.setRefersToFormula("'" + NAMED_RANGES + "'!$A$" + (startRow - values.size() + 1) + ":$A$" + startRow);
     }
 
     private void setDropdownForColumn(XSSFDataValidationHelper validationHelper, Sheet targetSheet, int targetColumn, String range) {
@@ -449,7 +466,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
 
         DataValidationConstraint constraint = null;
         CellRangeAddressList addressList = new CellRangeAddressList(firstRow, lastRow, targetColumn, targetColumn);
-        constraint = validationHelper.createFormulaListConstraint("INDIRECT(\"" + range + "\")");
+        constraint = validationHelper.createFormulaListConstraint(INDIRECT_PREFIX + range + "\")");
         DataValidation dataValidation = validationHelper.createValidation(constraint, addressList);
 
         if (dataValidation instanceof XSSFDataValidation) {
@@ -471,9 +488,9 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         // Iterate over rows to apply data validation
         for (int rowIdx = 1; rowIdx <= lastRow; rowIdx++) {
             // Construct the formula for the data validation constraint using the prefix
-            String formula = "INDIRECT(\"" + dependentRangePrefix + "\" & SUBSTITUTE($B" + (rowIdx + 1) + ", \" \", \"_\"))";
-            if (dependentRangePrefix.equalsIgnoreCase("SubThemes_")) {
-                formula = "INDIRECT(\"" + dependentRangePrefix + "\" & SUBSTITUTE($C" + (rowIdx + 1) + ", \" \", \"_\"))";
+            String formula = INDIRECT_PREFIX + dependentRangePrefix + "\" & SUBSTITUTE($B" + (rowIdx + 1) + ", \" \", \"_\"))";
+            if (dependentRangePrefix.equalsIgnoreCase(SUB_THEMES_PREFIX)) {
+                formula = INDIRECT_PREFIX + dependentRangePrefix + "\" & SUBSTITUTE($C" + (rowIdx + 1) + ", \" \", \"_\"))";
             }
             DataValidationConstraint constraint = validationHelper.createFormulaListConstraint(formula);
 
@@ -519,15 +536,13 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                 storageService.downloadFile(inputDataMap.get(Constants.FILE_NAME), serverProperties.getCompetencyDesignationBulkUploadContainerName());
                 processBulkUpload(inputDataMap);
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
-                    e);
+            logger.error("Error in the scheduler to upload bulk users {}", e.getMessage(), e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("CompetencyDesignationMapping:: initiateUserBulkUploadProcess: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("CompetencyDesignationMapping:: initiateUserBulkUploadProcess: Completed. Time taken: {} milli-seconds", duration);
     }
 
     /**
@@ -550,7 +565,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                 return response;
             }
             if (!validateUserOrgId(rootOrgId, userId)) {
-                logger.error("User is not authorized to get the fileInfo for other org: " + rootOrgId + ", request orgId " + orgId);
+                logger.error("User is not authorized to get the fileInfo for other org: {}, request orgId {}", rootOrgId, orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized to get the fileInfo for other org");
                 response.setResponseCode(HttpStatus.UNAUTHORIZED);
@@ -564,7 +579,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get user bulk upload request status. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to get user bulk upload request status. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -596,16 +611,25 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     .contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
                     .body(resource);
         } catch (IOException e) {
-            logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+            logger.error("Failed to read the downloaded file: {}, Exception: ", fileName, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } finally {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
+                // Ignore cleanup failure; the downloaded temp file could not be deleted.
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
         }
     }
 
@@ -688,13 +712,11 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     for (int colIndex = 0; colIndex < 4; colIndex++) { // Only check the first 4 columns
                         Cell cell = nextRow.getCell(colIndex);
 
-                        if (cell != null) {
+                        if (cell != null && !(cell.getCellType() == CellType.BLANK ||
+                                (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
                             // Check if the cell is not blank or doesn't contain an empty string
-                            if (!(cell.getCellType() == CellType.BLANK ||
-                                    (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
-                                allColumnsEmpty = false;
-                                break; // Stop checking further if any cell has data
-                            }
+                            allColumnsEmpty = false;
+                            break; // Stop checking further if any cell has data
                         }
                     }
                     if (allColumnsEmpty) continue;
@@ -720,17 +742,15 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     for (int colIndex = 0; colIndex < 4; colIndex++) { // Only check the first 4 columns
                         Cell cell = nextRow.getCell(colIndex);
 
-                        if (cell != null) {
+                        if (cell != null && !(cell.getCellType() == CellType.BLANK ||
+                                (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
                             // Check if the cell is not blank or doesn't contain an empty string
-                            if (!(cell.getCellType() == CellType.BLANK ||
-                                    (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
-                                allColumnsEmpty = false;
-                                break; // Stop checking further if any cell has data
-                            }
+                            allColumnsEmpty = false;
+                            break; // Stop checking further if any cell has data
                         }
                     }
                     if (allColumnsEmpty) continue;
-                    logger.info("CompetencyDesignationMapping:: Record " + count++);
+                    logger.info("CompetencyDesignationMapping:: Record {}", count++);
                     Thread.sleep(500);
                     List<Map<String, Object>> getAllDesignationForOrg = populateDataFromFrameworkTerm(frameworkId);
                     Map<String, Object> designationFrameworkObject = null;
@@ -752,7 +772,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     List<String> invalidErrList = new ArrayList<>();
                     Map<String, Object> competencyDesignationMappingInfoMap = new HashMap<>();
                     if (nextRow.getCell(0) == null || nextRow.getCell(0).getCellType() == CellType.BLANK) {
-                        errList.add("Designation");
+                        errList.add(DESIGNATION);
                     } else {
                         if (nextRow.getCell(0).getCellType() == CellType.STRING) {
                             String designation = nextRow.getCell(0).getStringCellValue().trim();
@@ -766,7 +786,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                         }
                     }
                     if (nextRow.getCell(1) == null || nextRow.getCell(1).getCellType() == CellType.BLANK) {
-                        errList.add("Competency Area");
+                        errList.add(COMPETENCY_AREA);
                     } else {
                         if (nextRow.getCell(1).getCellType() == CellType.STRING) {
                             competencyDesignationMappingInfoMap.put(Constants.COMPETENCY_AREA_NAME, nextRow.getCell(1).getStringCellValue().trim());
@@ -775,7 +795,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                         }
                     }
                     if (nextRow.getCell(2) == null || nextRow.getCell(2).getCellType() == CellType.BLANK) {
-                        errList.add("Competency Theme");
+                        errList.add(COMPETENCY_THEME);
                     } else {
                         if (nextRow.getCell(2).getCellType() == CellType.STRING) {
                             competencyDesignationMappingInfoMap.put(Constants.COMPETENCY_THEME_NAME, nextRow.getCell(2).getStringCellValue().trim());
@@ -904,8 +924,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                         }
                     }
                     duration = System.currentTimeMillis() - startTime;
-                    logger.info("UserBulkUploadService:: Record Completed. Time taken: "
-                            + duration + " milli-seconds");
+                    logger.info("UserBulkUploadService:: Record Completed. Time taken: {} milli-seconds", duration);
                     if (progressUpdateThresholdValue >= serverProperties.getBulkUploadThresholdValue()) {
                         updateOrgCompetencyDesignationMappingBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                                 Constants.STATUS_IN_PROGRESS_UPPERCASE, totalNumberOfRecordInSheet, noOfSuccessfulRecords, failedRecordsCount);
@@ -940,8 +959,13 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                 wb.close();
             if (fis != null)
                 fis.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
+                }
+            }
         }
     }
 
@@ -968,13 +992,13 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
             Map<String, Object> competencyThemeFrameworkObject = getAllCompetenciesMapping.stream().filter(n -> ((String) (n.get("code")))
                     .equalsIgnoreCase(Constants.THEME)).findFirst().orElse(null);
             if (MapUtils.isNotEmpty(competencyAreaFrameworkObject) && MapUtils.isNotEmpty(competencyThemeFrameworkObject)) {
-                List<Map<String, Object>> competencyAreaTerms = (List<Map<String, Object>>) competencyAreaFrameworkObject.get("terms");
-                List<Map<String, Object>> competencyThemeTerms = (List<Map<String, Object>>) competencyThemeFrameworkObject.get("terms");
+                List<Map<String, Object>> competencyAreaTerms = (List<Map<String, Object>>) competencyAreaFrameworkObject.get(TERMS);
+                List<Map<String, Object>> competencyThemeTerms = (List<Map<String, Object>>) competencyThemeFrameworkObject.get(TERMS);
                 if (CollectionUtils.isNotEmpty(competencyAreaTerms) && CollectionUtils.isNotEmpty(competencyThemeTerms)) {
                     Map<String, Object> competencyAreaObject = competencyAreaTerms.stream().filter(n -> ((String) n.get(Constants.NAME)).equalsIgnoreCase(competencyArea)).findFirst().map(HashMap::new).orElse(null);
                     if (MapUtils.isNotEmpty(competencyAreaObject)) {
                         competencyDesignationMappingInfoMap.put(Constants.COMPETENCY_AREA, competencyAreaObject);
-                        List<Map<String, Object>> competencyAreaAssociations = (List<Map<String, Object>>) competencyAreaObject.get("associations");
+                        List<Map<String, Object>> competencyAreaAssociations = (List<Map<String, Object>>) competencyAreaObject.get(ASSOCIATIONS);
                         if (CollectionUtils.isNotEmpty(competencyAreaAssociations)) {
                             Map<String, Object> competencyThemeObject = competencyAreaAssociations.stream().filter(n -> ((String) n.get(Constants.NAME)).equalsIgnoreCase(competencyTheme)).findFirst().map(HashMap::new).orElse(null);
                             if (MapUtils.isNotEmpty(competencyThemeObject)) {
@@ -983,7 +1007,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                                 Map<String, Object> themeObject = competencyThemeTerms.stream().filter(theme -> ((String) theme.get(Constants.IDENTIFIER)).equalsIgnoreCase(identifier))
                                         .findFirst().orElse(null);
                                 if (MapUtils.isNotEmpty(themeObject)) {
-                                    List<Map<String, Object>> themeObjectAssociations = (List<Map<String, Object>>) themeObject.get("associations");
+                                    List<Map<String, Object>> themeObjectAssociations = (List<Map<String, Object>>) themeObject.get(ASSOCIATIONS);
                                     if (CollectionUtils.isNotEmpty(themeObjectAssociations)) {
                                         Map<String, Object> subThemeObject = themeObjectAssociations.stream().filter(n -> ((String) n.get(Constants.NAME)).equalsIgnoreCase(competencySubTheme)).findFirst().map(HashMap::new).orElse(null);
                                         if (MapUtils.isNotEmpty(subThemeObject)) {
@@ -1040,7 +1064,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                         if (MapUtils.isNotEmpty(frameworkAssociationUpdate)) {
                             nodeIdForTheme = getCodeValue(nodeIds.get(0));
                         } else {
-                            invalidErrList.add("Issue while adding the subTheme to the framework for competency theme.");
+                            invalidErrList.add(ISSUE_ADDING_SUBTHEME_MSG);
                         }
                     } else {
                         invalidErrList.add("Issue while adding the associations to the framework for designation.");
@@ -1071,7 +1095,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                     if (MapUtils.isNotEmpty(frameworkAssociationUpdateForCompetencyTheme)) {
                         Map<String, Object> result = publishFramework(frameworkId, new HashMap<>(), orgId);
                         if (MapUtils.isNotEmpty(result)) {
-                            logger.info("Publish is Success for frameworkId: " + frameworkId);
+                            logger.info("Publish is Success for frameworkId: {}", frameworkId);
                         } else {
                             invalidErrList.add("Issue while publish the framework.");
                         }
@@ -1079,14 +1103,14 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                         invalidErrList.add("Issue while adding the associations to the framework for theme.");
                     }
                 } else {
-                    invalidErrList.add("Issue while adding the subTheme to the framework for competency theme.");
+                    invalidErrList.add(ISSUE_ADDING_SUBTHEME_MSG);
                 }
             } else {
-                invalidErrList.add("Issue while adding the subTheme to the framework for competency theme.");
+                invalidErrList.add(ISSUE_ADDING_SUBTHEME_MSG);
             }
         } catch (Exception e) {
-            logger.error("Issue while adding the subTheme to the framework for competency theme.", e);
-            invalidErrList.add("Issue while adding the subTheme to the framework for competency theme.");
+            logger.error(ISSUE_ADDING_SUBTHEME_MSG, e);
+            invalidErrList.add(ISSUE_ADDING_SUBTHEME_MSG);
         }
     }
 
@@ -1103,8 +1127,7 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         fileOut.close();
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getCompetencyDesignationBulkUploadContainerName(), serverProperties.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s",
-                    uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}", uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;
@@ -1216,10 +1239,11 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         if (termResponse != null
                 && Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
             logger.info("Created framework Term successfully");
-            Map<String, Object> result = (Map<String, Object>) termResponse.get(Constants.RESULT);
-            return result;
+            return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to create the competencyTheme object: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to create the competencyTheme object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1235,10 +1259,11 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
         if (termResponse != null
                 && Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
             logger.info("Updated framework Term successfully");
-            Map<String, Object> result = (Map<String, Object>) termResponse.get(Constants.RESULT);
-            return result;
+            return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to update the framework object: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1254,11 +1279,12 @@ public class OrgDesignationCompetencyMappingServiceImpl implements OrgDesignatio
                 "", headers);
         if (termResponse != null
                 && Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
-            logger.info("Published Framework : " + frameworkId);
-            Map<String, Object> result = (Map<String, Object>) termResponse.get(Constants.RESULT);
-            return result;
+            logger.info("Published Framework : {}", frameworkId);
+            return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to publish the framework: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to publish the framework: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }

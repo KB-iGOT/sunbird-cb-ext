@@ -3,7 +3,6 @@ package org.sunbird.common.helper.cassandra;
 import com.datastax.driver.core.*;
 import com.datastax.driver.core.policies.DefaultRetryPolicy;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.exceptions.ProjectCommonException;
 import org.sunbird.common.exceptions.ResponseCode;
@@ -27,8 +26,11 @@ public class CassandraConnectionManagerImpl implements CassandraConnectionManage
     public static CbExtLogger logger = new CbExtLogger(CassandraConnectionManagerImpl.class.getName());
     List<String> keyspaces = Arrays.asList(Constants.KEYSPACE_SUNBIRD, Constants.KEYSPACE_SUNBIRD_COURSES);
 
-    @Autowired
-    private OrgDesignationBulkUploadConsumer orgDesignationBulkUploadConsumer = null;
+    private final OrgDesignationBulkUploadConsumer orgDesignationBulkUploadConsumer;
+
+    public CassandraConnectionManagerImpl(OrgDesignationBulkUploadConsumer orgDesignationBulkUploadConsumer) {
+        this.orgDesignationBulkUploadConsumer = orgDesignationBulkUploadConsumer;
+    }
 
     @PostConstruct
     private void addPostConstruct() {

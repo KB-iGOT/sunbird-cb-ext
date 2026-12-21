@@ -3,7 +3,6 @@ package org.sunbird.profile.service;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.model.SBApiResponse;
@@ -17,13 +16,17 @@ import java.util.Map;
 @Service
 public class OTPValidator {
 
-    @Autowired
-    private CbExtServerProperties serverConfig;
+    private final CbExtServerProperties serverConfig;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
     private Logger log = LoggerFactory.getLogger(getClass().getName());
+
+    public OTPValidator(CbExtServerProperties serverConfig,
+            OutboundRequestHandlerServiceImpl outboundRequestHandlerService) {
+        this.serverConfig = serverConfig;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+    }
 
     public boolean validateOTPForPersonalDetails(Map<String, Object> profileDetailsMap,
                                                   Map<String, Object> requestData,

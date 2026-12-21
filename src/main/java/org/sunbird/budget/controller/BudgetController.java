@@ -1,8 +1,6 @@
 package org.sunbird.budget.controller;
 
 import javax.validation.Valid;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,8 +19,12 @@ import org.sunbird.common.model.SBApiResponse;
 @RestController
 public class BudgetController {
 
-	@Autowired
-	BudgetService budgetService;
+	private final BudgetService budgetService;
+
+	public BudgetController(BudgetService budgetService) {
+
+		this.budgetService = budgetService;
+	}
 
 	@PostMapping("/budget/scheme")
 	public ResponseEntity<?> createBudgetDetails(@RequestHeader("x-authenticated-userid") String userId,

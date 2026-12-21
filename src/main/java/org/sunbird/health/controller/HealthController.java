@@ -1,6 +1,5 @@
 package org.sunbird.health.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,8 +10,11 @@ import org.sunbird.health.service.HealthService;
 @RestController
 public class HealthController {
 
-    @Autowired
-    private HealthService healthService;
+    private final HealthService healthService;
+
+    public HealthController(HealthService healthService) {
+        this.healthService = healthService;
+    }
 
     @GetMapping("/health")
     public ResponseEntity<?> healthCheck() throws Exception {

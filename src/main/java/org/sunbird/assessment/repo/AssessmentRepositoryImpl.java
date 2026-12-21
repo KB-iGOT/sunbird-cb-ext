@@ -11,7 +11,6 @@ import java.util.Map;
 
 import org.apache.commons.collections4.MapUtils;
 import org.codehaus.plexus.util.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.assessment.dto.AssessmentSubmissionDTO;
 import org.sunbird.cassandra.utils.CassandraOperation;
@@ -26,25 +25,34 @@ import org.sunbird.cqfassessment.model.CQFAssessmentModel;
 @Service
 public class AssessmentRepositoryImpl implements AssessmentRepository {
 
-	public static final String ROOT_ORG = "rootOrg";
-	public static final String RESULT = "result";
-	public static final String SOURCE_ID = "sourceId";
-	public static final String USER_ID = "userId";
-	private CbExtLogger logger = new CbExtLogger(getClass().getName());
+    public static final String ROOT_ORG = "rootOrg";
+    public static final String RESULT = "result";
+    public static final String SOURCE_ID = "sourceId";
+    public static final String USER_ID = "userId";
 
-	@Autowired
-	UserAssessmentSummaryRepository userAssessmentSummaryRepo;
+    private final CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	UserAssessmentMasterRepository userAssessmentMasterRepo;
+    private final UserAssessmentSummaryRepository userAssessmentSummaryRepo;
+    private final UserAssessmentMasterRepository userAssessmentMasterRepo;
+    private final UserQuizMasterRepository userQuizMasterRepo;
+    private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	UserQuizMasterRepository userQuizMasterRepo;
+    public AssessmentRepositoryImpl(
+            UserAssessmentSummaryRepository userAssessmentSummaryRepo,
+            UserAssessmentMasterRepository userAssessmentMasterRepo,
+            UserQuizMasterRepository userQuizMasterRepo,
+            CassandraOperation cassandraOperation) {
 
-	@Autowired
-	CassandraOperation cassandraOperation;
+        this.userAssessmentSummaryRepo = userAssessmentSummaryRepo;
+        this.userAssessmentMasterRepo = userAssessmentMasterRepo;
+        this.userQuizMasterRepo = userQuizMasterRepo;
+        this.cassandraOperation = cassandraOperation;
+    }
 
-	SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
+    SimpleDateFormat formatter = new SimpleDateFormat("yyyy-MM-dd");
+
+    // Keep all your existing methods unchanged
+
 
 	@Override
 	public Map<String, Object> getAssessmentAnswerKey(String artifactUrl) throws Exception {
@@ -156,9 +164,8 @@ public class AssessmentRepositoryImpl implements AssessmentRepository {
 		Map<String, Object> request = new HashMap<>();
 		request.put(Constants.USER_ID, userId);
 		request.put(Constants.ASSESSMENT_ID_KEY, assessmentIdentifier);
-		List<Map<String, Object>> existingDataList = cassandraOperation.getRecordsByProperties(
+		return cassandraOperation.getRecordsByProperties(
 				Constants.KEYSPACE_SUNBIRD, Constants.TABLE_USER_ASSESSMENT_DATA, request, null);
-		return existingDataList;
 	}
 
 	@Override

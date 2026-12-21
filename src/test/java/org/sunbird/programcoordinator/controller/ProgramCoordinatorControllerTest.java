@@ -2,7 +2,6 @@ package org.sunbird.programcoordinator.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -14,16 +13,16 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.programcoordinator.dto.ProgramCoordinatorUpsertRequest;
+import org.sunbird.programcoordinator.service.ProgramCoordinatorBulkUploadService;
 import org.sunbird.programcoordinator.service.ProgramCoordinatorService;
 
-public class ProgramCoordinatorControllerTest {
+class ProgramCoordinatorControllerTest {
 
     private static final String TOKEN = "auth-token";
     private static final String PROGRAM_ID = "program-1";
@@ -31,12 +30,15 @@ public class ProgramCoordinatorControllerTest {
     @Mock
     private ProgramCoordinatorService programCoordinatorService;
 
-    @InjectMocks
+    @Mock
+    private ProgramCoordinatorBulkUploadService programCoordinatorBulkUploadService;
+
     private ProgramCoordinatorController controller;
 
     @BeforeEach
-    public void setUp() {
-        MockitoAnnotations.initMocks(this);
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        controller = new ProgramCoordinatorController(programCoordinatorService, programCoordinatorBulkUploadService);
     }
 
     private SBApiResponse responseWith(HttpStatus status) {
@@ -46,7 +48,7 @@ public class ProgramCoordinatorControllerTest {
     }
 
     @Test
-    public void upsertCoordinator_delegatesRequestBodyWithIsCoTrainerFlag() {
+    void upsertCoordinator_delegatesRequestBodyWithIsCoTrainerFlag() {
         ProgramCoordinatorUpsertRequest request = new ProgramCoordinatorUpsertRequest();
         request.setUserId(UUID.randomUUID());
         request.setRoleId((short) 10);
@@ -65,10 +67,10 @@ public class ProgramCoordinatorControllerTest {
     }
 
     @Test
-    public void listCoordinators_delegatesAndPropagatesStatus() {
+    void listCoordinators_delegatesAndPropagatesStatus() {
         Map<String, Object> requestBody = new HashMap<>();
         SBApiResponse expected = responseWith(HttpStatus.OK);
-        when(programCoordinatorService.list(eq(PROGRAM_ID), eq(requestBody), eq(TOKEN))).thenReturn(expected);
+        when(programCoordinatorService.list(PROGRAM_ID, requestBody, TOKEN)).thenReturn(expected);
 
         ResponseEntity<?> entity = controller.listCoordinators(PROGRAM_ID, requestBody, TOKEN);
 
@@ -78,7 +80,7 @@ public class ProgramCoordinatorControllerTest {
     }
 
     @Test
-    public void getProgramCoordinators_delegatesAndPropagatesStatus() {
+    void getProgramCoordinators_delegatesAndPropagatesStatus() {
         SBApiResponse expected = responseWith(HttpStatus.OK);
         when(programCoordinatorService.getProgramCoordinator(PROGRAM_ID, TOKEN)).thenReturn(expected);
 
@@ -90,7 +92,7 @@ public class ProgramCoordinatorControllerTest {
     }
 
     @Test
-    public void getCoordinatorRoles_delegatesAndPropagatesStatus() {
+    void getCoordinatorRoles_delegatesAndPropagatesStatus() {
         SBApiResponse expected = responseWith(HttpStatus.OK);
         when(programCoordinatorService.getCoordinatorRoles(TOKEN)).thenReturn(expected);
 
@@ -102,7 +104,7 @@ public class ProgramCoordinatorControllerTest {
     }
 
     @Test
-    public void upsertByAdmin_delegatesAndPropagatesStatus() {
+    void upsertByAdmin_delegatesAndPropagatesStatus() {
         List<ProgramCoordinatorUpsertRequest> requestBody = Collections.emptyList();
         SBApiResponse expected = responseWith(HttpStatus.OK);
         when(programCoordinatorService.upsertByAdmin(PROGRAM_ID, requestBody, TOKEN)).thenReturn(expected);

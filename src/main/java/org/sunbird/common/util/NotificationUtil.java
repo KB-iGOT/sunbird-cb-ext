@@ -8,7 +8,6 @@ import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -23,27 +22,30 @@ public class NotificationUtil {
 	private static final Logger logger = LoggerFactory.getLogger(NotificationUtil.class);
 	private static final String EXCEPTION = "Exception in Send Notification %s";
 
-	@Autowired
-	RestTemplate restTemplate;
+	
+	private final RestTemplate restTemplate;
+
+	public NotificationUtil(RestTemplate restTemplate) {
+
+		   this.restTemplate = restTemplate;
+	}
 
 	public void sendNotification(List<String> sendTo, Map<String, Object> params, String senderMail,
 			String notificationUrl, String emailTemplate, String emailSubject) {
 		try {
 			HttpHeaders headers = new HttpHeaders();
-			RestTemplate restTemplate = new RestTemplate();
+			RestTemplate localRestTemplate = new RestTemplate();
 			headers.setContentType(MediaType.APPLICATION_JSON);
 			Map<String, Object> notificationRequest = new HashMap<>();
 			List<Object> notificationTosend = new ArrayList<>(Arrays.asList(
 					new Notification(Constants.EMAIL, Constants.MESSAGE, new EmailConfig(senderMail, emailSubject),
 							sendTo, new Template(null, emailTemplate, params))));
-			notificationRequest.put(Constants.REQUEST, new HashMap<String, List<Object>>() {
-				{
-					put(Constants.NOTIFICATIONS, notificationTosend);
-				}
-			});
-			logger.debug(String.format("Notification Request : %s", notificationRequest));
+			Map<String, List<Object>> requestMap = new HashMap<>();
+			requestMap.put(Constants.NOTIFICATIONS, notificationTosend);
+			notificationRequest.put(Constants.REQUEST, requestMap);
+			logger.debug("Notification Request : {}", notificationRequest);
 			HttpEntity<Object> req = new HttpEntity<>(notificationRequest, headers);
-			restTemplate.postForEntity(notificationUrl, req, String.class);
+			localRestTemplate.postForEntity(notificationUrl, req, String.class);
 		} catch (Exception e) {
 			logger.error(String.format(EXCEPTION, e.getMessage()));
 		}
@@ -58,11 +60,9 @@ public class NotificationUtil {
 				HttpHeaders headers = new HttpHeaders();
 				headers.setContentType(MediaType.APPLICATION_JSON);
 				Map<String, Object> notificationRequest = new HashMap<>();
-				notificationRequest.put(Constants.REQUEST, new HashMap<String, Object>() {
-					{
-						put(Constants.NOTIFICATIONS, notifications);
-					}
-				});
+				Map<String, Object> requestMap = new HashMap<>();
+				requestMap.put(Constants.NOTIFICATIONS, notifications);
+				notificationRequest.put(Constants.REQUEST, requestMap);
 
 				HttpEntity<Object> req = new HttpEntity<>(notificationRequest, headers);
 				logger.info(String.format("Notification Request : %s", notificationRequest));

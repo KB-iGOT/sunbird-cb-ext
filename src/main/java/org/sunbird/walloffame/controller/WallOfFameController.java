@@ -1,6 +1,5 @@
 package org.sunbird.walloffame.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,8 +14,11 @@ import java.util.Map;
  */
 @RestController
 public class WallOfFameController {
-    @Autowired
-    private WallOfFameService wallOfFameService;
+    private final WallOfFameService wallOfFameService;
+
+    public WallOfFameController(WallOfFameService wallOfFameService) {
+        this.wallOfFameService = wallOfFameService;
+    }
 
     @PostMapping({"/v1/halloffame/read", "/v1/walloffame/read"})
     public ResponseEntity<Map<String, Object>> fetchWallOfFameData() {

@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
@@ -18,7 +17,6 @@ import org.springframework.web.client.RestTemplate;
 import org.sunbird.cache.RedisCacheMgr;
 import org.sunbird.cassandra.utils.CassandraOperation;
 import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.ProjectUtil;
@@ -31,20 +29,23 @@ public class EhrmsProfileDetailImpl implements EhrmsService {
     private final Logger logger = LoggerFactory.getLogger(getClass().getName());
     private final ObjectMapper mapper = new ObjectMapper();
 
-    @Autowired
-    private AccessTokenValidator accessTokenValidator;
+    private final CbExtServerProperties serverConfig;
 
-    @Autowired
-    private CbExtServerProperties serverConfig;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    private RedisCacheMgr redisCacheMgr;
+    private final RestTemplate restTemplate;
 
-    @Autowired
-    private RestTemplate restTemplate;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    public EhrmsProfileDetailImpl(CbExtServerProperties serverConfig,
+            RedisCacheMgr redisCacheMgr,
+            RestTemplate restTemplate,
+            CassandraOperation cassandraOperation) {
+        this.serverConfig = serverConfig;
+        this.redisCacheMgr = redisCacheMgr;
+        this.restTemplate = restTemplate;
+        this.cassandraOperation = cassandraOperation;
+    }
 
     public SBApiResponse fetchEhrmsProfileDetail(String userId, String authToken) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.EHRMS);

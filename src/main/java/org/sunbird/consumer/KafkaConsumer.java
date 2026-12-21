@@ -2,15 +2,10 @@ package org.sunbird.consumer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.batik.transcoder.TranscoderInput;
-import org.apache.batik.transcoder.TranscoderOutput;
-import org.apache.batik.transcoder.image.PNGTranscoder;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.jcodings.exception.TranscoderException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -21,10 +16,11 @@ import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.consumer.security.EncryptionService;
+import org.sunbird.core.exception.ApplicationLogicError;
 import org.sunbird.storage.service.StorageService;
 
 import java.io.*;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,26 +31,31 @@ import java.util.concurrent.CompletableFuture;
 public class KafkaConsumer {
     private Logger logger = LoggerFactory.getLogger(getClass().getName());
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
+    private final ObjectMapper mapper;
+    private final RestTemplate restTemplate;
+    private final StorageService storageService;
+    private final CbExtServerProperties serverProperties;
+    private final EncryptionService encryptionService;
+    private final KafkaProducer kafkaProducer;
 
-    @Autowired
-    private ObjectMapper mapper;
+public KafkaConsumer(
+        CassandraOperation cassandraOperation,
+        ObjectMapper mapper,
+        RestTemplate restTemplate,
+        StorageService storageService,
+        CbExtServerProperties serverProperties,
+        EncryptionService encryptionService,
+        KafkaProducer kafkaProducer) {
 
-    @Autowired
-    private RestTemplate restTemplate;
-
-    @Autowired
-    private StorageService storageService;
-
-    @Autowired
-    CbExtServerProperties serverProperties;
-
-    @Autowired
-    EncryptionService encryptionService;
-
-    @Autowired
-    KafkaProducer kafkaProducer;
+    this.cassandraOperation = cassandraOperation;
+    this.mapper = mapper;
+    this.restTemplate = restTemplate;
+    this.storageService = storageService;
+    this.serverProperties = serverProperties;
+    this.encryptionService = encryptionService;
+    this.kafkaProducer = kafkaProducer;
+}
 
     @KafkaListener(topics = "${spring.kafka.public.assessment.topic.name}", groupId = "${spring.kafka.public.assessment.consumer.group.id}")
     public void publicAssessmentCertificateEmailNotification(ConsumerRecord<String, String> data) throws IOException {
@@ -68,7 +69,7 @@ public class KafkaConsumer {
                 logger.error("Error in publicAssessmentCertificateEmailNotification: Invalid Kafka Msg");
             }
         } catch (Exception e) {
-            logger.error("Error while processing the kafka event : " + data);
+            logger.error("Error while processing the kafka event : {}", data);
         }
     }
 
@@ -108,14 +109,14 @@ public class KafkaConsumer {
                         notificationInput.put(Constants.PUBLIC_ASSESSMENT_ID, userCourseEnrollMap.get(Constants.PUBLIC_ASSESSMENT_ID));
                         kafkaProducer.push(serverProperties.getSpringKafkaPublicAssessmentNotificationTopicName(), notificationInput);
                     } else {
-                        logger.error("The certificateId is not present for kafka event : " + data);
+                        logger.error("The certificateId is not present for kafka event : {}", data);
                     }
                 } else {
-                    logger.error("The certPublicUrl is already present for kafka event : " + data);
+                    logger.error("The certPublicUrl is already present for kafka event : {}", data);
                 }
             }
         } catch (Exception e) {
-            logger.error("Error while processing the kafka event : " + data);
+            logger.error("Error while processing the kafka event : {}", data);
         }
     }
 
@@ -142,23 +143,14 @@ public class KafkaConsumer {
         } catch (Exception e) {
             throw new RuntimeException(e);
         } finally {
-            if (mFile != null)
-                mFile.delete();
+            if (mFile != null) {
+                try {
+                    Files.delete(mFile.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", mFile.getAbsolutePath());
+                }
+            }
         }
-    }
-
-    private void convertSvgToPng(String svgString, String outputPath) throws IOException, TranscoderException, org.apache.batik.transcoder.TranscoderException {
-        svgString = cleanInvalidStyles(svgString);
-        svgString = removeImageTags(svgString);
-        ByteArrayInputStream inputStream = new ByteArrayInputStream(svgString.getBytes(StandardCharsets.UTF_8));
-        TranscoderInput input = new TranscoderInput(inputStream);
-        OutputStream outputStream = new FileOutputStream(outputPath);
-        PNGTranscoder transcoder = new PNGTranscoder();
-        TranscoderOutput output = new TranscoderOutput(outputStream);
-        transcoder.transcode(input, output);
-        outputStream.flush();
-        outputStream.close();
-        inputStream.close();
     }
 
     public static String cleanInvalidStyles(String svgContent) {
@@ -184,8 +176,11 @@ public class KafkaConsumer {
                     JsonNode.class
             );
             if (response.getStatusCode().is2xxSuccessful()) {
-                String printUri = response.getBody().path("result").get("printUri").asText();
-                return printUri;
+                JsonNode body = response.getBody();
+                if (body == null) {
+                    throw new ApplicationLogicError("Failed to retrieve externalId. Response body is null.");
+                }
+                return body.path("result").get("printUri").asText();
             } else {
                 throw new RuntimeException("Failed to retrieve externalId. Status code: " + response.getStatusCodeValue());
             }
@@ -218,7 +213,7 @@ public class KafkaConsumer {
                     logger.info("Bytes successfully added to the file.");
                 }
             } else {
-                logger.error("Issue while get the data and response is: ", responseEntity);
+                logger.error("Issue while get the data and response is: {}", responseEntity);
             }
         } catch (Exception e) {
             logger.error("Issue while get the data from pdf generator repo", e);

@@ -6,7 +6,6 @@ import org.apache.poi.ss.util.CellRangeAddressList;
 import org.apache.poi.ss.util.CellReference;
 import org.apache.poi.xssf.usermodel.XSSFDataValidationHelper;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.util.CbExtServerProperties;
 
@@ -17,10 +16,14 @@ import java.util.Map;
 public class ExcelUtil {
 
 
-    @Autowired FrameworkUtil frameworkUtil;
+    private final FrameworkUtil frameworkUtil;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
+
+    public ExcelUtil(FrameworkUtil frameworkUtil, CbExtServerProperties serverProperties) {
+        this.frameworkUtil = frameworkUtil;
+        this.serverProperties = serverProperties;
+    }
 
 
     public void populateReferenceSheetCompetency(List<Map<String, Object>> categoryList, Sheet sheet) {

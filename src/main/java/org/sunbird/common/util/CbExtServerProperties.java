@@ -3069,7 +3069,7 @@ public class CbExtServerProperties {
 	}
 
 	public List<String> getKarmaCoinWalletAuthorizedRoles() {
-		return Arrays.asList(karmaCoinWalletAuthorizedRoles.trim().split("\\s*,\\s*"));
+		return Arrays.asList(karmaCoinWalletAuthorizedRoles.trim().split("\\s*+,\\s*+"));
 	}
 
 	public void setKarmaCoinWalletAuthorizedRoles(String karmaCoinWalletAuthorizedRoles) {

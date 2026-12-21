@@ -140,40 +140,8 @@ public class ProgramCoordinatorServiceImpl implements ProgramCoordinatorService 
             Map<Short, List<String>> roleIdToNewlyAddedUserIds = new HashMap<>();
 
             for (ProgramCoordinatorUpsertRequest request : requests) {
-
                 affectedUsers.add(request.getUserId().toString());
-
-                if (request.getStatus().equals(Constants.ACTIVE_STATUS_PC)) {
-
-                    Boolean isCoTrainer = request.getIsCoTrainer() != null
-                            ? request.getIsCoTrainer()
-                            : Boolean.FALSE;
-
-                    int rows = programCoordinatorRepository.addOrResurrect(
-                            programId,
-                            request.getUserId(),
-                            request.getRoleId(),
-                            isCoTrainer,
-                            actorUuid);
-
-                    if (rows > 0) {
-                        addedOrUpdated.add(request.getUserId().toString());
-                        roleIdToNewlyAddedUserIds
-                                .computeIfAbsent(request.getRoleId(), key -> new ArrayList<>())
-                                .add(request.getUserId().toString());
-                    }
-
-                } else {
-
-                    int rows = programCoordinatorRepository.softRemove(
-                            programId,
-                            request.getUserId(),
-                            actorUuid);
-
-                    if (rows > 0) {
-                        removed.add(request.getUserId().toString());
-                    }
-                }
+                applyCoordinatorUpsert(programId, request, actorUuid, addedOrUpdated, removed, roleIdToNewlyAddedUserIds);
             }
 
             if (CollectionUtils.isNotEmpty(addedOrUpdated) || CollectionUtils.isNotEmpty(removed)) {
@@ -207,6 +175,42 @@ public class ProgramCoordinatorServiceImpl implements ProgramCoordinatorService 
 
     }
 
+    private void applyCoordinatorUpsert(String programId, ProgramCoordinatorUpsertRequest request, UUID actorUuid,
+            List<String> addedOrUpdated, List<String> removed, Map<Short, List<String>> roleIdToNewlyAddedUserIds) {
+
+        if (request.getStatus().equals(Constants.ACTIVE_STATUS_PC)) {
+
+            Boolean isCoTrainer = request.getIsCoTrainer() != null
+                    ? request.getIsCoTrainer()
+                    : Boolean.FALSE;
+
+            int rows = programCoordinatorRepository.addOrResurrect(
+                    programId,
+                    request.getUserId(),
+                    request.getRoleId(),
+                    isCoTrainer,
+                    actorUuid);
+
+            if (rows > 0) {
+                addedOrUpdated.add(request.getUserId().toString());
+                roleIdToNewlyAddedUserIds
+                        .computeIfAbsent(request.getRoleId(), key -> new ArrayList<>())
+                        .add(request.getUserId().toString());
+            }
+
+        } else {
+
+            int rows = programCoordinatorRepository.softRemove(
+                    programId,
+                    request.getUserId(),
+                    actorUuid);
+
+            if (rows > 0) {
+                removed.add(request.getUserId().toString());
+            }
+        }
+    }
+
     @Override
     public SBApiResponse list(String programId, Map<String, Object> requestMap, String token) {
         SBApiResponse response = new SBApiResponse(Constants.API_PROGRAM_COORDINATOR_LIST);
@@ -237,29 +241,16 @@ public class ProgramCoordinatorServiceImpl implements ProgramCoordinatorService 
             int page = safeOffset / safeLimit;
             String sortColumn = sortableFields.contains(sortBy) ? sortBy : null;
 
-            Pageable pageable;
-            if (sortColumn != null) {
-                Sort.Direction direction = DESCENDING_ORDER.equalsIgnoreCase(sortDirection) ? Sort.Direction.DESC
-                        : Sort.Direction.ASC;
-                pageable = PageRequest.of(page, safeLimit, Sort.by(direction, sortColumn));
-            } else {
-                pageable = PageRequest.of(page, safeLimit);
-            }
+            Pageable pageable = buildPageable(page, safeLimit, sortColumn, sortDirection);
 
             List<ProgramCoordinatorListDto> coordinators;
             long totalElements;
 
             if (CollectionUtils.isNotEmpty(filterUserIds)) {
 
-                List<UUID> filterUserUuids = new ArrayList<>();
-                for (String filterUserId : filterUserIds) {
-                    try {
-                        filterUserUuids.add(java.util.UUID.fromString(filterUserId));
-                    } catch (IllegalArgumentException ex) {
-                        response.getParams().setErrmsg(Constants.INVALID_USER_ID + filterUserId);
-                        response.setResponseCode(HttpStatus.BAD_REQUEST);
-                        return response;
-                    }
+                List<UUID> filterUserUuids = parseFilterUserIds(filterUserIds, response);
+                if (filterUserUuids.isEmpty()) {
+                    return response;
                 }
 
                 coordinators = programCoordinatorRepository.findCoordinatorsByUserIds(programId, filterUserUuids);
@@ -322,6 +313,29 @@ public class ProgramCoordinatorServiceImpl implements ProgramCoordinatorService 
             response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
+    }
+
+    private Pageable buildPageable(int page, int safeLimit, String sortColumn, String sortDirection) {
+        if (sortColumn != null) {
+            Sort.Direction direction = DESCENDING_ORDER.equalsIgnoreCase(sortDirection) ? Sort.Direction.DESC
+                    : Sort.Direction.ASC;
+            return PageRequest.of(page, safeLimit, Sort.by(direction, sortColumn));
+        }
+        return PageRequest.of(page, safeLimit);
+    }
+
+    private List<UUID> parseFilterUserIds(List<String> filterUserIds, SBApiResponse response) {
+        List<UUID> filterUserUuids = new ArrayList<>();
+        for (String filterUserId : filterUserIds) {
+            try {
+                filterUserUuids.add(java.util.UUID.fromString(filterUserId));
+            } catch (IllegalArgumentException ex) {
+                response.getParams().setErrmsg(Constants.INVALID_USER_ID + filterUserId);
+                response.setResponseCode(HttpStatus.BAD_REQUEST);
+                return Collections.emptyList();
+            }
+        }
+        return filterUserUuids;
     }
 
     @Override

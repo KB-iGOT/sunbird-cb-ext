@@ -35,7 +35,7 @@ public class CQFAssessmentModel {
         this.sectionListFromSubmitRequest = sectionListFromSubmitRequest;
         this.assessmentHierarchy = assessmentHierarchy;
         this.hierarchySectionList = hierarchySectionList;
-        this.existingAssessmentData = existingAssessmentData;;
+        this.existingAssessmentData = existingAssessmentData;
     }
 
     public String getUserId() {

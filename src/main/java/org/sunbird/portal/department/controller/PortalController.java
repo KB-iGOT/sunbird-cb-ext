@@ -3,7 +3,6 @@ package org.sunbird.portal.department.controller;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,8 +14,11 @@ import org.sunbird.portal.department.service.PortalService;
 @RestController
 public class PortalController {
 
-	@Autowired
-	PortalService portalService;
+	private final PortalService portalService;
+
+	public PortalController(PortalService portalService) {
+		this.portalService = portalService;
+	}
 
 	// ----------------- Public APIs --------------------
 	@GetMapping("/portal/listDeptNames")

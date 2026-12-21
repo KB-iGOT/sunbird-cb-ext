@@ -1,6 +1,5 @@
 package org.sunbird.core.config;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,23 +15,25 @@ public class RedisConfig {
 
 	private final CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	CbExtServerProperties cbProperties;
+	private final CbExtServerProperties cbProperties;
+
+	public RedisConfig(CbExtServerProperties cbProperties) {
+
+		   this.cbProperties = cbProperties;
+	}
 
 	@Bean
 	public JedisPool jedisPool() {
 		final JedisPoolConfig poolConfig = buildPoolConfig();
-		JedisPool jedisPool = new JedisPool(poolConfig, cbProperties.getRedisHostName(),
+		return new JedisPool(poolConfig, cbProperties.getRedisHostName(),
 				Integer.parseInt(cbProperties.getRedisPort()));
-		return jedisPool;
 	}
 
 	@Bean
 	public JedisPool jedisDataPopulationPool() {
 		final JedisPoolConfig poolConfig = buildPoolConfig();
-		JedisPool jedisPool = new JedisPool(poolConfig, cbProperties.getRedisDataHostName(),
+		return new JedisPool(poolConfig, cbProperties.getRedisDataHostName(),
 				Integer.parseInt(cbProperties.getRedisDataPort()));
-		return jedisPool;
 	}
 
 	@Bean

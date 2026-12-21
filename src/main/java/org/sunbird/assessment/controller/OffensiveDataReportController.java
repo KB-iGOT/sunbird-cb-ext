@@ -1,6 +1,4 @@
 package org.sunbird.assessment.controller;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.assessment.service.OffensiveDataFlagService;
@@ -13,8 +11,11 @@ import java.util.Map;
 @RestController
 public class OffensiveDataReportController {
 
-	@Autowired
-	OffensiveDataFlagService offensiveDataFlagService;
+    private final OffensiveDataFlagService offensiveDataFlagService;
+
+    public OffensiveDataReportController(OffensiveDataFlagService offensiveDataFlagService) {
+        this.offensiveDataFlagService = offensiveDataFlagService;
+    }
 
 	@PostMapping("/v1/offensive/data/flag")
 	public ResponseEntity<SBApiResponse> createFlag(

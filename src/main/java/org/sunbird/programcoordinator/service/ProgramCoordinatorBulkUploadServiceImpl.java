@@ -214,7 +214,11 @@ public class ProgramCoordinatorBulkUploadServiceImpl implements ProgramCoordinat
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } finally {
             if (file.exists()) {
-                file.delete();
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("ProgramCoordinatorBulkUploadServiceImpl:: downloadFile: Failed to delete temp file: {}", fileName, e);
+                }
             }
         }
     }

@@ -21,6 +21,9 @@ public final class CassandraUtil {
 
     private static CassandraPropertyReader propertiesCache = CassandraPropertyReader.getInstance();
 
+    private CassandraUtil() {
+    }
+
     /**
      * @param keyspaceName Keyspace name
      * @param tableName    Table name

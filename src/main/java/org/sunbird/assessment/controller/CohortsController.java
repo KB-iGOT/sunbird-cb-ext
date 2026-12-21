@@ -1,8 +1,6 @@
 package org.sunbird.assessment.controller;
 
 import java.util.List;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,7 +10,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.sunbird.assessment.repo.CohortUsers;
 import org.sunbird.assessment.service.CohortsService;
-import org.sunbird.common.model.Response;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.Constants;
 
@@ -20,8 +17,11 @@ import org.sunbird.common.util.Constants;
 @RestController
 public class CohortsController {
 
-	@Autowired
-	CohortsService cohortsServ;
+    private final CohortsService cohortsServ;
+
+    public CohortsController(CohortsService cohortsServ) {
+        this.cohortsServ = cohortsServ;
+    }
 
 	/**
 	 * gets all top-performers

@@ -2,7 +2,6 @@ package org.sunbird.health.service;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.sunbird.cache.service.RedisCacheService;
@@ -17,13 +16,16 @@ import java.util.*;
 public class HealthServiceImpl implements HealthService {
 
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    RedisCacheService redisCacheService;
+    private final RedisCacheService redisCacheService;
 
     private Logger log = LoggerFactory.getLogger(getClass().getName());
+
+    public HealthServiceImpl(CassandraOperation cassandraOperation, RedisCacheService redisCacheService) {
+        this.cassandraOperation = cassandraOperation;
+        this.redisCacheService = redisCacheService;
+    }
 
     @Override
     public SBApiResponse checkHealthStatus() throws Exception {

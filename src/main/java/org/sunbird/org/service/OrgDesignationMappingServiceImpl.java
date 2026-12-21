@@ -14,7 +14,6 @@ import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.usermodel.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -40,7 +39,6 @@ import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.AccessTokenValidator;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
-import org.sunbird.common.util.IndexerService;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.core.producer.Producer;
 import org.sunbird.org.model.CustomResponseDTO;
@@ -65,40 +63,53 @@ import java.util.stream.Collectors;
 @Service
 public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingService {
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private static final String MILLI_SECONDS = " milli-seconds";
+    private static final String TERMS = "terms";
+    private static final String DESIGNATION_HEADER = "Designation";
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
+
+    private final CbExtServerProperties serverProperties;
 
     private final Logger logger = LoggerFactory.getLogger(OrgDesignationMappingServiceImpl.class);
 
-    @Autowired
-    StorageServiceImpl storageService;
+    private final StorageServiceImpl storageService;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    private UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    RedisCacheMgr redisCache;
+    private final RedisCacheMgr redisCache;
 
-    @Autowired
-    private IndexerService indexerService;
+    private final RestHighLevelClient esClient;
 
-    @Autowired
-    private RestHighLevelClient esClient;
+    public OrgDesignationMappingServiceImpl(OutboundRequestHandlerServiceImpl outboundRequestHandler,
+                                             CbExtServerProperties serverProperties,
+                                             StorageServiceImpl storageService,
+                                             Producer kafkaProducer,
+                                             CassandraOperation cassandraOperation,
+                                             ObjectMapper objectMapper,
+                                             AccessTokenValidator accessTokenValidator,
+                                             UserUtilityService userUtilityService,
+                                             RedisCacheMgr redisCache,
+                                             RestHighLevelClient esClient) {
+        this.outboundRequestHandler = outboundRequestHandler;
+        this.serverProperties = serverProperties;
+        this.storageService = storageService;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.objectMapper = objectMapper;
+        this.accessTokenValidator = accessTokenValidator;
+        this.userUtilityService = userUtilityService;
+        this.redisCache = redisCache;
+        this.esClient = esClient;
+    }
 
     /**
      * @param rootOrgId
@@ -108,16 +119,15 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
      */
     @Override
     public ResponseEntity<?> getSampleFileForOrgDesignationMapping(String rootOrgId, String userAuthToken, String frameworkId) {
-        try {
-            Workbook workbook = new XSSFWorkbook();
+        try (Workbook workbook = new XSSFWorkbook()) {
 
             // Create sheets with safe names
             Sheet yourWorkspaceSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getBulkUploadCompetencyYourWorkSpaceName()));
             Sheet designationMasterSheet = workbook.createSheet(WorkbookUtil.createSafeSheetName(serverProperties.getSampleFileMasterDesignationWorkSpaceName()));
 
             // Headers for all sheets
-            String[] headersWorksheet = {"Designation"};
-            String[] headersDesignation = {"Designation"};
+            String[] headersWorksheet = {DESIGNATION_HEADER};
+            String[] headersDesignation = {DESIGNATION_HEADER};
             // Create header rows in each sheet
 
             createHeaderRowForYourWorkBook(yourWorkspaceSheet, headersWorksheet);
@@ -137,7 +147,6 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
 
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             workbook.write(outputStream);
-            workbook.close();
 
             // Convert the output stream to a byte array and return as a downloadable file
             ByteArrayResource resource = new ByteArrayResource(outputStream.toByteArray());
@@ -177,7 +186,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             }
 
             if (!validateUserOrgId(orgId, userId)) {
-                logger.error("User is not authorized to get the upload the file for other org for rootOrgId: " + rootOrgId + ", request orgId " + orgId);
+                logger.error("User is not authorized to get the upload the file for other org for rootOrgId: {}, request orgId {}", rootOrgId, orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized upload the file for other org.");
                 response.setResponseCode(HttpStatus.UNAUTHORIZED);
@@ -200,7 +209,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getOrgDesignationBulkUploadContainerName());
             if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
                 setErrorData(response, String.format("Failed to upload file. Error: %s",
-                        (String) uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
+                        uploadResponse.getParams().getErrmsg()), HttpStatus.INTERNAL_SERVER_ERROR);
                 return response;
             }
 
@@ -230,7 +239,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             kafkaProducer.pushWithKey(serverProperties.getOrgDesignationBulkUploadTopic(), uploadedFile, rootOrgId);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process Org Designation bulk upload request. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to process Org Designation bulk upload request. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -406,7 +415,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             Map<String, Object> designationFrameworkObject = getAllDesignationForOrg.stream().filter(n -> ((String) (n.get("code")))
                     .equalsIgnoreCase(Constants.DESIGNATION)).findFirst().orElse(null);
             if (MapUtils.isNotEmpty(designationFrameworkObject)) {
-                List<Map<String, Object>> designationFrameworkTerms = (List<Map<String, Object>>) designationFrameworkObject.get("terms");
+                List<Map<String, Object>> designationFrameworkTerms = (List<Map<String, Object>>) designationFrameworkObject.get(TERMS);
                 if (CollectionUtils.isNotEmpty(designationFrameworkTerms)) {
                     designation = designationFrameworkTerms.stream()
                             .map(map -> (String) map.get(Constants.NAME))
@@ -423,7 +432,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             Map<String, Object> designationFrameworkObject = getAllDesignationForOrg.stream().filter(n -> ((String) (n.get("code")))
                     .equalsIgnoreCase(Constants.DESIGNATION)).findFirst().orElse(null);
             if (MapUtils.isNotEmpty(designationFrameworkObject)) {
-                List<Map<String, Object>> designationFrameworkTerms = (List<Map<String, Object>>) designationFrameworkObject.get("terms");
+                List<Map<String, Object>> designationFrameworkTerms = (List<Map<String, Object>>) designationFrameworkObject.get(TERMS);
                 if (CollectionUtils.isNotEmpty(designationFrameworkTerms)) {
                     return designationFrameworkTerms.stream().filter(n -> ((String) n.get(Constants.NAME)).equalsIgnoreCase(designation)).findFirst().orElse(null);
                 }
@@ -486,15 +495,14 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 storageService.downloadFile(inputDataMap.get(Constants.FILE_NAME), serverProperties.getOrgDesignationBulkUploadContainerName());
                 processBulkUpload(inputDataMap);
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to upload bulk users %s", e.getMessage()),
-                    e);
+            logger.error("Error in the scheduler to upload bulk users {}", e.getMessage(), e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("CompetencyDesignationMapping:: initiateDesignationBulkUploadProcess: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("CompetencyDesignationMapping:: initiateDesignationBulkUploadProcess: Completed. Time taken: {}{}",
+                duration, MILLI_SECONDS);
     }
 
     /**
@@ -517,7 +525,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 return response;
             }
             if (!validateUserOrgId(rootOrgId, userId)) {
-                logger.error("User is not authorized to get the fileInfo for other org: " + rootOrgId + ", request orgId " + orgId);
+                logger.error("User is not authorized to get the fileInfo for other org: {}, request orgId {}", rootOrgId, orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized to get the fileInfo for other org");
                 response.setResponseCode(HttpStatus.UNAUTHORIZED);
@@ -532,7 +540,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get user bulk upload request status. Error: ", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
+                    String.format("Failed to get user bulk upload request status. Error: %s", e.getMessage()), HttpStatus.INTERNAL_SERVER_ERROR);
         }
         return response;
     }
@@ -564,16 +572,25 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                     .contentType(MediaType.parseMediaType(MediaType.MULTIPART_FORM_DATA_VALUE))
                     .body(resource);
         } catch (IOException e) {
-            logger.error("Failed to read the downloaded file: " + fileName + ", Exception: ", e);
+            logger.error("Failed to read the downloaded file: {}, Exception: ", fileName, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         } finally {
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
+                // Ignore failure to delete the temporary downloaded file
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
         }
     }
 
@@ -610,7 +627,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             cassandraOperation.updateRecord(Constants.KEYSPACE_SUNBIRD, Constants.TABLE_ORG_DESIGNATION_MAPPING_BULK_UPLOAD,
                     fieldsToBeUpdated, compositeKeys);
         } catch (Exception e) {
-            logger.error(String.format("Error in Updating  Bulk Upload Status in Cassandra %s", e.getMessage()), e);
+            logger.error("Error in Updating  Bulk Upload Status in Cassandra {}", e.getMessage(), e);
         }
     }
 
@@ -665,13 +682,11 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                     for (int colIndex = 0; colIndex < 1; colIndex++) { // Only check the first columns
                         Cell cell = nextRow.getCell(colIndex);
 
-                        if (cell != null) {
-                            // Check if the cell is not blank or doesn't contain an empty string
-                            if (!(cell.getCellType() == CellType.BLANK ||
-                                    (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
-                                allColumnsEmpty = false;
-                                break; // Stop checking further if any cell has data
-                            }
+                        // Check if the cell is not blank or doesn't contain an empty string
+                        if (cell != null && !(cell.getCellType() == CellType.BLANK ||
+                                (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
+                            allColumnsEmpty = false;
+                            break; // Stop checking further if any cell has data
                         }
                     }
                     if (allColumnsEmpty) continue;
@@ -700,23 +715,21 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                     for (int colIndex = 0; colIndex < 1; colIndex++) { // Only check the first 4 columns
                         Cell cell = nextRow.getCell(colIndex);
 
-                        if (cell != null) {
-                            // Check if the cell is not blank or doesn't contain an empty string
-                            if (!(cell.getCellType() == CellType.BLANK ||
-                                    (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
-                                allColumnsEmpty = false;
-                                break; // Stop checking further if any cell has data
-                            }
+                        // Check if the cell is not blank or doesn't contain an empty string
+                        if (cell != null && !(cell.getCellType() == CellType.BLANK ||
+                                (cell.getCellType() == CellType.STRING && cell.getStringCellValue().trim().isEmpty()))) {
+                            allColumnsEmpty = false;
+                            break; // Stop checking further if any cell has data
                         }
                     }
                     if (allColumnsEmpty) continue;
-                    logger.info("CompetencyDesignationMapping:: Record " + count++);
+                    logger.info("CompetencyDesignationMapping:: Record {}", count++);
                     Map<String, Object> orgFrameworkObject = null;
                     if (CollectionUtils.isNotEmpty(getAllDesignationForOrg)) {
                         orgFrameworkObject = getAllDesignationForOrg.stream().filter(n -> ((String) (n.get("code")))
                                 .equalsIgnoreCase(Constants.ORG)).findFirst().orElse(null);
                         if (MapUtils.isNotEmpty(orgFrameworkObject)) {
-                            orgFrameworkTerms = (List<Map<String, Object>>) orgFrameworkObject.get("terms");
+                            orgFrameworkTerms = (List<Map<String, Object>>) orgFrameworkObject.get(TERMS);
                         }
                     }
 
@@ -732,13 +745,13 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                     String associationIdentifier = "";
                     designationMappingInfoMap.put(Constants.USER, userInfoMap);
                     if (nextRow.getCell(0) == null || nextRow.getCell(0).getCellType() == CellType.BLANK) {
-                        errList.add("Designation");
+                        errList.add(DESIGNATION_HEADER);
                     } else {
                         if (nextRow.getCell(0).getCellType() == CellType.STRING) {
                             String designation = nextRow.getCell(0).getStringCellValue().trim();
-                            logger.info("Bulk upload desingation: "  + designation);
+                            logger.info("Bulk upload desingation: {}", designation);
                             if (CollectionUtils.isNotEmpty(orgDesignation) && orgDesignation.contains(designation)) {
-                                logger.info("The orgDesignation size: " + orgDesignation.size());
+                                logger.info("The orgDesignation size: {}", orgDesignation.size());
                                 if (CollectionUtils.isNotEmpty(orgFrameworkTerms)) {
                                     List<Map<String, Object>> associations = (List<Map<String, Object>>) orgFrameworkTerms.get(0).get(Constants.ASSOCIATIONS);
                                     if (CollectionUtils.isEmpty(associations)) { // For the first association Object addition
@@ -746,7 +759,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                                         if (MapUtils.isNotEmpty(designationObject)) {
                                             associationIdentifier = (String) designationObject.get(Constants.IDENTIFIER);
                                         } else {
-                                            logger.error("Issue while adding the designation for org: " + designation + "for org: " + frameworkId);
+                                            logger.error("Issue while adding the designation for org: {}for org: {}", designation, frameworkId);
                                             invalidErrList.add("Issue while adding the designation for org");
                                         }
                                     } else {
@@ -758,7 +771,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                                             if (MapUtils.isNotEmpty(designationObject)) {
                                                 associationIdentifier = (String) designationObject.get(Constants.IDENTIFIER);
                                             } else {
-                                                logger.error("Issue while adding the designation for org: " + designation + "for org: " + frameworkId + " association is present");
+                                                logger.error("Issue while adding the designation for org: {}for org: {} association is present", designation, frameworkId);
                                                 invalidErrList.add("Issue while adding the designation for org");
                                             }
                                         }
@@ -831,8 +844,8 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                         }
                     }
                     duration = System.currentTimeMillis() - startTime;
-                    logger.info("OrgDesignationMappingService:: Record Completed. Time taken: "
-                            + duration + " milli-seconds");
+                    logger.info("OrgDesignationMappingService:: Record Completed. Time taken: {}{}",
+                            duration, MILLI_SECONDS);
                     if (progressUpdateThresholdValue >= serverProperties.getBulkUploadThresholdValue()) {
                         updateOrgCompetencyDesignationMappingBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                                 Constants.STATUS_IN_PROGRESS_UPPERCASE, totalNumberOfRecordInSheet, noOfSuccessfulRecords, failedRecordsCount);
@@ -860,7 +873,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                         nodeIdMap.put(Constants.IDENTIFIER, association);
                         createDesignationObject.add(nodeIdMap);
                     }
-                    logger.info("The associated size need to be updated: " + associationsList.size());
+                    logger.info("The associated size need to be updated: {}", associationsList.size());
                     String orgId = inputDataMap.get(Constants.ROOT_ORG_ID);
                     addAssociationAndPublish(frameworkId, createDesignationObject, errList, orgId, code);
                     if (CollectionUtils.isNotEmpty(errList)) {
@@ -900,7 +913,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             updateOrgCompetencyDesignationMappingBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                     status, totalNumberOfRecordInSheet, noOfSuccessfulRecords, failedRecordsCount);
         } catch (Exception e) {
-            logger.error(String.format("Error in Process Bulk Upload %s", e.getMessage()), e);
+            logger.error("Error in Process Bulk Upload {}", e.getMessage(), e);
             updateOrgCompetencyDesignationMappingBulkUploadStatus(inputDataMap.get(Constants.ROOT_ORG_ID), inputDataMap.get(Constants.IDENTIFIER),
                     Constants.FAILED_UPPERCASE, 0, 0, 0);
         } finally {
@@ -908,8 +921,13 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 wb.close();
             if (fis != null)
                 fis.close();
-            if (file != null)
-                file.delete();
+            if (file != null) {
+                try {
+                    Files.delete(file.toPath());
+                } catch (IOException e) {
+                    logger.warn("Failed to delete file: {}", file.getAbsolutePath(), e);
+                }
+            }
         }
     }
 
@@ -938,7 +956,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 Map<String, Object> termCreateRespDesignation = createTermFrameworkObjectForDesignation(frameworkId, designationMappingInfoMap);
                 if (MapUtils.isNotEmpty(termCreateRespDesignation)) {
                     associationsIdentifierList.addAll((List<String>) termCreateRespDesignation.get("node_id"));
-                    logger.info("The NodeId for term create is: " + associationsIdentifierList.size());
+                    logger.info("The NodeId for term create is: {}", associationsIdentifierList.size());
                 }
             } else {
                 associationsIdentifierList.add(associationsIdentifier);
@@ -962,8 +980,8 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
         fileOut.close();
         SBApiResponse uploadResponse = storageService.uploadFile(file, serverProperties.getOrgDesignationBulkUploadContainerName(), serverProperties.getCloudContainerName());
         if (!HttpStatus.OK.equals(uploadResponse.getResponseCode())) {
-            logger.info(String.format("Failed to upload file. Error: %s",
-                    uploadResponse.getParams().getErrmsg()));
+            logger.info("Failed to upload file. Error: {}",
+                    uploadResponse.getParams().getErrmsg());
             return Constants.FAILED_UPPERCASE;
         }
         return Constants.SUCCESSFUL_UPPERCASE;
@@ -1051,10 +1069,11 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
         if (termResponse != null
                 && Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
             logger.info("Created framework Term successfully");
-            Map<String, Object> result = (Map<String, Object>) termResponse.get(Constants.RESULT);
-            return result;
+            return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to create the competencyTheme object: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to create the competencyTheme object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1070,10 +1089,11 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
         if (termResponse != null
                 && Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
             logger.info("Updated framework Term successfully");
-            Map<String, Object> result = (Map<String, Object>) termResponse.get(Constants.RESULT);
-            return result;
+            return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to update the framework object: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to update the framework object: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1089,11 +1109,12 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 "", headers);
         if (termResponse != null
                 && Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
-            logger.info("Published Framework : " + frameworkId);
-            Map<String, Object> result = (Map<String, Object>) termResponse.get(Constants.RESULT);
-            return result;
+            logger.info("Published Framework : {}", frameworkId);
+            return (Map<String, Object>) termResponse.get(Constants.RESULT);
         } else {
-            logger.error("Failed to publish the framework: " + objectMapper.writeValueAsString(createReq));
+            if (logger.isErrorEnabled()) {
+                logger.error("Failed to publish the framework: {}", objectMapper.writeValueAsString(createReq));
+            }
         }
         return null;
     }
@@ -1127,7 +1148,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
             if (MapUtils.isNotEmpty(frameworkAssociationUpdateForOrg)) {
                 Map<String, Object> result = publishFramework(frameworkId, new HashMap<>(), orgId);
                 if (MapUtils.isNotEmpty(result)) {
-                    logger.info("Publish is Success for frameworkId: " + frameworkId);
+                    logger.info("Publish is Success for frameworkId: {}", frameworkId);
                 } else {
                     errList.add("Issue while publish the framework.");
                 }
@@ -1156,19 +1177,18 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                             inputDataMap.get(Constants.IDENTIFIER), Constants.FAILED_UPPERCASE, 0, 0, 0);
                 }
             } else {
-                logger.error(String.format("Error in the Kafka Message Received : %s", errList));
+                logger.error("Error in the Kafka Message Received : {}", errList);
             }
         } catch (Exception e) {
-            logger.error(String.format("Error in the scheduler to update the record %s", e.getMessage()),
-                    e);
+            logger.error("Error in the scheduler to update the record {}", e.getMessage(), e);
         }
         duration = System.currentTimeMillis() - startTime;
-        logger.info("UpdateDBStatusAtShutDown:: initiateProcess: Completed. Time taken: "
-                + duration + " milli-seconds");
+        logger.info("UpdateDBStatusAtShutDown:: initiateProcess: Completed. Time taken: {}{}",
+                duration, MILLI_SECONDS);
     }
 
     private boolean isFileExistForProcessingForMDO(String mdoId) {
-        Map<String, Object> bulkUploadPrimaryKey = new HashMap<String, Object>();
+        Map<String, Object> bulkUploadPrimaryKey = new HashMap<>();
         bulkUploadPrimaryKey.put(Constants.ROOT_ORG_ID, mdoId);
         List<String> fields = Arrays.asList(Constants.ROOT_ORG_ID, Constants.IDENTIFIER, Constants.STATUS);
 

@@ -2,7 +2,6 @@ package org.sunbird.searchby.controller;
 
 import java.util.Map;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -18,8 +17,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 @RestController
 @RequestMapping("/masterData/v2")
 public class MasterDataControllerV2 {
-    @Autowired
-    private MasterDataServiceImpl masterDataService;
+    private final MasterDataServiceImpl masterDataService;
+
+    public MasterDataControllerV2(MasterDataServiceImpl masterDataService) {
+        this.masterDataService = masterDataService;
+    }
 
     @GetMapping("/deptPosition")
     public ResponseEntity<?> getDeptPositionsList(@RequestHeader(Constants.X_AUTH_USER_ORG_ID) String userOrgId) {

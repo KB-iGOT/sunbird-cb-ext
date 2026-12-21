@@ -1,6 +1,5 @@
 package org.sunbird.customselfregistration.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,8 +17,11 @@ import java.util.Map;
 @RestController
 public class CustomSelfRegistrationController {
 
-    @Autowired
-    CustomSelfRegistrationService customSelfRegistrationService;
+    private final CustomSelfRegistrationService customSelfRegistrationService;
+
+    public CustomSelfRegistrationController(CustomSelfRegistrationService customSelfRegistrationService) {
+        this.customSelfRegistrationService = customSelfRegistrationService;
+    }
 
     @PostMapping(value = "/getSelfRegistrationQRPdf", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<SBApiResponse> getBatchSessionQRPdf(@RequestHeader("x-authenticated-user-token") String authUserToken, @Valid @RequestBody Map<String, Object> requestBody) {

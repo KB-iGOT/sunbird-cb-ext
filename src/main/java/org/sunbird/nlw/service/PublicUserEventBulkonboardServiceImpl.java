@@ -5,7 +5,6 @@ import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -38,20 +37,25 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
 
     private Logger logger = LoggerFactory.getLogger(UserBulkUploadService.class);
 
-    @Autowired
     StorageServiceImpl storageService;
 
-    @Autowired
     CbExtServerProperties serverConfig;
 
-    @Autowired
     Producer kafkaProducer;
 
-    @Autowired
     CassandraOperation cassandraOperation;
 
-    @Autowired
     AccessTokenValidator accessTokenValidator;
+
+    public PublicUserEventBulkonboardServiceImpl(StorageServiceImpl storageService,
+            CbExtServerProperties serverConfig, Producer kafkaProducer, CassandraOperation cassandraOperation,
+            AccessTokenValidator accessTokenValidator) {
+        this.storageService = storageService;
+        this.serverConfig = serverConfig;
+        this.kafkaProducer = kafkaProducer;
+        this.cassandraOperation = cassandraOperation;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @Override
     public SBApiResponse bulkOnboard(MultipartFile mFile, String eventId, String batchId, String publicCert, String reissue) {
@@ -111,7 +115,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
             response.getResult().putAll(uploadedFile);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to process event user bulk onboard request. Error: ", e.getMessage()));
+                    String.format("Failed to process event user bulk onboard request. Error: %s", e.getMessage()));
         }
         return response;
     }
@@ -123,7 +127,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
     }
 
     private boolean isFileExistForProcessing(String eventId) {
-        Map<String, Object> bulkUplaodPrimaryKey = new HashMap<String, Object>();
+        Map<String, Object> bulkUplaodPrimaryKey = new HashMap<>();
         bulkUplaodPrimaryKey.put(Constants.PUBLIC_CONTEXT_ID, eventId);
         List<String> fields = Arrays.asList(Constants.PUBLIC_CONTEXT_ID, Constants.IDENTIFIER, Constants.STATUS);
 
@@ -221,7 +225,7 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
             response.getResult().put(Constants.COUNT, bulkUploadList != null ? bulkUploadList.size() : 0);
         } catch (Exception e) {
             setErrorData(response,
-                    String.format("Failed to get user event bulk onboard request status. Error: ", e.getMessage()));
+                    String.format("Failed to get user event bulk onboard request status. Error: %s", e.getMessage()));
         }
         return response;
     }
@@ -246,10 +250,19 @@ public class PublicUserEventBulkonboardServiceImpl implements PublicUserEventBul
             try {
                 File file = new File(Constants.LOCAL_BASE_PATH + fileName);
                 if (file.exists()) {
-                    file.delete();
+                    deleteQuietly(file);
                 }
             } catch (Exception e1) {
+                // Ignore failure to delete the temporary downloaded file
             }
+        }
+    }
+
+    private void deleteQuietly(File file) {
+        try {
+            Files.delete(file.toPath());
+        } catch (IOException e) {
+            logger.warn("Failed to delete file: {}", file.getAbsolutePath());
         }
     }
 

@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.ObjectUtils;
@@ -39,26 +38,32 @@ public class AssessmentServiceImpl implements AssessmentService {
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 	private ObjectMapper mapper = new ObjectMapper();
 
-	@Autowired
-	AssessmentRepository repository;
+	
+private final AssessmentRepository repository;
+private final ContentService contentService;
+private final UserUtilityService userUtilService;
+private final AssessmentUtilService assessUtilServ;
+private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+private final CbExtServerProperties extServerProperties;
+private final RedisCacheMgr redisCacheMgr;
 
-	@Autowired
-	ContentService contentService;
+public AssessmentServiceImpl(
+        AssessmentRepository repository,
+        ContentService contentService,
+        UserUtilityService userUtilService,
+        AssessmentUtilService assessUtilServ,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties extServerProperties,
+        RedisCacheMgr redisCacheMgr) {
 
-	@Autowired
-	UserUtilityService userUtilService;
-
-	@Autowired
-	AssessmentUtilService assessUtilServ;
-
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-	@Autowired
-	CbExtServerProperties extServerProperties;
-
-	@Autowired
-	RedisCacheMgr redisCacheMgr;
+    this.repository = repository;
+    this.contentService = contentService;
+    this.userUtilService = userUtilService;
+    this.assessUtilServ = assessUtilServ;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.extServerProperties = extServerProperties;
+    this.redisCacheMgr = redisCacheMgr;
+}
 
 	@Override
 	public Map<String, Object> submitAssessment(String rootOrg, AssessmentSubmissionDTO data, String userId)

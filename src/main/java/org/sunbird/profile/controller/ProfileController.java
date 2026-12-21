@@ -1,15 +1,11 @@
 package org.sunbird.profile.controller;
 
-import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
-import java.util.HashMap;
 import java.util.Map;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -23,17 +19,20 @@ import org.springframework.web.multipart.MultipartFile;
 import org.sunbird.common.model.SBApiResponse;
 import org.sunbird.common.util.Constants;
 import org.sunbird.profile.service.ProfileService;
-import org.sunbird.profile.service.UserBulkUploadService;
-
-import javax.swing.plaf.PanelUI;
 
 @RestController
 public class ProfileController {
 
-	@Autowired
-	private ProfileService profileService;
+	private static final String UTF_8 = "UTF-8";
+	private static final String BULKUPLOAD_CHANNEL_ORGID_LOG = "bulkupload channel name:{},OrgId:{}";
+
+	private final ProfileService profileService;
 
 	private Logger log = LoggerFactory.getLogger(getClass().getName());
+
+	public ProfileController(ProfileService profileService) {
+		this.profileService = profileService;
+	}
 
 	@PostMapping("/user/patch")
 	public ResponseEntity<?> profileUpdate(
@@ -110,9 +109,11 @@ public class ProfileController {
 			@RequestHeader(Constants.X_AUTH_USER_CHANNEL) String channel,
 			@RequestHeader(Constants.X_AUTH_USER_ID) String userId,
             @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) throws UnsupportedEncodingException {
-		log.info(String.format("bulkupload channel name:%s,OrgId:%s",
-				URLDecoder.decode(channel, "UTF-8"), rootOrgId));
-		SBApiResponse uploadResponse = profileService.bulkUpload(multipartFile, rootOrgId, URLDecoder.decode(channel, "UTF-8"), userId, userAuthToken);
+		if (log.isInfoEnabled()) {
+			log.info(BULKUPLOAD_CHANNEL_ORGID_LOG,
+					URLDecoder.decode(channel, UTF_8), rootOrgId);
+		}
+		SBApiResponse uploadResponse = profileService.bulkUpload(multipartFile, rootOrgId, URLDecoder.decode(channel, UTF_8), userId, userAuthToken);
 		return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
 	}
 
@@ -178,9 +179,11 @@ public class ProfileController {
 										@RequestHeader(Constants.X_AUTH_USER_CHANNEL) String channel,
 										@RequestHeader(Constants.X_AUTH_USER_ID) String userId,
 										@RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken) throws UnsupportedEncodingException {
-		log.info(String.format("bulkupload channel name:%s,OrgId:%s",
-				URLDecoder.decode(channel, "UTF-8"), rootOrgId));
-		SBApiResponse uploadResponse = profileService.bulkUploadV2(multipartFile, rootOrgId, URLDecoder.decode(channel, "UTF-8"), userId, userAuthToken);
+		if (log.isInfoEnabled()) {
+			log.info(BULKUPLOAD_CHANNEL_ORGID_LOG,
+					URLDecoder.decode(channel, UTF_8), rootOrgId);
+		}
+		SBApiResponse uploadResponse = profileService.bulkUploadV2(multipartFile, rootOrgId, URLDecoder.decode(channel, UTF_8), userId, userAuthToken);
 		return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
 	}
 
@@ -208,8 +211,10 @@ public class ProfileController {
                                                     @RequestHeader(Constants.X_AUTH_TOKEN) String userAuthToken,
                                                     @RequestParam(Constants.ORG_ID) String childOrgId,
                                                     @RequestParam(Constants.CHANNEL) String childChannel) throws UnsupportedEncodingException {
-        log.info(String.format("bulkupload channel name:%s,OrgId:%s", URLDecoder.decode(childChannel, "UTF-8"), rootOrgId));
-        SBApiResponse uploadResponse = profileService.bulkUploadBySuperAdmin(multipartFile, rootOrgId, userId, userAuthToken, childOrgId, URLDecoder.decode(childChannel, "UTF-8"));
+        if (log.isInfoEnabled()) {
+            log.info(BULKUPLOAD_CHANNEL_ORGID_LOG, URLDecoder.decode(childChannel, UTF_8), rootOrgId);
+        }
+        SBApiResponse uploadResponse = profileService.bulkUploadBySuperAdmin(multipartFile, rootOrgId, userId, userAuthToken, childOrgId, URLDecoder.decode(childChannel, UTF_8));
         return new ResponseEntity<>(uploadResponse, uploadResponse.getResponseCode());
     }
 

@@ -1,6 +1,5 @@
 package org.sunbird.workallocation.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,8 +15,11 @@ import java.io.IOException;
 @RequestMapping("/v2/workallocation")
 public class AllocationControllerV2 {
 
-    @Autowired
-    private AllocationServiceV2 allocationServiceV2;
+    private final AllocationServiceV2 allocationServiceV2;
+
+    public AllocationControllerV2(AllocationServiceV2 allocationServiceV2) {
+        this.allocationServiceV2 = allocationServiceV2;
+    }
 
     @PostMapping("/add")
     public ResponseEntity<Response> addWorkAllocation(@RequestHeader("x-authenticated-user-token") String authUserToken,

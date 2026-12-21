@@ -3,7 +3,6 @@ package org.sunbird.user.util.notificationUtill;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -30,8 +29,11 @@ public class NotificationTriggerService {
 
     static final RestTemplate restTemplate = new RestTemplate();
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
+
+    public NotificationTriggerService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+    }
 
     public void sendNotification(
             String subCategory,

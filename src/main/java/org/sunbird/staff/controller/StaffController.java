@@ -2,7 +2,6 @@ package org.sunbird.staff.controller;
 
 import javax.validation.Valid;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,8 +19,11 @@ import org.sunbird.staff.service.StaffService;
 @RestController
 public class StaffController {
 
-	@Autowired
-	StaffService staffService;
+	final StaffService staffService;
+
+	public StaffController(StaffService staffService) {
+		this.staffService = staffService;
+	}
 
 	@PostMapping("/staff/position")
 	public ResponseEntity<?> createStaffDetails(@RequestHeader("x-authenticated-userid") String userId,

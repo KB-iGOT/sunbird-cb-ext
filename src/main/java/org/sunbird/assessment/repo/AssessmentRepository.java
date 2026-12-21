@@ -6,8 +6,6 @@ import java.util.List;
 import java.util.Map;
 
 import org.sunbird.assessment.dto.AssessmentSubmissionDTO;
-import org.sunbird.common.model.SBApiResponse;
-import org.sunbird.common.util.Constants;
 import org.sunbird.cqfassessment.model.CQFAssessmentModel;
 
 public interface AssessmentRepository {

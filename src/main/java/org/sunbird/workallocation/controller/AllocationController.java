@@ -1,6 +1,5 @@
 package org.sunbird.workallocation.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -22,8 +21,11 @@ import org.sunbird.workallocation.service.AllocationService;
 @RequestMapping("/v1/workallocation")
 public class AllocationController {
 
-	@Autowired
-	private AllocationService allocationService;
+	private final AllocationService allocationService;
+
+	public AllocationController(AllocationService allocationService) {
+		this.allocationService = allocationService;
+	}
 
 	@PostMapping("/add")
 	public ResponseEntity<Response> add(@RequestHeader("Authorization") String authUserToken,
@@ -56,6 +58,7 @@ public class AllocationController {
 		try {
 			out = allocationService.getWaPdf(userId, waId);
 		} catch (Exception e) {
+			// intentionally ignored; a null "out" below triggers the failure response
 		}
 
 		if (out == null) {
@@ -66,8 +69,6 @@ public class AllocationController {
 		headers.setContentType(MediaType.APPLICATION_PDF);
 		headers.add("Content-Disposition", "inline; filename=wa_report.pdf");
 
-		ResponseEntity<?> response = new ResponseEntity<>(out, headers, HttpStatus.OK);
-
-		return response;
+		return new ResponseEntity<>(out, headers, HttpStatus.OK);
 	}
 }

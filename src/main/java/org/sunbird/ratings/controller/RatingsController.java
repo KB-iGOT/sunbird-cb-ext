@@ -4,7 +4,6 @@ import java.util.Map;
 
 import javax.validation.Valid;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.common.model.SBApiResponse;
@@ -16,8 +15,11 @@ import org.sunbird.ratings.service.RatingService;
 @RestController
 public class RatingsController {
 
-    @Autowired
     RatingService ratingService;
+
+    public RatingsController(RatingService ratingService) {
+        this.ratingService = ratingService;
+    }
 
     // ----------------- Public APIs --------------------
 

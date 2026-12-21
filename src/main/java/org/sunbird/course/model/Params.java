@@ -1,7 +1,6 @@
 package org.sunbird.course.model;
 
 
-import javax.annotation.Generated;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
@@ -9,6 +8,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonPropertyOrder({ "resmsgid", "msgid", "status", "err", "errmsg" })
 public class Params {
+
+	private static final String NULL_STRING = "<null>";
 
 	@JsonProperty("resmsgid")
 	private String resmsgid;
@@ -78,23 +79,23 @@ public class Params {
 				.append('[');
 		sb.append("resmsgid");
 		sb.append('=');
-		sb.append(((this.resmsgid == null) ? "<null>" : this.resmsgid));
+		sb.append(((this.resmsgid == null) ? NULL_STRING : this.resmsgid));
 		sb.append(',');
 		sb.append("msgid");
 		sb.append('=');
-		sb.append(((this.msgid == null) ? "<null>" : this.msgid));
+		sb.append(((this.msgid == null) ? NULL_STRING : this.msgid));
 		sb.append(',');
 		sb.append("status");
 		sb.append('=');
-		sb.append(((this.status == null) ? "<null>" : this.status));
+		sb.append(((this.status == null) ? NULL_STRING : this.status));
 		sb.append(',');
 		sb.append("err");
 		sb.append('=');
-		sb.append(((this.err == null) ? "<null>" : this.err));
+		sb.append(((this.err == null) ? NULL_STRING : this.err));
 		sb.append(',');
 		sb.append("errmsg");
 		sb.append('=');
-		sb.append(((this.errmsg == null) ? "<null>" : this.errmsg));
+		sb.append(((this.errmsg == null) ? NULL_STRING : this.errmsg));
 		sb.append(',');
 		if (sb.charAt((sb.length() - 1)) == ',') {
 			sb.setCharAt((sb.length() - 1), ']');

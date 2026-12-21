@@ -1,7 +1,5 @@
 package org.sunbird.calendar.service;
 
-import org.sunbird.user.registration.model.UserRegistration;
-
 import java.util.Map;
 
 public interface EventUtilityService {

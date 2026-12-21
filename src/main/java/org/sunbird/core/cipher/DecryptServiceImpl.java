@@ -7,7 +7,6 @@ import javax.crypto.Cipher;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.sunbird.common.util.Constants;
@@ -23,8 +22,11 @@ public class DecryptServiceImpl {
 	private Cipher decryptCipher;
 	private Cipher encryptCipher;
 
-	@Autowired
-	private SecretKeySpec secretKeySpec;
+	private final SecretKeySpec secretKeySpec;
+
+	public DecryptServiceImpl(SecretKeySpec secretKeySpec) {
+		this.secretKeySpec = secretKeySpec;
+	}
 
 	@Value("${user.report.store.path}")
 	private String userStorePath;

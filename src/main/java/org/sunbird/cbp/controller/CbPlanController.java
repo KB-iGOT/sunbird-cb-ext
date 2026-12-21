@@ -1,6 +1,4 @@
 package org.sunbird.cbp.controller;
-
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.sunbird.cbp.service.CbPlanService;
@@ -14,8 +12,13 @@ import java.util.List;
 @RequestMapping("cbplan")
 public class CbPlanController {
 
-    @Autowired
-    private CbPlanService cbPlanService;
+    
+    private final CbPlanService cbPlanService;
+
+    public CbPlanController(CbPlanService cbPlanService) {
+
+           this.cbPlanService = cbPlanService;
+    }
 
     @PostMapping("/v1/create")
     public ResponseEntity<SBApiResponse> createCbPlan(

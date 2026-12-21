@@ -11,8 +11,6 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
 import org.apache.kafka.common.KafkaException;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -55,30 +53,36 @@ public class RatingServiceImpl implements RatingService {
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
     private ValidationBody validationBody;
 
-    @Autowired
-    CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
 
-    @Autowired
-    ContentService contentService;
+    private final ContentService contentService;
 
-    @Autowired
-    OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-    @Autowired
-    CbExtServerProperties serverConfig;
+    private final CbExtServerProperties serverConfig;
 
-    @Autowired
-    RedisCacheMgr redisCacheMgr;
+    private final RedisCacheMgr redisCacheMgr;
 
-    @Autowired
-    UserUtilityService userUtilityService;
+    private final UserUtilityService userUtilityService;
 
-    @Autowired
-    AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
+
+    public RatingServiceImpl(CassandraOperation cassandraOperation, Producer kafkaProducer,
+            ContentService contentService, OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+            CbExtServerProperties serverConfig, RedisCacheMgr redisCacheMgr, UserUtilityService userUtilityService,
+            AccessTokenValidator accessTokenValidator) {
+        this.cassandraOperation = cassandraOperation;
+        this.kafkaProducer = kafkaProducer;
+        this.contentService = contentService;
+        this.outboundRequestHandlerService = outboundRequestHandlerService;
+        this.serverConfig = serverConfig;
+        this.redisCacheMgr = redisCacheMgr;
+        this.userUtilityService = userUtilityService;
+        this.accessTokenValidator = accessTokenValidator;
+    }
 
     @Override
     public SBApiResponse getRatings(String activityId, String activityType, String userId,String authToken) {
@@ -88,15 +92,15 @@ public class RatingServiceImpl implements RatingService {
         if(StringUtils.isBlank(userIdFromToken)){
             return  response;
         }
-        userId = userIdFromToken;
+        String effectiveUserId = userIdFromToken;
         try {
             validationBody = new ValidationBody();
             validationBody.setActivityId(activityId);
             validationBody.setActivityType(activityType);
-            validationBody.setUserId(userId);
+            validationBody.setUserId(effectiveUserId);
             validateRatingsInfo(validationBody, "getRating");
 
-            String cacheKey = userId + "_" + activityId + Constants.RATING_SUFFIX_KEY;
+            String cacheKey = effectiveUserId + "_" + activityId + Constants.RATING_SUFFIX_KEY;
             String redisCache = redisCacheMgr.getCache(cacheKey);
             if (StringUtils.isNotBlank(redisCache)) {
                 RatingModelInfo ratingModelInfo = mapper.readValue(redisCache, RatingModelInfo.class);
@@ -109,7 +113,7 @@ public class RatingServiceImpl implements RatingService {
             Map<String, Object> request = new HashMap<>();
             request.put(Constants.ACTIVITY_ID, activityId);
             request.put(Constants.ACTIVITY_TYPE, activityType);
-            request.put(Constants.RATINGS_USER_ID, userId);
+            request.put(Constants.RATINGS_USER_ID, effectiveUserId);
             List<Map<String, Object>> existingDataList = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                     Constants.KEYSPACE_SUNBIRD,
                     Constants.TABLE_RATINGS, request, null);
@@ -160,7 +164,7 @@ public class RatingServiceImpl implements RatingService {
             validationBody = new ValidationBody();
             validationBody.setActivityId(activityId);
             validationBody.setActivityType(activityType);
-            List<SummaryModel.latestReviews> latest50Reviews = new ArrayList<>();
+            List<SummaryModel.LatestReviews> latest50Reviews = new ArrayList<>();
             validateRatingsInfo(validationBody, "getSummary");
 
             Map<String, Object> request = new HashMap<>();
@@ -196,12 +200,12 @@ public class RatingServiceImpl implements RatingService {
                             Constants.TABLE_USER, userRequest, fields, Constants.ID);
 
                     for (String user : userList) {
-                        final ObjectMapper mapper = new ObjectMapper();
-                        final UserModel userModel = mapper.convertValue(existingUserList.get(user), UserModel.class);
-                        final SummaryNodeModel summaryNodeModel = mapper.convertValue(reviewMap.get(user), SummaryNodeModel.class);
+                        final ObjectMapper localMapper = new ObjectMapper();
+                        final UserModel userModel = localMapper.convertValue(existingUserList.get(user), UserModel.class);
+                        final SummaryNodeModel summaryNodeModel = localMapper.convertValue(reviewMap.get(user), SummaryNodeModel.class);
                         Long updatedTime = ((UUID.fromString(summaryNodeModel.getDate()).timestamp() - 0x01b21dd213814000L)) / 10000L;
 
-                        latest50Reviews.add(new SummaryModel.latestReviews(Constants.REVIEW,
+                        latest50Reviews.add(new SummaryModel.LatestReviews(Constants.REVIEW,
                                 userModel.getId(),
                                 new Timestamp(updatedTime),
                                 summaryNodeModel.getRating().floatValue(),
@@ -540,9 +544,9 @@ public class RatingServiceImpl implements RatingService {
                         Constants.TABLE_USER, userRequest, fields, Constants.ID);
 
                 for (String user : listOfUserId) {
-                    final ObjectMapper mapper = new ObjectMapper();
-                    final UserModel userModel = mapper.convertValue(existingUserList.get(user), UserModel.class);
-                    final LookupDataModel lookupModel = mapper.convertValue(existingDataList.get(user), LookupDataModel.class);
+                    final ObjectMapper localMapper = new ObjectMapper();
+                    final UserModel userModel = localMapper.convertValue(existingUserList.get(user), UserModel.class);
+                    final LookupDataModel lookupModel = localMapper.convertValue(existingDataList.get(user), LookupDataModel.class);
                     Long updatedTime= ((UUID.fromString(lookupModel.getUpdatedOn()).timestamp() - 0x01b21dd213814000L) )/ 10000L;
                     listOfLookupResponse.add(new LookupResponse(lookupModel.getActivityId(),
                             lookupModel.getReview(),
@@ -604,10 +608,8 @@ public class RatingServiceImpl implements RatingService {
                     || validationBody.getRequestRating().getRating() > 5) {
                 errObjList.add(ResponseMessage.Message.INVALID_INPUT + ResponseMessage.Message.INVALID_RATING);
             }
-            if (validationBody.getRequestRating().getReview()!=null){
-                    if(!Pattern.matches("^[-A-Za-z0-9.!;_?@&\n\"\", ]++$", validationBody.getRequestRating().getReview())) {
+            if (validationBody.getRequestRating().getReview()!=null && !Pattern.matches("^[-A-Za-z0-9.!;_?@&\n\", ]++$", validationBody.getRequestRating().getReview())) {
                 errObjList.add(ResponseMessage.Message.INVALID_REVIEW);
-            }
             }
             if (StringUtils.isEmpty(validationBody.getRequestRating().getUserId())) {
                 errObjList.add(ResponseMessage.Message.INVALID_USER);
@@ -655,7 +657,7 @@ public class RatingServiceImpl implements RatingService {
 
     public SBApiResponse readRatings(Map<String, Object> request) {
         SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_RATINGS_READ);
-        String errMsg = "";
+        String errMsg;
         String activityId = "";
         try {
             errMsg = validateRequest(request);
@@ -665,7 +667,7 @@ public class RatingServiceImpl implements RatingService {
             }
 
             Map<String, Object> requestBody = (Map<String, Object>) request.get(Constants.REQUEST);
-            Map<String, Object> compositeKey = new HashMap<String, Object>();
+            Map<String, Object> compositeKey = new HashMap<>();
 
             activityId = (String) requestBody.get(Constants.ACTIVITY_ID);
             compositeKey.put(Constants.ACTIVITY_ID, activityId);
@@ -696,7 +698,6 @@ public class RatingServiceImpl implements RatingService {
                 response.put(Constants.CONTENT, existingDataList);
             }
         } catch (Exception e) {
-            errMsg = String.format("Failed to read rating for %s Course. Exception: %s", activityId, e.getMessage());
             logger.error("karmaPointsUnifiedEventTopic", e);
         }
         return response;
@@ -710,7 +711,7 @@ public class RatingServiceImpl implements RatingService {
             return strBuilder.toString();
         }
 
-        List<String> missingAttrib = new ArrayList<String>();
+        List<String> missingAttrib = new ArrayList<>();
         if (!requestBody.containsKey(Constants.ACTIVITY_ID)) {
             missingAttrib.add(Constants.ACTIVITY_ID);
         }
@@ -722,7 +723,7 @@ public class RatingServiceImpl implements RatingService {
             missingAttrib.add(Constants.USER_ID);
         }
 
-        if (missingAttrib.size() > 0) {
+        if (!missingAttrib.isEmpty()) {
             strBuilder.append("The following parameter(s) are missing. Missing params - [")
                     .append(missingAttrib.toString()).append("]");
         }
@@ -813,7 +814,7 @@ public class RatingServiceImpl implements RatingService {
             List<String> fields = Arrays.asList(Constants.VERSION_KEY, Constants.IDENTIFIER, Constants.ADDITIONAL_TAGS);
             List<String> contentListIds = new ArrayList<>();
             if(contentDataList != null) {
-                contentListIds = contentDataList.stream().map(map -> (String) map.get(Constants.IDENTIFIER)).filter(value -> value != null).collect(Collectors.toList());
+                contentListIds = contentDataList.stream().map(map -> (String) map.get(Constants.IDENTIFIER)).filter(Objects::nonNull).collect(Collectors.toList());
             }
             for (String contentId : latestCourseList) {
                 if (!contentListIds.contains(contentId)) {
@@ -934,7 +935,7 @@ public class RatingServiceImpl implements RatingService {
             }
             if (isRemove) {
 
-                if (additionalTags.size() == 0)
+                if (additionalTags.isEmpty())
                     return false;
                 additionalTags.remove(tag);
             } else {
@@ -951,11 +952,7 @@ public class RatingServiceImpl implements RatingService {
             updateContent.put(Constants.REQUEST, contentRequest);
             Map<String, Object> updateReadData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPatch(serverConfig.getLearningServiceBaseUrl()
                     + serverConfig.getSystemUpdateAPI() + contentId, updateContent, ProjectUtil.getDefaultHeaders());
-            if (Constants.OK.equalsIgnoreCase((String) updateReadData.get(Constants.RESPONSE_CODE))) {
-                return true;
-            } else {
-                return false;
-            }
+            return Constants.OK.equalsIgnoreCase((String) updateReadData.get(Constants.RESPONSE_CODE));
         } catch (Exception e) {
             logger.error(e);
             return false;

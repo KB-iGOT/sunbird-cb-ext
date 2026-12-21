@@ -1,6 +1,5 @@
 package org.sunbird.core.producer;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -12,9 +11,11 @@ public class Producer {
 
     private CbExtLogger log = new CbExtLogger(getClass().getName());
 
+    private final KafkaTemplate<String, String> kafkaTemplate;
 
-    @Autowired
-    KafkaTemplate<String, String> kafkaTemplate;
+    public Producer(KafkaTemplate<String, String> kafkaTemplate) {
+        this.kafkaTemplate = kafkaTemplate;
+    }
 
     public void push(String topic, Object value) {
         ObjectMapper mapper = new ObjectMapper();

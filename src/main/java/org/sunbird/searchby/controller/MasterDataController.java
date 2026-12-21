@@ -1,6 +1,5 @@
 package org.sunbird.searchby.controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -15,8 +14,11 @@ import java.util.Map;
 @RequestMapping("/masterData/v1")
 public class MasterDataController {
 
-	@Autowired
-	private MasterDataServiceImpl masterDataService;
+	private final MasterDataServiceImpl masterDataService;
+
+	public MasterDataController(MasterDataServiceImpl masterDataService) {
+		this.masterDataService = masterDataService;
+	}
 
 	@GetMapping("/positions")
 	public ResponseEntity<?> getPositionsList() {

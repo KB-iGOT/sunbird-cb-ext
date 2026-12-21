@@ -220,7 +220,7 @@ public class Base64Util {
         int output_len = len / 3 * 4;
 
         // Account for the tail of the data and the padding bytes, if any.
-        if (encoder.do_padding) {
+        if (encoder.doPadding) {
             if (len % 3 > 0) {
                 output_len += 4;
             }
@@ -238,9 +238,9 @@ public class Base64Util {
         }
 
         // Account for the newlines, if any.
-        if (encoder.do_newline && len > 0) {
+        if (encoder.doNewline && len > 0) {
             output_len += (((len - 1) / (3 * Encoder.LINE_GROUPS)) + 1) *
-                    (encoder.do_cr ? 2 : 1);
+                    (encoder.doCr ? 2 : 1);
         }
 
         encoder.output = new byte[output_len];
@@ -251,7 +251,7 @@ public class Base64Util {
         return encoder.output;
     }
 
-    /* package */ static abstract class Coder {
+    /* package */ abstract static class Coder {
         public byte[] output;
         public int op;
 
@@ -329,7 +329,7 @@ public class Base64Util {
          */
         private static final int SKIP = -1;
         private static final int EQUALS = -2;
-        final private int[] alphabet;
+        private final int[] alphabet;
         /**
          * States 0-3 are reading through the next input tuple.
          * State 4 is having read one '=' and expecting exactly
@@ -375,11 +375,11 @@ public class Base64Util {
             // the loop.  (Even alphabet makes a measurable
             // difference, which is somewhat surprising to me since
             // the member variable is final.)
-            int state = this.state;
-            int value = this.value;
+            int localState = this.state;
+            int localValue = this.value;
             int op = 0;
             final byte[] output = this.output;
-            final int[] alphabet = this.alphabet;
+            final int[] localAlphabet = this.alphabet;
 
             while (p < len) {
                 // Try the fast path:  we're starting a new tuple and the
@@ -396,15 +396,15 @@ public class Base64Util {
                 //
                 // You can remove this whole block and the output should
                 // be the same, just slower.
-                if (state == 0) {
+                if (localState == 0) {
                     while (p + 4 <= len &&
-                            (value = ((alphabet[input[p] & 0xff] << 18) |
-                                    (alphabet[input[p + 1] & 0xff] << 12) |
-                                    (alphabet[input[p + 2] & 0xff] << 6) |
-                                    (alphabet[input[p + 3] & 0xff]))) >= 0) {
-                        output[op + 2] = (byte) value;
-                        output[op + 1] = (byte) (value >> 8);
-                        output[op] = (byte) (value >> 16);
+                            (localValue = ((localAlphabet[input[p] & 0xff] << 18) |
+                                    (localAlphabet[input[p + 1] & 0xff] << 12) |
+                                    (localAlphabet[input[p + 2] & 0xff] << 6) |
+                                    (localAlphabet[input[p + 3] & 0xff]))) >= 0) {
+                        output[op + 2] = (byte) localValue;
+                        output[op + 1] = (byte) (localValue >> 8);
+                        output[op] = (byte) (localValue >> 16);
                         op += 3;
                         p += 4;
                     }
@@ -416,13 +416,13 @@ public class Base64Util {
                 // data, or whatever.  Fall back to the slower state
                 // machine implementation.
 
-                int d = alphabet[input[p++] & 0xff];
+                int d = localAlphabet[input[p++] & 0xff];
 
-                switch (state) {
+                switch (localState) {
                     case 0:
                         if (d >= 0) {
-                            value = d;
-                            ++state;
+                            localValue = d;
+                            ++localState;
                         } else if (d != SKIP) {
                             this.state = 6;
                             return false;
@@ -431,8 +431,8 @@ public class Base64Util {
 
                     case 1:
                         if (d >= 0) {
-                            value = (value << 6) | d;
-                            ++state;
+                            localValue = (localValue << 6) | d;
+                            ++localState;
                         } else if (d != SKIP) {
                             this.state = 6;
                             return false;
@@ -441,13 +441,13 @@ public class Base64Util {
 
                     case 2:
                         if (d >= 0) {
-                            value = (value << 6) | d;
-                            ++state;
+                            localValue = (localValue << 6) | d;
+                            ++localState;
                         } else if (d == EQUALS) {
                             // Emit the last (partial) output tuple;
                             // expect exactly one more padding character.
-                            output[op++] = (byte) (value >> 4);
-                            state = 4;
+                            output[op++] = (byte) (localValue >> 4);
+                            localState = 4;
                         } else if (d != SKIP) {
                             this.state = 6;
                             return false;
@@ -457,19 +457,19 @@ public class Base64Util {
                     case 3:
                         if (d >= 0) {
                             // Emit the output triple and return to state 0.
-                            value = (value << 6) | d;
-                            output[op + 2] = (byte) value;
-                            output[op + 1] = (byte) (value >> 8);
-                            output[op] = (byte) (value >> 16);
+                            localValue = (localValue << 6) | d;
+                            output[op + 2] = (byte) localValue;
+                            output[op + 1] = (byte) (localValue >> 8);
+                            output[op] = (byte) (localValue >> 16);
                             op += 3;
-                            state = 0;
+                            localState = 0;
                         } else if (d == EQUALS) {
                             // Emit the last (partial) output tuple;
                             // expect no further data or padding characters.
-                            output[op + 1] = (byte) (value >> 2);
-                            output[op] = (byte) (value >> 10);
+                            output[op + 1] = (byte) (localValue >> 2);
+                            output[op] = (byte) (localValue >> 10);
                             op += 2;
-                            state = 5;
+                            localState = 5;
                         } else if (d != SKIP) {
                             this.state = 6;
                             return false;
@@ -478,7 +478,7 @@ public class Base64Util {
 
                     case 4:
                         if (d == EQUALS) {
-                            ++state;
+                            ++localState;
                         } else if (d != SKIP) {
                             this.state = 6;
                             return false;
@@ -491,14 +491,16 @@ public class Base64Util {
                             return false;
                         }
                         break;
+                    default:
+                        break;
                 }
             }
 
             if (!finish) {
                 // We're out of input, but a future call could provide
                 // more.
-                this.state = state;
-                this.value = value;
+                this.state = localState;
+                this.value = localValue;
                 this.op = op;
                 return true;
             }
@@ -506,7 +508,7 @@ public class Base64Util {
             // Done reading input.  Now figure out where we are left in
             // the state machine and finish up.
 
-            switch (state) {
+            switch (localState) {
                 case 0:
                     // Output length is a multiple of three.  Fine.
                     break;
@@ -518,13 +520,13 @@ public class Base64Util {
                 case 2:
                     // Read two extra input bytes, enough to emit 1 more
                     // output byte.  Fine.
-                    output[op++] = (byte) (value >> 4);
+                    output[op++] = (byte) (localValue >> 4);
                     break;
                 case 3:
                     // Read three extra input bytes, enough to emit 2 more
                     // output bytes.  Fine.
-                    output[op++] = (byte) (value >> 10);
-                    output[op++] = (byte) (value >> 2);
+                    output[op++] = (byte) (localValue >> 10);
+                    output[op++] = (byte) (localValue >> 2);
                     break;
                 case 4:
                     // Read one padding '=' when we expected 2.  Illegal.
@@ -534,9 +536,11 @@ public class Base64Util {
                     // Read all the padding '='s we expected and no more.
                     // Fine.
                     break;
+                default:
+                    break;
             }
 
-            this.state = state;
+            this.state = localState;
             this.op = op;
             return true;
         }
@@ -571,26 +575,26 @@ public class Base64Util {
                 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o', 'p', 'q', 'r', 's', 't', 'u', 'v',
                 'w', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '-', '_',
         };
-        final public boolean do_padding;
-        final public boolean do_newline;
-        final public boolean do_cr;
-        final private byte[] tail;
-        final private byte[] alphabet;
+        public final boolean doPadding;
+        public final boolean doNewline;
+        public final boolean doCr;
+        private final byte[] tail;
+        private final byte[] alphabet;
         /* package */ int tailLen;
         private int count;
 
         public Encoder(int flags, byte[] output) {
             this.output = output;
 
-            do_padding = (flags & NO_PADDING) == 0;
-            do_newline = (flags & NO_WRAP) == 0;
-            do_cr = (flags & CRLF) != 0;
+            doPadding = (flags & NO_PADDING) == 0;
+            doNewline = (flags & NO_WRAP) == 0;
+            doCr = (flags & CRLF) != 0;
             alphabet = ((flags & URL_SAFE) == 0) ? ENCODE : ENCODE_WEBSAFE;
 
             tail = new byte[2];
             tailLen = 0;
 
-            count = do_newline ? LINE_GROUPS : -1;
+            count = doNewline ? LINE_GROUPS : -1;
         }
 
         /**
@@ -603,10 +607,10 @@ public class Base64Util {
 
         public boolean process(byte[] input, int offset, int len, boolean finish) {
             // Using local variables makes the encoder about 9% faster.
-            final byte[] alphabet = this.alphabet;
+            final byte[] localAlphabet = this.alphabet;
             final byte[] output = this.output;
             int op = 0;
-            int count = this.count;
+            int localCount = this.count;
 
             int p = offset;
             len += offset;
@@ -630,7 +634,6 @@ public class Base64Util {
                                 (input[p++] & 0xff);
                         tailLen = 0;
                     }
-                    ;
                     break;
 
                 case 2:
@@ -645,14 +648,14 @@ public class Base64Util {
             }
 
             if (v != -1) {
-                output[op++] = alphabet[(v >> 18) & 0x3f];
-                output[op++] = alphabet[(v >> 12) & 0x3f];
-                output[op++] = alphabet[(v >> 6) & 0x3f];
-                output[op++] = alphabet[v & 0x3f];
-                if (--count == 0) {
-                    if (do_cr) output[op++] = '\r';
+                output[op++] = localAlphabet[(v >> 18) & 0x3f];
+                output[op++] = localAlphabet[(v >> 12) & 0x3f];
+                output[op++] = localAlphabet[(v >> 6) & 0x3f];
+                output[op++] = localAlphabet[v & 0x3f];
+                if (--localCount == 0) {
+                    if (doCr) output[op++] = '\r';
                     output[op++] = '\n';
-                    count = LINE_GROUPS;
+                    localCount = LINE_GROUPS;
                 }
             }
 
@@ -665,16 +668,16 @@ public class Base64Util {
                 v = ((input[p] & 0xff) << 16) |
                         ((input[p + 1] & 0xff) << 8) |
                         (input[p + 2] & 0xff);
-                output[op] = alphabet[(v >> 18) & 0x3f];
-                output[op + 1] = alphabet[(v >> 12) & 0x3f];
-                output[op + 2] = alphabet[(v >> 6) & 0x3f];
-                output[op + 3] = alphabet[v & 0x3f];
+                output[op] = localAlphabet[(v >> 18) & 0x3f];
+                output[op + 1] = localAlphabet[(v >> 12) & 0x3f];
+                output[op + 2] = localAlphabet[(v >> 6) & 0x3f];
+                output[op + 3] = localAlphabet[v & 0x3f];
                 p += 3;
                 op += 4;
-                if (--count == 0) {
-                    if (do_cr) output[op++] = '\r';
+                if (--localCount == 0) {
+                    if (doCr) output[op++] = '\r';
                     output[op++] = '\n';
-                    count = LINE_GROUPS;
+                    localCount = LINE_GROUPS;
                 }
             }
 
@@ -688,14 +691,14 @@ public class Base64Util {
                     int t = 0;
                     v = ((tailLen > 0 ? tail[t++] : input[p++]) & 0xff) << 4;
                     tailLen -= t;
-                    output[op++] = alphabet[(v >> 6) & 0x3f];
-                    output[op++] = alphabet[v & 0x3f];
-                    if (do_padding) {
+                    output[op++] = localAlphabet[(v >> 6) & 0x3f];
+                    output[op++] = localAlphabet[v & 0x3f];
+                    if (doPadding) {
                         output[op++] = '=';
                         output[op++] = '=';
                     }
-                    if (do_newline) {
-                        if (do_cr) output[op++] = '\r';
+                    if (doNewline) {
+                        if (doCr) output[op++] = '\r';
                         output[op++] = '\n';
                     }
                 } else if (p - tailLen == len - 2) {
@@ -703,18 +706,18 @@ public class Base64Util {
                     v = (((tailLen > 1 ? tail[t++] : input[p++]) & 0xff) << 10) |
                             (((tailLen > 0 ? tail[t++] : input[p++]) & 0xff) << 2);
                     tailLen -= t;
-                    output[op++] = alphabet[(v >> 12) & 0x3f];
-                    output[op++] = alphabet[(v >> 6) & 0x3f];
-                    output[op++] = alphabet[v & 0x3f];
-                    if (do_padding) {
+                    output[op++] = localAlphabet[(v >> 12) & 0x3f];
+                    output[op++] = localAlphabet[(v >> 6) & 0x3f];
+                    output[op++] = localAlphabet[v & 0x3f];
+                    if (doPadding) {
                         output[op++] = '=';
                     }
-                    if (do_newline) {
-                        if (do_cr) output[op++] = '\r';
+                    if (doNewline) {
+                        if (doCr) output[op++] = '\r';
                         output[op++] = '\n';
                     }
-                } else if (do_newline && op > 0 && count != LINE_GROUPS) {
-                    if (do_cr) output[op++] = '\r';
+                } else if (doNewline && op > 0 && localCount != LINE_GROUPS) {
+                    if (doCr) output[op++] = '\r';
                     output[op++] = '\n';
                 }
 
@@ -733,7 +736,7 @@ public class Base64Util {
             }
 
             this.op = op;
-            this.count = count;
+            this.count = localCount;
 
             return true;
         }

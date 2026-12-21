@@ -6,7 +6,6 @@ import org.elasticsearch.action.search.SearchResponse;
 import org.elasticsearch.index.query.BoolQueryBuilder;
 import org.elasticsearch.index.query.QueryBuilders;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -31,25 +30,30 @@ public class PeerValidationServiceImpl implements PeerValidationService {
 
     private final CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-    @Autowired
-    private CassandraOperation cassandraOperation;
+    private final CassandraOperation cassandraOperation;
 
-    @Autowired
-    private Producer kafkaProducer;
+    private final Producer kafkaProducer;
 
-    @Autowired
-    private AccessTokenValidator accessTokenValidator;
+    private final AccessTokenValidator accessTokenValidator;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private IndexerService indexerService;
+    private final IndexerService indexerService;
 
-    @Autowired
-    private StorageServiceImpl storageServiceImpl;
+    private final StorageServiceImpl storageServiceImpl;
 
     private final SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");
+
+    public PeerValidationServiceImpl(CassandraOperation cassandraOperation, Producer kafkaProducer,
+            AccessTokenValidator accessTokenValidator, CbExtServerProperties serverProperties,
+            IndexerService indexerService, StorageServiceImpl storageServiceImpl) {
+        this.cassandraOperation = cassandraOperation;
+        this.kafkaProducer = kafkaProducer;
+        this.accessTokenValidator = accessTokenValidator;
+        this.serverProperties = serverProperties;
+        this.indexerService = indexerService;
+        this.storageServiceImpl = storageServiceImpl;
+    }
 
     @Override
     public SBApiResponse initReportDownload(String formId, String authUserToken) {

@@ -10,11 +10,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.commons.collections.MapUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -28,7 +28,6 @@ import org.sunbird.common.service.ContentService;
 import org.sunbird.common.service.OutboundRequestHandlerServiceImpl;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
-import org.sunbird.common.util.IndexerService;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.core.logger.CbExtLogger;
 import org.sunbird.user.service.UserUtilityService;
@@ -42,34 +41,31 @@ public class CohortsServiceImpl implements CohortsService {
 	public static final String TS_CREATED = "ts_created";
 	private CbExtLogger logger = new CbExtLogger(getClass().getName());
 
-	@Autowired
-	UserUtilityService userUtilService;
+	private final UserUtilityService userUtilService;
+    private final ContentService contentService;
+    private final UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+    private final CbExtServerProperties cbExtServerProperties;
+    private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	ContentService contentService;
+public CohortsServiceImpl(
+        UserUtilityService userUtilService,
+        ContentService contentService,
+        UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerService,
+        CbExtServerProperties cbExtServerProperties,
+        CassandraOperation cassandraOperation) {
 
-	@Autowired
-	UserAssessmentTopPerformerRepository userAssessmentTopPerformerRepo;
-
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
-
-	@Autowired
-	CbExtServerProperties cbExtServerProperties;
-
-	@Autowired
-	CassandraOperation cassandraOperation;
-
-	@Autowired
-	IndexerService indexerService;
+    this.userUtilService = userUtilService;
+    this.contentService = contentService;
+    this.userAssessmentTopPerformerRepo = userAssessmentTopPerformerRepo;
+    this.outboundRequestHandlerService = outboundRequestHandlerService;
+    this.cbExtServerProperties = cbExtServerProperties;
+    this.cassandraOperation = cassandraOperation;
+}
 
 	@Override
 	public List<CohortUsers> getTopPerformers(String rootOrg, String contentId, String userId, int count) {
-		// Check User exists
-// 		if (!userUtilService.validateUser(rootOrg, userId)) {
-// 			throw new BadRequestException("Invalid UserId.");
-// 		}
-
 		// This contains the list of all the children for provided course(resourceId) if
 		// it is a learning-path.
 		// Else, it will contain the parents for provided course(resourceId)
@@ -139,16 +135,11 @@ public class CohortsServiceImpl implements CohortsService {
 	@SuppressWarnings("unchecked")
 	public List<CohortUsers> getActiveUsers(String xAuthUser, String rootOrgId, String rootOrg, String contentId, String userId,
 			int count, Boolean toFilter) throws Exception {
-		// Check User exists
-// 		if (!userUtilService.validateUser(rootOrg, userId)) {
-// 			throw new BadRequestException("Invalid UserId.");
-// 		}
 		List<String> batchIdList = null;
 		try {
 			List<SunbirdApiBatchResp> batches = fetchBatchDetails(rootOrgId, contentId);
 			if (!CollectionUtils.isEmpty(batches)) {
 				batchIdList = batches.stream().map(SunbirdApiBatchResp::getBatchId).collect(Collectors.toList());
-				//List<String> batchIdList = fetchBatchIdDetails(contentId);
 				if (!CollectionUtils.isEmpty(batchIdList)) {
 					return fetchParticipantsList(xAuthUser, rootOrg, batchIdList, count);
 				}
@@ -180,10 +171,9 @@ public class CohortsServiceImpl implements CohortsService {
 		enrollObj.put(Constants.BATCH_ID, batchId);
 		enrollObj.put(Constants.LANGUAGE, language);
 		req.put(Constants.REQUEST, enrollObj);
-		Map<String, Object> enrollMentResponse = outboundRequestHandlerService.fetchResultUsingPost(
+		return outboundRequestHandlerService.fetchResultUsingPost(
 				cbExtServerProperties.getCourseServiceHost() + cbExtServerProperties.getUserCourseEnroll(), req,
 				headers);
-		return enrollMentResponse;
 	}
 
 	private void processChildContentId(String givenContentId, List<String> assessmentIdList) {
@@ -214,22 +204,6 @@ public class CohortsServiceImpl implements CohortsService {
 		} catch (Exception e) {
 			logger.error(e);
 		}
-	}
-
-	private List<String> fetchBatchIdDetails(String contentId) {
-		try {
-			SunbirdApiResp contentHierarchy = contentService.getHeirarchyResponse(contentId);
-			if (contentHierarchy != null && "successful".equalsIgnoreCase(contentHierarchy.getParams().getStatus())) {
-				List<SunbirdApiBatchResp> batches = contentHierarchy.getResult().getContent().getBatches();
-				if (!CollectionUtils.isEmpty(batches)) {
-					return batches.stream().map(SunbirdApiBatchResp::getBatchId).collect(Collectors.toList());
-				}
-			}
-		} catch (Exception e) {
-			logger.error(e);
-		}
-
-		return Collections.emptyList();
 	}
 
 	private List<SunbirdApiBatchResp> fetchBatchDetails(String rootOrgId, String contentId) throws Exception {
@@ -272,7 +246,7 @@ public class CohortsServiceImpl implements CohortsService {
 		List<CohortUsers> activeUserCollection = new ArrayList<>();
 		if (participantList.size() > count) {
 			participantList = participantList.stream().limit(count).collect(Collectors.toList());
-		} else if (participantList.size() == 0) {
+		} else if (participantList.isEmpty()) {
 			return activeUserCollection;
 		}
 		try {
@@ -381,7 +355,7 @@ public class CohortsServiceImpl implements CohortsService {
 		return finalResponse;
 	}
 
-	private SBApiResponse enrollInAvailableBatch(Map<String, Object> contentResponse, String authUserToken, String rootOrgId, String contentId, String userUUID, String language) throws Exception {
+	private SBApiResponse enrollInAvailableBatch(Map<String, Object> contentResponse, String authUserToken, String rootOrgId, String contentId, String userUUID, String language) {
 
 		SBApiResponse finalResponse = ProjectUtil.createDefaultResponse(Constants.API_USER_ENROLMENT);
 		try {
@@ -403,7 +377,7 @@ public class CohortsServiceImpl implements CohortsService {
 				} catch (IllegalArgumentException e) {
 					return null;
 				}
-			}).filter(sunbirdClass -> sunbirdClass != null).collect(Collectors.toList()));
+			}).filter(Objects::nonNull).collect(Collectors.toList()));
 			if (CollectionUtils.isEmpty(batchDetails)) {
 				ProjectUtil.updateErrorDetails(finalResponse, Constants.BATCH_NOT_AVAILABLE_ERROR_MSG, HttpStatus.BAD_REQUEST);
 				return finalResponse;
@@ -413,21 +387,8 @@ public class CohortsServiceImpl implements CohortsService {
 			logger.info("Batches available for the courseId: " + contentId + " are : " + batchIds);
 			SunbirdApiBatchResp batchDetail = batchDetails.get(0);
 			if (batchDetails.size() > 1) {
-				SunbirdApiBatchResp activeBatch = batchDetails.stream()
-						.filter(batch -> {
-							Map<String, Object> batchAttributes = batch.getBatchAttributes();
-							return MapUtils.isNotEmpty(batchAttributes) &&
-									Boolean.TRUE.equals(batchAttributes.get("isActiveBatch"));
-						})
-						.findFirst()
-						.orElse(null);
-
-				if (activeBatch != null) {
-					batchDetail = activeBatch;
-					logger.info("Selected active batch for enrolment is: " + activeBatch.getBatchId() + " for userId: " + userUUID + " and courseId: " + contentId);
-				} else {
-					logger.info("Multiple batches available for enrollment. No batch is marked as active (isActiveBatch=true) for courseId: " + contentId);
-					ProjectUtil.updateErrorDetails(finalResponse, Constants.ACTIVE_BATCH_NOT_AVAILABLE_ERROR_MSG, HttpStatus.INTERNAL_SERVER_ERROR);
+				batchDetail = selectActiveBatch(batchDetails, contentId, userUUID, finalResponse);
+				if (batchDetail == null) {
 					return finalResponse;
 				}
 			}
@@ -436,7 +397,6 @@ public class CohortsServiceImpl implements CohortsService {
 			headers.put(Constants.AUTHORIZATION, cbExtServerProperties.getSbApiKey());
 			headers.put(Constants.X_AUTH_USER_ORG_ID, rootOrgId);
 			boolean isEnrolledWithBatch = false;
-			String errMsg = "";
 			SBApiResponse errResponse = isActiveEnrollmentExistsForUser(userUUID, contentId, batchDetail);
 			if (!ObjectUtils.isEmpty(errResponse)) {
 				return errResponse;
@@ -449,13 +409,7 @@ public class CohortsServiceImpl implements CohortsService {
 				isEnrolledWithBatch = true;
 			}
 			if (!isEnrolledWithBatch) {
-				Map<String, Object> errorParamsMap = (Map<String, Object>) enrollResponse.get(Constants.PARAMS);
-				if (!MapUtils.isEmpty(errorParamsMap)) {
-					errMsg = (String) errorParamsMap.get("errmsg");
-					if (StringUtils.isEmpty(errMsg)) {
-						errMsg = (String) errorParamsMap.get("errMsg");
-					}
-				}
+				String errMsg = extractAutoEnrollFailureMessage(enrollResponse);
 				ProjectUtil.updateErrorDetails(finalResponse, (!StringUtils.isEmpty(errMsg)) ? errMsg : Constants.BATCH_AUTO_ENROLL_ERROR_MSG, HttpStatus.BAD_REQUEST);
 			}
 			return finalResponse;
@@ -466,13 +420,35 @@ public class CohortsServiceImpl implements CohortsService {
 		}
 	}
 
-	private List<Map<String, Object>> getActiveEnrollmentForUser(List<String> batchIds, String userId) {
-		Map<String, Object> propertyMap = new HashMap<>();
-		propertyMap.put(Constants.BATCH_ID, batchIds);
-		propertyMap.put(Constants.USER_ID, userId);
-		List<Map<String, Object>> activeEnrollmentForUser = cassandraOperation.getRecordsByPropertiesWithoutFiltering(Constants.KEYSPACE_SUNBIRD_COURSES,
-				Constants.TABLE_ENROLLMENT_BATCH_LOOKUP, propertyMap, Arrays.asList(Constants.BATCH_ID, Constants.USER_ID, Constants.ACTIVE));
-		return activeEnrollmentForUser.stream().filter(enrollmentForUser -> (boolean) enrollmentForUser.get(Constants.ACTIVE)).collect(Collectors.toList());
+	private SunbirdApiBatchResp selectActiveBatch(List<SunbirdApiBatchResp> batchDetails, String contentId, String userUUID, SBApiResponse finalResponse) {
+		SunbirdApiBatchResp activeBatch = batchDetails.stream()
+				.filter(batch -> {
+					Map<String, Object> batchAttributes = batch.getBatchAttributes();
+					return MapUtils.isNotEmpty(batchAttributes) &&
+							Boolean.TRUE.equals(batchAttributes.get("isActiveBatch"));
+				})
+				.findFirst()
+				.orElse(null);
+
+		if (activeBatch != null) {
+			logger.info("Selected active batch for enrolment is: " + activeBatch.getBatchId() + " for userId: " + userUUID + " and courseId: " + contentId);
+			return activeBatch;
+		}
+		logger.info("Multiple batches available for enrollment. No batch is marked as active (isActiveBatch=true) for courseId: " + contentId);
+		ProjectUtil.updateErrorDetails(finalResponse, Constants.ACTIVE_BATCH_NOT_AVAILABLE_ERROR_MSG, HttpStatus.INTERNAL_SERVER_ERROR);
+		return null;
+	}
+
+	private String extractAutoEnrollFailureMessage(Map<String, Object> enrollResponse) {
+		String errMsg = "";
+		Map<String, Object> errorParamsMap = (Map<String, Object>) enrollResponse.get(Constants.PARAMS);
+		if (!MapUtils.isEmpty(errorParamsMap)) {
+			errMsg = (String) errorParamsMap.get("errmsg");
+			if (StringUtils.isEmpty(errMsg)) {
+				errMsg = (String) errorParamsMap.get("errMsg");
+			}
+		}
+		return errMsg;
 	}
 
 	private SBApiResponse isActiveEnrollmentExistsForUser(String userId, String courseId, SunbirdApiBatchResp batchDetail) {

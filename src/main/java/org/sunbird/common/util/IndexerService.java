@@ -23,7 +23,6 @@ import org.elasticsearch.rest.RestStatus;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -35,17 +34,19 @@ public class IndexerService {
 
 	private Logger logger = LoggerFactory.getLogger(IndexerService.class);
 
-	@Autowired
-	@Qualifier("esClient")
-	private RestHighLevelClient esClient;
+	private final RestHighLevelClient esClient;
 
-	@Autowired
-	@Qualifier("sbEsClient")
-	private RestHighLevelClient sbEsClient;
+	private final RestHighLevelClient sbEsClient;
 
-	@Autowired
-	@Qualifier("userEsClient")
-	private RestHighLevelClient userEsClient;
+	private final RestHighLevelClient userEsClient;
+
+	public IndexerService(@Qualifier("esClient") RestHighLevelClient esClient,
+			@Qualifier("sbEsClient") RestHighLevelClient sbEsClient,
+			@Qualifier("userEsClient") RestHighLevelClient userEsClient) {
+		this.esClient = esClient;
+		this.sbEsClient = sbEsClient;
+		this.userEsClient = userEsClient;
+	}
 
 	/**
 	 * @param index         name of index

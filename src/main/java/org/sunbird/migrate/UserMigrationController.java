@@ -1,6 +1,5 @@
 package org.sunbird.migrate;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -14,8 +13,11 @@ import java.io.IOException;
 @RequestMapping("/user/migration")
 public class UserMigrationController {
 
-    @Autowired
-    private UserMigrationService userMigrationService;
+    private final UserMigrationService userMigrationService;
+
+    public UserMigrationController(UserMigrationService userMigrationService) {
+        this.userMigrationService = userMigrationService;
+    }
 
     @GetMapping("/initiate")
     public ResponseEntity<?> initiateUserMigration() throws Exception {

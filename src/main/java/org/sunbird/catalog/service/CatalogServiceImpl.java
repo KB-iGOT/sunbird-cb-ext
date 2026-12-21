@@ -5,11 +5,8 @@ import java.util.*;
 import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.collections.MapUtils;
 import org.apache.commons.lang.StringUtils;
-import org.apache.tomcat.util.bcel.Const;
-import org.jclouds.packet.domain.Project;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -35,14 +32,23 @@ public class CatalogServiceImpl {
 
 	private Logger log = LoggerFactory.getLogger(CatalogServiceImpl.class);
 
-	@Autowired
-	RestTemplate restTemplate;
+	private static final String FRAMEWORK_QUERY_PARAM = "?framework=";
+	private static final String CATEGORY_QUERY_PARAM = "&category=";
+	private static final String FAILED_TO_CREATE_SECTOR_MSG = "Failed to create sector.";
 
-	@Autowired
-	private CbExtServerProperties extServerProperties;
+	private final RestTemplate restTemplate;
+    private final CbExtServerProperties extServerProperties;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandlerServiceImpl;
 
-	@Autowired
-	private OutboundRequestHandlerServiceImpl outboundRequestHandlerServiceImpl;
+public CatalogServiceImpl(
+        RestTemplate restTemplate,
+        CbExtServerProperties extServerProperties,
+        OutboundRequestHandlerServiceImpl outboundRequestHandlerServiceImpl) {
+
+    this.restTemplate = restTemplate;
+    this.extServerProperties = extServerProperties;
+    this.outboundRequestHandlerServiceImpl = outboundRequestHandlerServiceImpl;
+}
 
 	public Catalog getCatalog(String authUserToken, boolean isEnrichConsumption) {
 		return fetchCatalog(authUserToken, isEnrichConsumption);
@@ -88,16 +94,16 @@ public class CatalogServiceImpl {
 	public SBApiResponse getSectors() {
 		SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_SECTOR_LIST);
 		try {
-			Map<String, Object> requestBody = new HashMap<String, Object>();
-			Map<String, Object> request = new HashMap<String, Object>();
-			Map<String, Object> search = new HashMap<String, Object>();
+			Map<String, Object> requestBody = new HashMap<>();
+			Map<String, Object> request = new HashMap<>();
+			Map<String, Object> search = new HashMap<>();
 			search.put(Constants.STATUS, Constants.LIVE);
 			request.put(Constants.SEARCH, search);
 			requestBody.put(Constants.REQUEST, request);
 
 			StringBuilder strUrl = new StringBuilder(extServerProperties.getKmBaseHost());
-			strUrl.append(extServerProperties.getKmFrameworkTermSearchPath()).append("?framework=")
-					.append(extServerProperties.getSectorFrameworkName()).append("&category=")
+			strUrl.append(extServerProperties.getKmFrameworkTermSearchPath()).append(FRAMEWORK_QUERY_PARAM)
+					.append(extServerProperties.getSectorFrameworkName()).append(CATEGORY_QUERY_PARAM)
 					.append(extServerProperties.getSectorCategoryName());
 
 			Map<String, Object> termResponse = outboundRequestHandlerServiceImpl.fetchResultUsingPost(strUrl.toString(),
@@ -126,7 +132,7 @@ public class CatalogServiceImpl {
 	}
 
 	private void processSector(Map<String, Object> sector, List<Map<String, Object>> sectors) {
-		Map<String, Object> newSector = new HashMap<String, Object>();
+		Map<String, Object> newSector = new HashMap<>();
 		for (String field : extServerProperties.getSectorFields()) {
 			if (sector.containsKey(field)) {
 				newSector.put(field, sector.get(field));
@@ -141,14 +147,14 @@ public class CatalogServiceImpl {
 
 	private void processSubSector(Map<String, Object> sector, Map<String, Object> newSector) {
 		List<Map<String, Object>> subSectorList = (List<Map<String, Object>>) sector.get(Constants.CHILDREN);
-		Set<String> uniqueSubSector = new HashSet<String>();
+		Set<String> uniqueSubSector = new HashSet<>();
 		for (Map<String, Object> subSector : subSectorList) {
-			if (uniqueSubSector.contains((String) subSector.get(Constants.IDENTIFIER))) {
+			if (uniqueSubSector.contains(subSector.get(Constants.IDENTIFIER))) {
 				continue;
 			} else {
 				uniqueSubSector.add((String) subSector.get(Constants.IDENTIFIER));
 			}
-			Map<String, Object> newSubSector = new HashMap<String, Object>();
+			Map<String, Object> newSubSector = new HashMap<>();
 			for (String field : extServerProperties.getSubSectorFields()) {
 				if (subSector.containsKey(field)) {
 					newSubSector.put(field, subSector.get(field));
@@ -162,11 +168,11 @@ public class CatalogServiceImpl {
 		SBApiResponse response = ProjectUtil.createDefaultResponse(Constants.API_SECTOR_READ);
 		try {
 			StringBuilder strUrl = new StringBuilder(extServerProperties.getKmBaseHost());
-			strUrl.append(extServerProperties.getKmFrameworkTermReadPath()).append("/").append(sectorId).append("?framework=")
-					.append(extServerProperties.getSectorFrameworkName()).append("&category=")
+			strUrl.append(extServerProperties.getKmFrameworkTermReadPath()).append("/").append(sectorId).append(FRAMEWORK_QUERY_PARAM)
+					.append(extServerProperties.getSectorFrameworkName()).append(CATEGORY_QUERY_PARAM)
 					.append(extServerProperties.getSectorCategoryName());
 
-			Map<String, Object> sectorMap = new HashMap<String, Object>();
+			Map<String, Object> sectorMap = new HashMap<>();
 			Map<String, Object> sectorResponse = (Map<String, Object>) outboundRequestHandlerServiceImpl.fetchResult(strUrl.toString());
 			if (null != sectorResponse) {
 				if (Constants.OK.equalsIgnoreCase((String) sectorResponse.get(Constants.RESPONSE_CODE))) {
@@ -217,24 +223,23 @@ public class CatalogServiceImpl {
 			parentObj.put(Constants.IDENTIFIER,
 					extServerProperties.getSectorFrameworkName() + "_" + extServerProperties.getSectorCategoryName());
 			reqBody.put(Constants.PARENTS, Arrays.asList(parentObj));
-			Map<String, Object> termReq = new HashMap<String, Object>();
+			Map<String, Object> termReq = new HashMap<>();
 			termReq.put(Constants.TERM, reqBody);
-			Map<String, Object> createReq = new HashMap<String, Object>();
+			Map<String, Object> createReq = new HashMap<>();
 			createReq.put(Constants.REQUEST, termReq);
 
 			StringBuilder strUrl = new StringBuilder(extServerProperties.getKmBaseHost());
-			strUrl.append(extServerProperties.getKmFrameworkTermCreatePath()).append("?framework=")
-					.append(extServerProperties.getSectorFrameworkName()).append("&category=")
+			strUrl.append(extServerProperties.getKmFrameworkTermCreatePath()).append(FRAMEWORK_QUERY_PARAM)
+					.append(extServerProperties.getSectorFrameworkName()).append(CATEGORY_QUERY_PARAM)
 					.append(extServerProperties.getSectorCategoryName());
 			Map<String, Object> termResponse = outboundRequestHandlerServiceImpl.fetchResultUsingPost(strUrl.toString(),
 					createReq, null);
-			List<Map<String, Object>> sectors = new ArrayList<>();
 			if (termResponse != null
 					&& Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
-				log.info("Created sector successfully with name: " + name);
+				log.info("Created sector successfully with name: {}", name);
 			} else {
-				log.error("Failed to create the sector object with name: " + name);
-				response.getParams().setErrmsg("Failed to create sector.");
+				log.error("Failed to create the sector object with name: {}", name);
+				response.getParams().setErrmsg(FAILED_TO_CREATE_SECTOR_MSG);
 				response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 				response.getParams().setStatus(Constants.FAILED);
 			}
@@ -245,8 +250,8 @@ public class CatalogServiceImpl {
 			response.setResponseCode(HttpStatus.BAD_REQUEST);
 			response.getParams().setStatus(Constants.FAILED);
 		} else {
-			log.error("Failed to validate sector exists while creating with name: " + name);
-			response.getParams().setErrmsg("Failed to create sector.");
+			log.error("Failed to validate sector exists while creating with name: {}", name);
+			response.getParams().setErrmsg(FAILED_TO_CREATE_SECTOR_MSG);
 			response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 			response.getParams().setStatus(Constants.FAILED);
 		}
@@ -280,8 +285,8 @@ public class CatalogServiceImpl {
 			response.getParams().setStatus(Constants.FAILED);
 		} else if (HttpStatus.OK.equals(readResponse.getResponseCode())) {
 			List<Map<String, Object>> subSectorList = (List<Map<String, Object>>) reqBody.get(Constants.SUB_SECTORS);
-			List<String> requiredSubSector = new ArrayList<String>();
-			Map<String, Object> readTermResponse = (Map<String, Object>) readResponse.getResult();
+			List<String> requiredSubSector = new ArrayList<>();
+			Map<String, Object> readTermResponse = readResponse.getResult();
 			Map<String, Object> existingTerm = (Map<String, Object>) readTermResponse.get(Constants.SECTOR);
 			List<Map<String, Object>> existingChildren = (List<Map<String, Object>>) existingTerm
 					.get(Constants.CHILDREN);
@@ -325,23 +330,22 @@ public class CatalogServiceImpl {
 						+ extServerProperties.getSectorCategoryName() + "_" + id);
 				termReq.put(Constants.PARENTS, Arrays.asList(parentObj));
 				requestBody.put(Constants.TERM, termReq);
-				Map<String, Object> createReq = new HashMap<String, Object>();
+				Map<String, Object> createReq = new HashMap<>();
 				createReq.put(Constants.REQUEST, requestBody);
 
 				StringBuilder strUrl = new StringBuilder(extServerProperties.getKmBaseHost());
-				strUrl.append(extServerProperties.getKmFrameworkTermCreatePath()).append("?framework=")
-						.append(extServerProperties.getSectorFrameworkName()).append("&category=")
+				strUrl.append(extServerProperties.getKmFrameworkTermCreatePath()).append(FRAMEWORK_QUERY_PARAM)
+						.append(extServerProperties.getSectorFrameworkName()).append(CATEGORY_QUERY_PARAM)
 						.append(extServerProperties.getSectorCategoryName());
 				Map<String, Object> termResponse = outboundRequestHandlerServiceImpl.fetchResultUsingPost(
 						strUrl.toString(),
 						createReq, null);
-				List<Map<String, Object>> sectors = new ArrayList<>();
 				if (termResponse != null
 						&& Constants.OK.equalsIgnoreCase((String) termResponse.get(Constants.RESPONSE_CODE))) {
-					log.info("Created sub sector successfully with name : " + name);
+					log.info("Created sub sector successfully with name : {}", name);
 				} else {
-					log.error("Failed to create the sector object with name: " + name);
-					response.getParams().setErrmsg("Failed to create sector.");
+					log.error("Failed to create the sector object with name: {}", name);
+					response.getParams().setErrmsg(FAILED_TO_CREATE_SECTOR_MSG);
 					response.setResponseCode(HttpStatus.INTERNAL_SERVER_ERROR);
 					response.getParams().setStatus(Constants.FAILED);
 					break;
@@ -363,7 +367,7 @@ public class CatalogServiceImpl {
 			}
 		}
 		if (sectorInput.containsKey(Constants.CHILDREN)) {
-			sectorMap.put(Constants.CHILDREN, new ArrayList<Map<String, Object>>());
+			sectorMap.put(Constants.CHILDREN, new ArrayList<>());
 			processSubSector(sectorInput, sectorMap);
 		}
 	}

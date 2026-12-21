@@ -21,7 +21,6 @@ import org.elasticsearch.search.SearchHit;
 import org.elasticsearch.search.builder.SearchSourceBuilder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -53,45 +52,55 @@ import org.sunbird.user.util.notificationUtill.NotificationTriggerService;
 @Service
 public class UserUtilityServiceImpl implements UserUtilityService {
 
-	@Autowired
-	RestTemplate restTemplate;
+	private final RestTemplate restTemplate;
 
-	@Autowired
-	CbExtServerProperties props;
+	private final CbExtServerProperties props;
 
-	@Autowired
-	TelemetryUtils telemetryUtils;
+	private final TelemetryUtils telemetryUtils;
 
-	@Autowired
-	private CassandraOperation cassandraOperation;
+	private final CassandraOperation cassandraOperation;
 
-	@Autowired
-	OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
+	private final OutboundRequestHandlerServiceImpl outboundRequestHandlerService;
 
-	@Autowired
-	CbExtServerProperties serverConfig;
+	private final CbExtServerProperties serverConfig;
 
-	@Autowired
-	DecryptServiceImpl decryptService;
+	private final DecryptServiceImpl decryptService;
 
-	@Autowired
-	IndexerService indexerService;
+	private final IndexerService indexerService;
 
-	@Autowired
-	ObjectMapper objectMapper;
+	private final ObjectMapper objectMapper;
 
-	@Autowired
-	AccessTokenValidator accessTokenValidator;
+	private final AccessTokenValidator accessTokenValidator;
 
-	@Autowired
-	NotificationTriggerService notificationTriggerService;
+	private final NotificationTriggerService notificationTriggerService;
 
-    @Autowired
-    ContentService contentService;
+	private final ContentService contentService;
 
-
+	public UserUtilityServiceImpl(RestTemplate restTemplate, CbExtServerProperties props,
+			TelemetryUtils telemetryUtils, CassandraOperation cassandraOperation,
+			OutboundRequestHandlerServiceImpl outboundRequestHandlerService, CbExtServerProperties serverConfig,
+			DecryptServiceImpl decryptService, IndexerService indexerService, ObjectMapper objectMapper,
+			AccessTokenValidator accessTokenValidator, NotificationTriggerService notificationTriggerService,
+			ContentService contentService) {
+		this.restTemplate = restTemplate;
+		this.props = props;
+		this.telemetryUtils = telemetryUtils;
+		this.cassandraOperation = cassandraOperation;
+		this.outboundRequestHandlerService = outboundRequestHandlerService;
+		this.serverConfig = serverConfig;
+		this.decryptService = decryptService;
+		this.indexerService = indexerService;
+		this.objectMapper = objectMapper;
+		this.accessTokenValidator = accessTokenValidator;
+		this.notificationTriggerService = notificationTriggerService;
+		this.contentService = contentService;
+	}
 
 	private Logger logger = LoggerFactory.getLogger(UserUtilityServiceImpl.class);
+
+	private static final String SUNBIRD_SERVICE_ERROR = "Sunbird Service ERROR: ";
+
+	private static final String FAILED_TO_RUN_CREATE_USER_FLOW = "Failed to run the create user flow. UserRegCode : ";
 
 	public boolean validateUser(String userId) {
 		return validateUser(StringUtils.EMPTY, userId);
@@ -117,12 +126,11 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 
 			SunbirdApiResp sunbirdApiResp = restTemplate.postForObject(serverUrl, requestEnty, SunbirdApiResp.class);
 
-			boolean expression = (sunbirdApiResp != null && "OK".equalsIgnoreCase(sunbirdApiResp.getResponseCode())
+			return (sunbirdApiResp != null && "OK".equalsIgnoreCase(sunbirdApiResp.getResponseCode())
 					&& sunbirdApiResp.getResult().getResponse().getCount() >= 1);
-			return expression;
 
 		} catch (Exception e) {
-			throw new ApplicationLogicError("Sunbird Service ERROR: ", e);
+			throw new ApplicationLogicError(SUNBIRD_SERVICE_ERROR, e);
 		}
 	}
 
@@ -151,7 +159,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				}
 			}
 		} catch (Exception e) {
-			throw new ApplicationLogicError("Sunbird Service ERROR: ", e);
+			throw new ApplicationLogicError(SUNBIRD_SERVICE_ERROR, e);
 		}
 
 		return result;
@@ -163,11 +171,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(Constants.USER_ID, userIds);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(Constants.USER_ID, userIds);
+		reqMap.put(Constants.FILTERS, filters);
 		reqMap.put(Constants.FIELDS_CONSTANT, fields);
 		requestObj.setRequest(reqMap);
 
@@ -187,7 +193,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				}
 			}
 		} catch (Exception e) {
-			throw new ApplicationLogicError("Sunbird Service ERROR: ", e);
+			throw new ApplicationLogicError(SUNBIRD_SERVICE_ERROR, e);
 		}
 
 		return result;
@@ -196,8 +202,8 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	@Override
 	public Map<String, Object> updateLogin(LastLoginInfo userLoginInfo) {
 		Map<String, Object> response = new HashMap<>();
-		logger.info(String.format("Updating User Login: rootOrg: %s, userId: %s", userLoginInfo.getOrgId(),
-				userLoginInfo.getUserId()));
+		logger.info("Updating User Login: rootOrg: {}, userId: {}", userLoginInfo.getOrgId(),
+				userLoginInfo.getUserId());
 		userLoginInfo.setLoginTime(new Timestamp(new Date().getTime()));
 		try {
 			Map<String, Object> propertyMap = new HashMap<>();
@@ -213,7 +219,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 						serverConfig.getUserUtilityTopic());
 			}
 		} catch (Exception e) {
-			throw new ApplicationLogicError("Sunbird Service ERROR: ", e);
+			throw new ApplicationLogicError(SUNBIRD_SERVICE_ERROR, e);
 		}
 		response.put(userLoginInfo.getUserId(), Boolean.TRUE);
 		return response;
@@ -232,15 +238,14 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				.fetchUsingGetWithHeadersProfile(serverConfig.getSbUrl() + serverConfig.getLmsUserReadPath() + userId,
 						header);
 		Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
-		Map<String, Object> responseMap = (Map<String, Object>) result.get(Constants.RESPONSE);
-		return responseMap;
+		return (Map<String, Object>) result.get(Constants.RESPONSE);
 	}
 
 	@Override
 	public boolean createUser(UserRegistration userRegistration) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.EMAIL, userRegistration.getEmail());
 		requestBody.put(Constants.CHANNEL, userRegistration.getChannel());
 		requestBody.put(Constants.FIRSTNAME, userRegistration.getFirstName());
@@ -263,7 +268,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		}
 		request.put(Constants.REQUEST, requestBody);
 		try {
-			Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+			Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 					props.getSbUrl() + props.getLmsUserCreatePath(), request, ProjectUtil.getDefaultHeaders());
 			if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 				Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -277,7 +282,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				}
 			}
 		} catch (Exception e) {
-			logger.error("Failed to run the create user flow. UserRegCode : " + userRegistration.getRegistrationCode(),
+			logger.error(FAILED_TO_RUN_CREATE_USER_FLOW + userRegistration.getRegistrationCode(),
 					e);
 		}
 		printMethodExecutionResult("Create User", userRegistration.toMininumString(), retValue);
@@ -288,14 +293,14 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	public boolean updateUser(UserRegistration userRegistration) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.USER_ID, userRegistration.getUserId());
-		Map<String, Object> profileDetails = new HashMap<String, Object>();
+		Map<String, Object> profileDetails = new HashMap<>();
 		profileDetails.put(Constants.MANDATORY_FIELDS_EXISTS, false);
-		Map<String, Object> employementDetails = new HashMap<String, Object>();
+		Map<String, Object> employementDetails = new HashMap<>();
 		employementDetails.put(Constants.DEPARTMENTNAME, userRegistration.getOrgName());
 		profileDetails.put(Constants.EMPLOYMENTDETAILS, employementDetails);
-		Map<String, Object> personalDetails = new HashMap<String, Object>();
+		Map<String, Object> personalDetails = new HashMap<>();
 		personalDetails.put(Constants.FIRSTNAME.toLowerCase(), userRegistration.getFirstName());
 		personalDetails.put(Constants.PRIMARY_EMAIL, userRegistration.getEmail());
 		personalDetails.put(Constants.MOBILE, userRegistration.getPhone());
@@ -308,7 +313,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		sdf.setTimeZone(TimeZone.getTimeZone(Constants.IST_TIMEZONE));
 		String timeStamp = sdf.format(new java.util.Date());
 		profileDetails.put(Constants.PROFILE_STATUS_UPDATED_ON, timeStamp);
-		Map<String, Object> professionDetailObj = new HashMap<String, Object>();
+		Map<String, Object> professionDetailObj = new HashMap<>();
 		professionDetailObj.put(Constants.ORGANIZATION_TYPE, Constants.GOVERNMENT);
 		if (StringUtils.isNotEmpty(userRegistration.getPosition())) {
 			professionDetailObj.put(Constants.DESIGNATION, userRegistration.getPosition());
@@ -316,10 +321,10 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		if (!StringUtils.isEmpty(userRegistration.getGroup())) {
 			professionDetailObj.put(Constants.GROUP, userRegistration.getGroup());
 		}
-		List<Map<String, Object>> professionalDetailsList = new ArrayList<Map<String, Object>>();
+		List<Map<String, Object>> professionalDetailsList = new ArrayList<>();
 		professionalDetailsList.add(professionDetailObj);
 		profileDetails.put(Constants.PROFESSIONAL_DETAILS, professionalDetailsList);
-		Map<String, Object> additionalProperties = new HashMap<String, Object>();
+		Map<String, Object> additionalProperties = new HashMap<>();
 		if (!StringUtils.isEmpty(userRegistration.getGroup())) {
 			additionalProperties.put(Constants.GROUP, userRegistration.getGroup());
 		}
@@ -336,7 +341,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		profileDetails.put(Constants.IS_WHATSAPP_CONSENT, userRegistration.isWhatsappConsent());
 		requestBody.put(Constants.PROFILE_DETAILS, profileDetails);
 		request.put(Constants.REQUEST, requestBody);
-		Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPatch(
+		Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPatch(
 				props.getSbUrl() + props.getLmsUserUpdatePrivatePath(), request, ProjectUtil.getDefaultHeaders());
 		if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 			retValue = assignRole(userRegistration.getSbOrgId(), userRegistration.getUserId(),
@@ -352,12 +357,12 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	public boolean assignRole(String sbOrgId, String userId, String objectDetails) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.ORGANIZATION_ID, sbOrgId);
 		requestBody.put(Constants.USER_ID, userId);
 		requestBody.put(Constants.ROLES, Arrays.asList(Constants.PUBLIC));
 		request.put(Constants.REQUEST, requestBody);
-		Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+		Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 				props.getSbUrl() + props.getSbAssignPublicRolePath(), request, ProjectUtil.getDefaultHeaders());
 		if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 			retValue = true;
@@ -370,7 +375,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	public boolean createNodeBBUser(UserRegistration userRegistration) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.USER_NAME.toLowerCase(), userRegistration.getUserName());
 		requestBody.put(Constants.IDENTIFIER, userRegistration.getUserId());
 		requestBody.put(Constants.USER_FULL_NAME.toLowerCase(),
@@ -378,12 +383,6 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		request.put(Constants.REQUEST, requestBody);
 
 		retValue = getActivationLink(userRegistration);
-		/*Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
-				props.getDiscussionHubHost() + props.getDiscussionHubCreateUserPath(), request,
-				ProjectUtil.getDefaultHeaders());
-		if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
-			retValue = getActivationLink(userRegistration);
-		}*/
 		printMethodExecutionResult("Create NodeBB User", userRegistration.toMininumString(), retValue);
 		return retValue;
 	}
@@ -391,13 +390,13 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	@Override
 	public boolean getActivationLink(UserRegistration userRegistration) {
 		boolean retValue = false;
-		Map<String, Object> request = new HashMap<String, Object>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> request = new HashMap<>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.USER_ID, userRegistration.getUserId());
 		requestBody.put(Constants.KEY, Constants.EMAIL);
 		requestBody.put(Constants.TYPE, Constants.EMAIL);
 		request.put(Constants.REQUEST, requestBody);
-		Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+		Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 				props.getSbUrl() + props.getSbResetPasswordPath(), request, ProjectUtil.getDefaultHeaders());
 		if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 			Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -412,7 +411,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	public boolean sendWelcomeEmail(String activationLink, UserRegistration userRegistration) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.ALLOWED_LOGGING, "You can use your email to Login");
 		requestBody.put(Constants.BODY, Constants.HELLO);
 		requestBody.put(Constants.EMAIL_TEMPLATE_TYPE, props.getWelcomeEmailTemplate());
@@ -431,7 +430,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 
 		request.put(Constants.REQUEST, requestBody);
 
-		Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+		Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 				props.getSbUrl() + props.getSbSendNotificationEmailPath(), request, ProjectUtil.getDefaultHeaders());
 		if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 			retValue = true;
@@ -458,11 +457,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(Constants.USER_ID, userIds);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(Constants.USER_ID, userIds);
+		reqMap.put(Constants.FILTERS, filters);
 		reqMap.put(Constants.FIELDS_CONSTANT, fields);
 		requestObj.setRequest(reqMap);
 
@@ -475,7 +472,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				Map<String, Object> searchResponse = (Map<String, Object>) result.get(Constants.RESPONSE);
 				int count = (int) searchResponse.get(Constants.COUNT);
 				if (count > 0) {
-					Map<String, Map<String, String>> userDetailsMap = new HashMap<String, Map<String, String>>();
+					Map<String, Map<String, String>> userDetailsMap = new HashMap<>();
 					List<Map<String, Object>> userProfiles = (List<Map<String, Object>>) searchResponse
 							.get(Constants.CONTENT);
 					if (!CollectionUtils.isEmpty(userProfiles)) {
@@ -520,7 +517,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				List<Map<String, Object>> userInfoList = cassandraOperation
 						.getRecordsByPropertiesWithoutFiltering(Constants.KEYSPACE_SUNBIRD, Constants.TABLE_USER, propertyMap, fields);
 				for (Map<String, Object> user : userInfoList) {
-					Map<String, String> userMap = new HashMap<String, String>();
+					Map<String, String> userMap = new HashMap<>();
 					String userId = (String) user.get(Constants.USER_ID);
 
 					if (userInfoMap.containsKey(userId)) {
@@ -557,13 +554,10 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			Entry<String, Map<String, String>> item = it.next();
 
 			for (String field : fields) {
-				if (item.getValue().containsKey(field)) {
-					if (Constants.DECRYPTED_FIELDS.contains(field)) {
-						if (StringUtils.isNotBlank((String) item.getValue().get(field))) {
-							String value = decryptService.decryptString((String) item.getValue().get(field));
-							item.getValue().put(field, StringUtils.isNotBlank(value) ? value : StringUtils.EMPTY);
-						}
-					}
+				if (item.getValue().containsKey(field) && Constants.DECRYPTED_FIELDS.contains(field)
+						&& StringUtils.isNotBlank(item.getValue().get(field))) {
+					String value = decryptService.decryptString(item.getValue().get(field));
+					item.getValue().put(field, StringUtils.isNotBlank(value) ? value : StringUtils.EMPTY);
 				}
 			}
 		}
@@ -574,11 +568,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(key, value);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(key, value);
+		reqMap.put(Constants.FILTERS, filters);
 		requestObj.setRequest(reqMap);
 
 		HashMap<String, String> headersValue = new HashMap<>();
@@ -592,17 +584,14 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 					headersValue);
 			if (response != null && "OK".equalsIgnoreCase((String) response.get("responseCode"))) {
 				Map<String, Object> map = (Map<String, Object>) response.get("result");
-				if (map.get("response") != null) {
-					Map<String, Object> responseObj = (Map<String, Object>) map.get("response");
+				if (map.get(Constants.RESPONSE) != null) {
+					Map<String, Object> responseObj = (Map<String, Object>) map.get(Constants.RESPONSE);
 					int count = (int) responseObj.get(Constants.COUNT);
-					if (count == 0)
-						return false;
-					else
-						return true;
+					return count != 0;
 				}
 			}
 		} catch (Exception e) {
-			throw new ApplicationLogicError("Sunbird Service ERROR: ", e);
+			throw new ApplicationLogicError(SUNBIRD_SERVICE_ERROR, e);
 		}
 		return true;
 	}
@@ -620,7 +609,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			headerValues.put(Constants.X_AUTH_TOKEN, userRegistration.getUserAuthToken());
 		}
 		try {
-			Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+			Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 					props.getSbUrl() + props.getLmsBulkUserCreatePath(), constructBulkUserCreateRequest(userRegistration), headerValues);
 			if (readData != null && !Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 				Map<String, Object> params = (Map<String, Object>) readData.get(Constants.PARAMS);
@@ -630,14 +619,8 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			} else if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 				return (String) readData.get(Constants.RESPONSE_CODE);
 			}
-
-			/* else if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
-				Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
-				userRegistration.setUserId((String) result.get(Constants.USER_ID));
-				return updateBulkUploadUser(userRegistration);
-			}*/
 		} catch (Exception e) {
-			logger.error("Failed to run the create user flow. UserRegCode : " + userRegistration.getRegistrationCode(),
+			logger.error(FAILED_TO_RUN_CREATE_USER_FLOW + userRegistration.getRegistrationCode(),
 					e);
 		}
 		return Constants.BULK_USER_CREATE_API_FAILED;
@@ -646,11 +629,11 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	@Override
 	public String updateBulkUploadUser(UserRegistration userRegistration) {
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.USER_ID, userRegistration.getUserId());
-		Map<String, Object> profileDetails = new HashMap<String, Object>();
+		Map<String, Object> profileDetails = new HashMap<>();
 		profileDetails.put(Constants.MANDATORY_FIELDS_EXISTS, false);
-		Map<String, Object> employementDetails = new HashMap<String, Object>();
+		Map<String, Object> employementDetails = new HashMap<>();
 		employementDetails.put(Constants.DEPARTMENTNAME, userRegistration.getOrgName());
 		if (StringUtils.isNotEmpty(userRegistration.getEmployeeId())) {
 			employementDetails.put(Constants.EMPLOYEE_CODE, userRegistration.getEmployeeId());
@@ -659,7 +642,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			employementDetails.put(Constants.PINCODE, userRegistration.getPincode());
 		}
 		profileDetails.put(Constants.EMPLOYMENTDETAILS, employementDetails);
-		Map<String, Object> personalDetails = new HashMap<String, Object>();
+		Map<String, Object> personalDetails = new HashMap<>();
 		personalDetails.put(Constants.FIRSTNAME.toLowerCase(), userRegistration.getFirstName());
 		personalDetails.put(Constants.PRIMARY_EMAIL, userRegistration.getEmail());
 		personalDetails.put(Constants.MOBILE, userRegistration.getPhone());
@@ -679,7 +662,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		profileDetails.put(Constants.PERSONAL_DETAILS, personalDetails);
 		profileDetails.put(Constants.PROFILE_GROUP_STATUS, Constants.NOT_VERIFIED);
 		profileDetails.put(Constants.PROFILE_DESIGNATION_STATUS, Constants.NOT_VERIFIED);
-		Map<String, Object> professionDetailObj = new HashMap<String, Object>();
+		Map<String, Object> professionDetailObj = new HashMap<>();
 		professionDetailObj.put(Constants.ORGANIZATION_TYPE, Constants.GOVERNMENT);
 		if (StringUtils.isNotEmpty(userRegistration.getPosition())) {
 			professionDetailObj.put(Constants.DESIGNATION, userRegistration.getPosition());
@@ -689,10 +672,10 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			professionDetailObj.put(Constants.GROUP, userRegistration.getGroup());
 			profileDetails.put(Constants.PROFILE_GROUP_STATUS, Constants.VERIFIED);
 		}
-		List<Map<String, Object>> professionalDetailsList = new ArrayList<Map<String, Object>>();
+		List<Map<String, Object>> professionalDetailsList = new ArrayList<>();
 		professionalDetailsList.add(professionDetailObj);
 		profileDetails.put(Constants.PROFESSIONAL_DETAILS, professionalDetailsList);
-		Map<String, Object> additionalProperties = new HashMap<String, Object>();
+		Map<String, Object> additionalProperties = new HashMap<>();
 		if (!CollectionUtils.isEmpty(userRegistration.getTag())) {
 			additionalProperties.put(Constants.TAG, userRegistration.getTag());
 		}
@@ -717,7 +700,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		profileDetails.put(Constants.PROFILE_STATUS_UPDATED_ON, timeStamp);
 		requestBody.put(Constants.PROFILE_DETAILS, profileDetails);
 		request.put(Constants.REQUEST, requestBody);
-		Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPatch(
+		Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPatch(
 				props.getSbUrl() + props.getLmsUserUpdatePrivatePath(), request, ProjectUtil.getDefaultHeaders());
 		if (readData != null && !Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 			Map<String, Object> params = (Map<String, Object>) readData.get(Constants.PARAMS);
@@ -725,9 +708,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				return (String) params.get(Constants.ERROR_MESSAGE);
 			}
 		} else if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
-			//	if (getActivationLink(userRegistration)) {
 			return (String) readData.get(Constants.RESPONSE_CODE);
-			//	}
 		}
 		return Constants.BULK_USER_UPDATE_API_FAILED;
 	}
@@ -757,7 +738,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 					serverConfig.getSbEsProfileIndexType(), sourceBuilder, ESIndexType.USER_ES);
 			if (index == 0) {
 				userCount = searchResponse.getHits().getTotalHits();
-				logger.info(String.format("Number of users in ES index : %s", userCount));
+				logger.info("Number of users in ES index : {}", userCount);
 			}
 			for (SearchHit hit : searchResponse.getHits()) {
 				result = hit.getSourceAsMap();
@@ -790,7 +771,6 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			userInfo.put(Constants.ROOT_ORG_ID, (String) user.get(Constants.ROOT_ORG_ID));
 			userInfo.put(Constants.CHANNEL, (String) user.get(Constants.CHANNEL));
 			userInfo.put(Constants.DESIGNATION, (String) user.get(Constants.PROFILE_DETAILS_DESIGNATION));
-			//userInfo.put(Constants.DEPARTMENTNAME, (String) user.get(Constants.EMPLOYMENT_DETAILS_DEPARTMENT_NAME));
 			JsonNode jsonNode = objectMapper.convertValue(user, JsonNode.class);
 			JsonNode primaryEmailNode = jsonNode.at("/profileDetails/personalDetails/primaryEmail");
 			String primaryEmail = primaryEmailNode.asText();
@@ -819,12 +799,12 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 			header.put(Constants.AUTH_TOKEN, authToken);
 		}
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.KEY, Constants.EMAIL);
 		requestBody.put(Constants.VALUE, email);
 		requestBody.put(Constants.FIELDS_CONSTANT, CollectionUtils.isEmpty(fields) ? new ArrayList<>() : fields);
 		request.put(Constants.REQUEST, requestBody);
-		Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+		Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 				props.getSbUrl() + props.getLmsUserLookupPath(), request, ProjectUtil.getDefaultHeaders());
 		if (readData != null && Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 			Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -897,7 +877,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 					emailResponseList.add(email);
 				}
 			}
-			logger.info("emailist : " +  emailResponseList);
+			logger.info("emailist : {}", emailResponseList);
 			StringBuilder link = new StringBuilder();
 			if(requestData.containsKey(Constants.COURSE_LINK) && StringUtils.isNotEmpty((String)requestData.get(Constants.COURSE_LINK))){
 				link.append(serverConfig.getDomainUrl()).append((String)requestData.get(Constants.COURSE_LINK));
@@ -984,7 +964,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 
 	private String validateRequest(Map<String, Object> request, String userId) {
 		StringBuffer str = new StringBuffer();
-		List<String> errList = new ArrayList<String>();
+		List<String> errList = new ArrayList<>();
 		Map<String, Object> requestData = (Map<String, Object>) request.get(Constants.REQUEST);
 		if (StringUtils.isBlank(userId)) {
 			str.append(Constants.USER_ID_DOESNT_EXIST);
@@ -1077,7 +1057,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		builder.append(props.getNotifyServiceHost()).append(props.getNotifyServicePathAsync());
 		try {
 			Map<String, Object> response = outboundRequestHandlerService.fetchResultUsingPost(builder.toString(), request, null);
-			logger.debug("The email notification is successfully sent, response is: " + response);
+			logger.debug("The email notification is successfully sent, response is: {}", response);
 		} catch (Exception e) {
 			logger.error("Exception while posting the data in notification service: ", e);
 		}
@@ -1113,11 +1093,9 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		// request body
 		SunbirdApiRequest requestObj = new SunbirdApiRequest();
 		Map<String, Object> reqMap = new HashMap<>();
-		reqMap.put(Constants.FILTERS, new HashMap<String, Object>() {
-			{
-				put(key, value);
-			}
-		});
+		Map<String, Object> filters = new HashMap<>();
+		filters.put(key, value);
+		reqMap.put(Constants.FILTERS, filters);
 		requestObj.setRequest(reqMap);
 
 		HashMap<String, String> headersValue = new HashMap<>();
@@ -1131,8 +1109,8 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 					headersValue);
 			if (response != null && "OK".equalsIgnoreCase((String) response.get("responseCode"))) {
 				Map<String, Object> map = (Map<String, Object>) response.get("result");
-				if (map.get("response") != null) {
-					Map<String, Object> responseObj = (Map<String, Object>) map.get("response");
+				if (map.get(Constants.RESPONSE) != null) {
+					Map<String, Object> responseObj = (Map<String, Object>) map.get(Constants.RESPONSE);
 					if (MapUtils.isNotEmpty(responseObj)) {
 						List<Map<String, Object>> content = (List<Map<String, Object>>)responseObj.get("content");
 						if (org.apache.commons.collections.CollectionUtils.isNotEmpty(content)) {
@@ -1143,7 +1121,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				}
 			}
 		} catch (Exception e) {
-			throw new ApplicationLogicError("Sunbird Service ERROR: ", e);
+			throw new ApplicationLogicError(SUNBIRD_SERVICE_ERROR, e);
 		}
 		return null;
 	}
@@ -1164,7 +1142,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	public boolean selfRegisterUser(UserRegistration userRegistration) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.EMAIL, userRegistration.getEmail());
 		requestBody.put(Constants.CHANNEL, userRegistration.getChannel());
 		requestBody.put(Constants.FIRSTNAME, userRegistration.getFirstName());
@@ -1173,7 +1151,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		requestBody.put(Constants.PHONE_VERIFIED, true);
 		request.put(Constants.REQUEST, requestBody);
 		try {
-			Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+			Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 					props.getSbUrl() + props.getSelfRegistrationUserEndpointUrl(), request, ProjectUtil.getDefaultHeaders());
 			if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 				Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -1187,7 +1165,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				}
 			}
 		} catch (Exception e) {
-			logger.error("Failed to run the create user flow. UserRegCode : " + userRegistration.getRegistrationCode(),
+			logger.error(FAILED_TO_RUN_CREATE_USER_FLOW + userRegistration.getRegistrationCode(),
 					e);
 		}
 		printMethodExecutionResult("Self Register User", userRegistration.toMininumString(), retValue);
@@ -1198,7 +1176,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 	public boolean customRegisterUser(UserRegistration userRegistration) {
 		boolean retValue = false;
 		Map<String, Object> request = new HashMap<>();
-		Map<String, Object> requestBody = new HashMap<String, Object>();
+		Map<String, Object> requestBody = new HashMap<>();
 		requestBody.put(Constants.EMAIL, userRegistration.getEmail());
 		requestBody.put(Constants.CHANNEL, userRegistration.getChannel());
 		requestBody.put(Constants.FIRSTNAME, userRegistration.getFirstName());
@@ -1207,7 +1185,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 		requestBody.put(Constants.PHONE_VERIFIED, true);
 		request.put(Constants.REQUEST, requestBody);
 		try {
-			Map<String, Object> readData = (Map<String, Object>) outboundRequestHandlerService.fetchResultUsingPost(
+			Map<String, Object> readData = outboundRequestHandlerService.fetchResultUsingPost(
 					props.getSbUrl() + props.getCustomRegistrationUserEndpointUrl(), request, ProjectUtil.getDefaultHeaders());
 			if (Constants.OK.equalsIgnoreCase((String) readData.get(Constants.RESPONSE_CODE))) {
 				Map<String, Object> result = (Map<String, Object>) readData.get(Constants.RESULT);
@@ -1221,7 +1199,7 @@ public class UserUtilityServiceImpl implements UserUtilityService {
 				}
 			}
 		} catch (Exception e) {
-			logger.error("Failed to run the create user flow. UserRegCode : " + userRegistration.getRegistrationCode(),
+			logger.error(FAILED_TO_RUN_CREATE_USER_FLOW + userRegistration.getRegistrationCode(),
 					e);
 		}
 		printMethodExecutionResult("Custom Register User", userRegistration.toMininumString(), retValue);

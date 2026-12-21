@@ -4,14 +4,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 import org.sunbird.cqfassessment.service.CQFAssessmentService;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -22,12 +18,15 @@ import java.util.concurrent.CompletableFuture;
 public class CQFConsumer {
     Logger logger = LogManager.getLogger(CQFConsumer.class);
 
-    @Autowired
-    private ObjectMapper mapper;
+    
+    private final CQFAssessmentService cqfAssessmentService;
 
+    public CQFConsumer(
+        CQFAssessmentService cqfAssessmentService
+    ) {
 
-    @Autowired
-    private CQFAssessmentService cqfAssessmentService;
+        this.cqfAssessmentService = cqfAssessmentService;
+    }
 
 
     @KafkaListener(groupId = "${kafka.groupId.cqf.assessment.postpublish}", topics = "${kafka.topics.cqf.assessment.postpublish}")

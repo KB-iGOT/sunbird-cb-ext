@@ -9,7 +9,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
@@ -34,14 +33,19 @@ public class OrgHierarchyForNewOrgConsumer {
     @Value("${term.creation.new.org.retry.delay.ms}")
     private String retryDelays;
 
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper;
 
-    @Autowired
-    private CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
 
-    @Autowired
-    private OutboundRequestHandlerServiceImpl outboundRequestHandler;
+    private final OutboundRequestHandlerServiceImpl outboundRequestHandler;
+
+    public OrgHierarchyForNewOrgConsumer(ObjectMapper objectMapper,
+            CbExtServerProperties serverProperties,
+            OutboundRequestHandlerServiceImpl outboundRequestHandler) {
+        this.objectMapper = objectMapper;
+        this.serverProperties = serverProperties;
+        this.outboundRequestHandler = outboundRequestHandler;
+    }
 
     @KafkaListener(topics = "${kafka.topics.org.hierarchy.framework.new.org.event}", groupId = "${kafka.topics.org.hierarchy.framework.new.org.event.group}")
     public void processOrgHierarchyCreationForNewOrg(ConsumerRecord<String, String> data) {

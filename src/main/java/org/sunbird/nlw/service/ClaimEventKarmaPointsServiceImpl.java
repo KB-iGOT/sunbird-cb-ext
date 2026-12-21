@@ -1,12 +1,10 @@
 package org.sunbird.nlw.service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.sunbird.common.util.CbExtServerProperties;
 import org.sunbird.common.util.Constants;
 import org.sunbird.core.producer.Producer;
 
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -14,11 +12,14 @@ import java.util.Map;
 public class ClaimEventKarmaPointsServiceImpl {
 
 
-    @Autowired
-    Producer producer;
+    private final Producer producer;
 
-    @Autowired
-    CbExtServerProperties serverProperties;
+    private final CbExtServerProperties serverProperties;
+
+    public ClaimEventKarmaPointsServiceImpl(Producer producer, CbExtServerProperties serverProperties) {
+        this.producer = producer;
+        this.serverProperties = serverProperties;
+    }
 
     public void generateKarmaPointEventAndPushToKafka(String userId, String eventId, String batchId, long ets) {
 
