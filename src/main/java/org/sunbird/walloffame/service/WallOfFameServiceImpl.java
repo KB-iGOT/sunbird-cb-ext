@@ -97,7 +97,8 @@ public class WallOfFameServiceImpl implements WallOfFameService {
 
             String userId = validateAuthTokenAndFetchUserId(authToken);
             if (StringUtils.isBlank(userId)) {
-                setBadRequestResponse(response, Constants.USER_ID_DOESNT_EXIST);
+                // Invalid, expired or missing token: 401 (was 400 "user id doesn't exist")
+                setUnauthorizedResponse(response, Constants.ACCESS_TOKEN_VALIDATION_FAILED);
                 return response;
             }
             String cachedJson = redisCacheMgr.getCacheFromUserInsightsRedis(Constants.LEARNER_LEADERBOARD_CACHE_KEY_PREFIX + rootOrgId + "_" + userId, properties.getRedisLeaderboardIndex());
@@ -113,7 +114,7 @@ public class WallOfFameServiceImpl implements WallOfFameService {
             Map<String, Object> propertiesMap = new HashMap<>();
             propertiesMap.put(Constants.USER_ID_LOWER, userId);
 
-            List<Map<String, Object>> userRowNum = cassandraOperation.getRecordsByProperties(
+            List<Map<String, Object>> userRowNum = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                     Constants.SUNBIRD_KEY_SPACE_NAME,
                     Constants.TABLE_LEARNER_LEADER_BOARD_LOOK_UP,
                     propertiesMap,
@@ -121,6 +122,11 @@ public class WallOfFameServiceImpl implements WallOfFameService {
             );
 
             if (userRowNum == null || userRowNum.isEmpty()) {
+                // User not on the leaderboard: cache the empty result too, so repeat loads skip Cassandra
+                redisCacheMgr.putCacheToUserInsightsRedis(Constants.LEARNER_LEADERBOARD_CACHE_KEY_PREFIX + rootOrgId + "_" + userId,
+                        Collections.emptyList(),
+                        properties.getRedisLeaderboardTtl(),
+                        properties.getRedisLeaderboardIndex());
                 response.put(Constants.RESULT, ListUtils.EMPTY_LIST);
                 response.put(Constants.COUNT, 0);
                 return response;
@@ -132,7 +138,7 @@ public class WallOfFameServiceImpl implements WallOfFameService {
             propMap.put(Constants.DB_COLUMN_ROW_NUM, ranksFilter);
             propMap.put(Constants.ORGID, rootOrgId);
 
-            List<Map<String, Object>> result = cassandraOperation.getRecordsByProperties(
+            List<Map<String, Object>> result = cassandraOperation.getRecordsByPropertiesWithoutFiltering(
                     Constants.SUNBIRD_KEY_SPACE_NAME,
                     Constants.TABLE_LEARNER_LEADER_BOARD,
                     propMap,
@@ -141,15 +147,15 @@ public class WallOfFameServiceImpl implements WallOfFameService {
 
             response.put(Constants.RESULT, result);
             response.put(Constants.COUNT, result == null ? 0 : result.size());
-            if (!CollectionUtils.isEmpty(result)) {
-                redisCacheMgr.putCacheToUserInsightsRedis(Constants.LEARNER_LEADERBOARD_CACHE_KEY_PREFIX + rootOrgId + "_" + userId, result,
-                        properties.getRedisLeaderboardTtl(),
-                        properties.getRedisLeaderboardIndex());
-            }
+            redisCacheMgr.putCacheToUserInsightsRedis(Constants.LEARNER_LEADERBOARD_CACHE_KEY_PREFIX + rootOrgId + "_" + userId,
+                    result == null ? Collections.emptyList() : result,
+                    properties.getRedisLeaderboardTtl(),
+                    properties.getRedisLeaderboardIndex());
            
             return response;
 
         } catch (Exception e) {
+            logger.error("Failed to fetch learner leaderboard for rootOrgId: " + rootOrgId, e);
             setInternalServerErrorResponse(response);
         }
 
@@ -331,6 +337,12 @@ public class WallOfFameServiceImpl implements WallOfFameService {
         response.getParams().setStatus(Constants.FAILED);
         response.getParams().setErrmsg(errMsg);
         response.setResponseCode(HttpStatus.BAD_REQUEST);
+    }
+
+    private void setUnauthorizedResponse(SBApiResponse response, String errMsg) {
+        response.getParams().setStatus(Constants.FAILED);
+        response.getParams().setErrmsg(errMsg);
+        response.setResponseCode(HttpStatus.UNAUTHORIZED);
     }
 
     private void setInternalServerErrorResponse(SBApiResponse response) {
