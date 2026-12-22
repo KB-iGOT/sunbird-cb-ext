@@ -53,7 +53,6 @@ public class RatingServiceImpl implements RatingService {
     private final ObjectMapper mapper = new ObjectMapper();
 
     private CbExtLogger logger = new CbExtLogger(getClass().getName());
-    private ValidationBody validationBody;
 
     @Autowired
     CassandraOperation cassandraOperation;
@@ -86,11 +85,17 @@ public class RatingServiceImpl implements RatingService {
         UUID timeBasedUuid;
         String userIdFromToken = accessTokenValidator.fetchUserIdFromAccessToken(authToken,response);
         if(StringUtils.isBlank(userIdFromToken)){
+            if (response.getResponseCode() == null) {
+                // Token header missing: no status was set by the validator, so return 401 instead of failing with 500
+                response.getParams().setStatus(Constants.FAILED);
+                response.getParams().setErrmsg(Constants.ACCESS_TOKEN_VALIDATION_FAILED);
+                response.setResponseCode(HttpStatus.UNAUTHORIZED);
+            }
             return  response;
         }
         userId = userIdFromToken;
         try {
-            validationBody = new ValidationBody();
+            ValidationBody validationBody = new ValidationBody();
             validationBody.setActivityId(activityId);
             validationBody.setActivityType(activityType);
             validationBody.setUserId(userId);
@@ -157,7 +162,7 @@ public class RatingServiceImpl implements RatingService {
     public SBApiResponse getRatingSummary(String activityId, String activityType) {
         SBApiResponse response = new SBApiResponse(Constants.API_RATINGS_SUMMARY);
         try {
-            validationBody = new ValidationBody();
+            ValidationBody validationBody = new ValidationBody();
             validationBody.setActivityId(activityId);
             validationBody.setActivityType(activityType);
             List<SummaryModel.latestReviews> latest50Reviews = new ArrayList<>();
@@ -186,27 +191,60 @@ public class RatingServiceImpl implements RatingService {
                         userList.add(jsonNode.get("user_id").asText());
                     }
 
-                    Map<String, Object> userRequest = new HashMap<>();
-                    userRequest.put(Constants.USERID, userList);
-                    List<String> fields = new ArrayList<>();
-                    fields.add(Constants.ID);
-                    fields.add(Constants.FIRSTNAME);
+                    // Reviewer first names: user-profile Redis first, Cassandra only for the users not found there
+                    Map<String, String> firstNameFromCache = getReviewerFirstNamesFromCache(userList);
+                    List<String> usersNotInCache = new ArrayList<>();
+                    for (String user : userList) {
+                        if (!firstNameFromCache.containsKey(user) && !usersNotInCache.contains(user)) {
+                            usersNotInCache.add(user);
+                        }
+                    }
 
-                    Map<String, Object> existingUserList = cassandraOperation.getRecordsByProperties(Constants.KEYSPACE_SUNBIRD,
-                            Constants.TABLE_USER, userRequest, fields, Constants.ID);
+                    Map<String, Object> existingUserList = new HashMap<>();
+                    if (!usersNotInCache.isEmpty()) {
+                        Map<String, Object> userRequest = new HashMap<>();
+                        userRequest.put(Constants.USERID, usersNotInCache);
+                        List<String> fields = new ArrayList<>();
+                        fields.add(Constants.ID);
+                        fields.add(Constants.FIRSTNAME);
+
+                        existingUserList = cassandraOperation.getRecordsByProperties(Constants.KEYSPACE_SUNBIRD,
+                                Constants.TABLE_USER, userRequest, fields, Constants.ID);
+                        if (existingUserList == null) {
+                            existingUserList = new HashMap<>();
+                        }
+                    }
 
                     for (String user : userList) {
                         final ObjectMapper mapper = new ObjectMapper();
                         final UserModel userModel = mapper.convertValue(existingUserList.get(user), UserModel.class);
                         final SummaryNodeModel summaryNodeModel = mapper.convertValue(reviewMap.get(user), SummaryNodeModel.class);
-                        Long updatedTime = ((UUID.fromString(summaryNodeModel.getDate()).timestamp() - 0x01b21dd213814000L)) / 10000L;
+                        if (summaryNodeModel == null) {
+                            continue;
+                        }
+                        // Review date is a timeuuid; a missing or malformed value must not fail the whole summary
+                        Timestamp reviewDate = null;
+                        if (StringUtils.isNotBlank(summaryNodeModel.getDate())) {
+                            try {
+                                Long updatedTime = ((UUID.fromString(summaryNodeModel.getDate()).timestamp() - 0x01b21dd213814000L)) / 10000L;
+                                reviewDate = new Timestamp(updatedTime);
+                            } catch (Exception e) {
+                                logger.warn("Invalid review date for user " + user + " on " + activityId + " : " + summaryNodeModel.getDate());
+                            }
+                        }
+                        // Name from Redis, else from Cassandra. A reviewer missing from both (e.g. deleted)
+                        // keeps the review and its user_id, with an empty name
+                        String firstName = firstNameFromCache.get(user);
+                        if (StringUtils.isBlank(firstName)) {
+                            firstName = (userModel != null && userModel.getFirstName() != null) ? userModel.getFirstName() : "";
+                        }
 
                         latest50Reviews.add(new SummaryModel.latestReviews(Constants.REVIEW,
-                                userModel.getId(),
-                                new Timestamp(updatedTime),
-                                summaryNodeModel.getRating().floatValue(),
+                                user,
+                                reviewDate,
+                                summaryNodeModel.getRating() != null ? summaryNodeModel.getRating().floatValue() : null,
                                 summaryNodeModel.getReview(),
-                                (userModel.getFirstName() != null) ? userModel.getFirstName() : ""
+                                firstName
                         ));
                     }
                 }
@@ -237,6 +275,33 @@ public class RatingServiceImpl implements RatingService {
         return response;
     }
 
+    /**
+     * First names from the lms-owned userprofile:{userId} hash ("info" field, user profile JSON).
+     * Users missing from Redis, or whose entry has no readable first name, are left out so the
+     * caller reads them from Cassandra.
+     */
+    private Map<String, String> getReviewerFirstNamesFromCache(List<String> userIds) {
+        Map<String, String> firstNames = new HashMap<>();
+        Map<String, String> profileInfo = redisCacheMgr.getUserProfileInfo(userIds);
+        for (Map.Entry<String, String> entry : profileInfo.entrySet()) {
+            try {
+                Map<String, Object> info = mapper.readValue(entry.getValue(), new TypeReference<Map<String, Object>>() {
+                });
+                Object firstName = info.get(Constants.FIRSTNAME);
+                if (firstName == null) {
+                    firstName = info.get("firstname");
+                }
+                if (firstName instanceof String && StringUtils.isNotBlank((String) firstName)) {
+                    firstNames.put(entry.getKey(), (String) firstName);
+                }
+            } catch (Exception e) {
+                // Unexpected format: leave this user to the Cassandra lookup
+                logger.warn("Could not read first name from user-profile cache for user " + entry.getKey());
+            }
+        }
+        return firstNames;
+    }
+
     @Override
     public SBApiResponse upsertRating(RequestRating requestRating) {
         UUID timeBasedUuid = UUIDs.timeBased();
@@ -245,7 +310,7 @@ public class RatingServiceImpl implements RatingService {
         RatingMessage ratingMessage;
 
         try {
-            validationBody = new ValidationBody();
+            ValidationBody validationBody = new ValidationBody();
             validationBody.setRequestRating(requestRating);
 
             validateRatingsInfo(validationBody, "upsert");
@@ -500,7 +565,7 @@ public class RatingServiceImpl implements RatingService {
         String uuid;
 
         try {
-            validationBody = new ValidationBody();
+            ValidationBody validationBody = new ValidationBody();
             validationBody.setLookupRequest(lookupRequest);
             validateRatingsInfo(validationBody, "lookup");
 
