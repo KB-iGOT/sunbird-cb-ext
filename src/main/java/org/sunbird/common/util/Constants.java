@@ -1910,4 +1910,5 @@ public class Constants {
 	public static final String MASTER_ORG_HIERARCHY_DATA_CACHE_KEY_PREFIX = "masterOrgHierarchyData:";
 	public static final String COMPLETE = "complete";
 	public static final String LEVEL_REQUIRED = "levelRequired";
+	public static final String SB_ORG_TYPE_LOWER = "sborgtype";
 }

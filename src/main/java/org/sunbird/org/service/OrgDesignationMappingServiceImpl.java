@@ -100,6 +100,12 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
     @Autowired
     private RestHighLevelClient esClient;
 
+    private final ExtendedOrgService extendedOrgService;
+
+    public OrgDesignationMappingServiceImpl(ExtendedOrgService extendedOrgService) {
+        this.extendedOrgService = extendedOrgService;
+    }
+
     /**
      * @param rootOrgId
      * @param userAuthToken
@@ -1100,15 +1106,17 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
 
     private boolean validateUserOrgId(String orgId, String userId) {
         Map<String, Map<String, String>> userInfoMap = new HashMap<>();
-        userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID, Constants.CHANNEL), userInfoMap);
-        if (MapUtils.isNotEmpty(userInfoMap)) {
-            String rootOrgId = userInfoMap.get(userId).get(Constants.ROOT_ORG_ID);
-            String channel = userInfoMap.get(userId).get(Constants.CHANNEL);
+        userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID), userInfoMap);
+        String rootOrgId = MapUtils.getString(userInfoMap.get(userId), Constants.ROOT_ORG_ID);
 
-            // Adding the condition for spv and also for Mdo OrgId
-            return (StringUtils.equalsIgnoreCase(serverProperties.getSpvChannelName(), channel) || StringUtils.equalsIgnoreCase(orgId, rootOrgId));
-        }
-        return false;
+        return StringUtils.isNotBlank(rootOrgId)
+                && (rootOrgId.equalsIgnoreCase(orgId) || isL0Organization(rootOrgId));
+    }
+
+    /** L0 orgs are the ones whose sbOrgType is SPV, ministry or state. */
+    private boolean isL0Organization(String orgId) {
+        String sbOrgType = MapUtils.getString(extendedOrgService.getOrgDetailsFromDB(orgId), Constants.SB_ORG_TYPE_LOWER);
+        return StringUtils.equalsAnyIgnoreCase(sbOrgType, Constants.SPV, Constants.MINISTRY, Constants.STATE);
     }
 
     private Map<String, String> userInfoMap(String userId) {
