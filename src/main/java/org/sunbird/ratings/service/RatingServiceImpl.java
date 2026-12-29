@@ -216,7 +216,6 @@ public class RatingServiceImpl implements RatingService {
                     }
 
                     for (String user : userList) {
-                        final ObjectMapper mapper = new ObjectMapper();
                         final UserModel userModel = mapper.convertValue(existingUserList.get(user), UserModel.class);
                         final SummaryNodeModel summaryNodeModel = mapper.convertValue(reviewMap.get(user), SummaryNodeModel.class);
                         if (summaryNodeModel == null) {
