@@ -19,6 +19,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
+import redis.clients.jedis.Pipeline;
+import redis.clients.jedis.Response;
 import javax.annotation.PostConstruct;
 
 @Component
@@ -41,6 +43,9 @@ public class RedisCacheMgr {
 
     /** Key prefix of the per-user hash owned by sunbird-lms-service. */
     public static final String USER_PROFILE_KEY_PREFIX = "userprofile:";
+
+    /** Field of the userprofile:{userId} hash that holds the user's profile JSON. */
+    public static final String USER_PROFILE_INFO_FIELD = "info";
 
     @Autowired
     CbExtServerProperties cbExtServerProperties;
@@ -392,6 +397,39 @@ public class RedisCacheMgr {
         } catch (Exception e) {
             logger.error("Failed to evict " + USER_PROFILE_KEY_PREFIX + userId + " : " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Reads the "info" field of the lms-owned userprofile:{userId} hash for many users in one
+     * pipelined round trip. Returns only the users found. Returns an empty map when the
+     * user-profile Redis is not configured or the call fails, so callers fall back to Cassandra.
+     * Read-only; never throws.
+     */
+    public Map<String, String> getUserProfileInfo(List<String> userIds) {
+        Map<String, String> result = new HashMap<>();
+        if (userProfileJedisPool == null || userIds == null || userIds.isEmpty()) {
+            return result;
+        }
+        try (Jedis jedis = userProfileJedisPool.getResource()) {
+            Pipeline pipeline = jedis.pipelined();
+            Map<String, Response<String>> responses = new HashMap<>();
+            for (String userId : userIds) {
+                if (StringUtils.isNotBlank(userId) && !responses.containsKey(userId)) {
+                    responses.put(userId, pipeline.hget(USER_PROFILE_KEY_PREFIX + userId, USER_PROFILE_INFO_FIELD));
+                }
+            }
+            pipeline.sync();
+            for (Map.Entry<String, Response<String>> entry : responses.entrySet()) {
+                String info = entry.getValue().get();
+                if (StringUtils.isNotBlank(info)) {
+                    result.put(entry.getKey(), info);
+                }
+            }
+        } catch (Exception e) {
+            logger.error("Failed to read " + USER_PROFILE_KEY_PREFIX + " hashes : " + e.getMessage(), e);
+            result.clear();
+        }
+        return result;
     }
 
     public boolean deleteKeyByNameV2(String key) {
