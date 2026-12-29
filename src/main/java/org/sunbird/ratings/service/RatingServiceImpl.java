@@ -193,9 +193,9 @@ public class RatingServiceImpl implements RatingService {
 
                     // Reviewer first names: user-profile Redis first, Cassandra only for the users not found there
                     Map<String, String> firstNameFromCache = getReviewerFirstNamesFromCache(userList);
-                    List<String> usersNotInCache = new ArrayList<>();
+                    Set<String> usersNotInCache = new HashSet<>();
                     for (String user : userList) {
-                        if (!firstNameFromCache.containsKey(user) && !usersNotInCache.contains(user)) {
+                        if (!firstNameFromCache.containsKey(user)) {
                             usersNotInCache.add(user);
                         }
                     }
@@ -203,7 +203,8 @@ public class RatingServiceImpl implements RatingService {
                     Map<String, Object> existingUserList = new HashMap<>();
                     if (!usersNotInCache.isEmpty()) {
                         Map<String, Object> userRequest = new HashMap<>();
-                        userRequest.put(Constants.USERID, usersNotInCache);
+                        // Passed as a List: the Cassandra helper builds the IN clause only for List values
+                        userRequest.put(Constants.USERID, new ArrayList<>(usersNotInCache));
                         List<String> fields = new ArrayList<>();
                         fields.add(Constants.ID);
                         fields.add(Constants.FIRSTNAME);
@@ -288,7 +289,7 @@ public class RatingServiceImpl implements RatingService {
                 });
                 Object firstName = info.get(Constants.FIRSTNAME);
                 if (firstName == null) {
-                    firstName = info.get("firstname");
+                    firstName = info.get(Constants.FIRST_NAME_LOWER_CASE);
                 }
                 if (firstName instanceof String && StringUtils.isNotBlank((String) firstName)) {
                     firstNames.put(entry.getKey(), (String) firstName);
