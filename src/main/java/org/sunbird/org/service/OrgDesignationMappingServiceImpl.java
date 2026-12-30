@@ -43,6 +43,7 @@ import org.sunbird.common.util.Constants;
 import org.sunbird.common.util.IndexerService;
 import org.sunbird.common.util.ProjectUtil;
 import org.sunbird.core.producer.Producer;
+import org.sunbird.migrate.service.OrgHierarchyServiceClient;
 import org.sunbird.org.model.CustomResponseDTO;
 import org.sunbird.org.model.Data;
 import org.sunbird.org.model.NestedResult;
@@ -99,6 +100,15 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
 
     @Autowired
     private RestHighLevelClient esClient;
+
+    private final ExtendedOrgService extendedOrgService;
+
+    private final OrgHierarchyServiceClient orgHierarchyServiceClient;
+
+    public OrgDesignationMappingServiceImpl(ExtendedOrgService extendedOrgService, OrgHierarchyServiceClient orgHierarchyServiceClient) {
+        this.extendedOrgService = extendedOrgService;
+        this.orgHierarchyServiceClient = orgHierarchyServiceClient;
+    }
 
     /**
      * @param rootOrgId
@@ -176,7 +186,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 return response;
             }
 
-            if (!validateUserOrgId(orgId, userId)) {
+            if (!validateUserOrgId(orgId, userId, userAuthToken)) {
                 logger.error("User is not authorized to get the upload the file for other org for rootOrgId: " + rootOrgId + ", request orgId " + orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized upload the file for other org.");
@@ -516,7 +526,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 response.setResponseCode(HttpStatus.BAD_REQUEST);
                 return response;
             }
-            if (!validateUserOrgId(rootOrgId, userId)) {
+            if (!validateUserOrgId(rootOrgId, userId, userAuthToken)) {
                 logger.error("User is not authorized to get the fileInfo for other org: " + rootOrgId + ", request orgId " + orgId);
                 response.getParams().setStatus(Constants.FAILED);
                 response.getParams().setErrmsg("User is not authorized to get the fileInfo for other org");
@@ -549,7 +559,7 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
                 logger.error("Not able to get userId from authToken ");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             }
-            if (!validateUserOrgId(rootOrgId, userId)) {
+            if (!validateUserOrgId(rootOrgId, userId, userAuthToken)) {
                 logger.error("User is not authorized to download the file for other org");
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
             }
@@ -1098,17 +1108,24 @@ public class OrgDesignationMappingServiceImpl implements OrgDesignationMappingSe
         return null;
     }
 
-    private boolean validateUserOrgId(String orgId, String userId) {
+    private boolean validateUserOrgId(String orgId, String userId, String userAuthToken) {
         Map<String, Map<String, String>> userInfoMap = new HashMap<>();
-        userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID, Constants.CHANNEL), userInfoMap);
-        if (MapUtils.isNotEmpty(userInfoMap)) {
-            String rootOrgId = userInfoMap.get(userId).get(Constants.ROOT_ORG_ID);
-            String channel = userInfoMap.get(userId).get(Constants.CHANNEL);
+        userUtilityService.getUserDetailsFromDB(Arrays.asList(userId), Arrays.asList(Constants.USER_ID, Constants.ROOT_ORG_ID), userInfoMap);
+        String rootOrgId = MapUtils.getString(userInfoMap.get(userId), Constants.ROOT_ORG_ID);
 
-            // Adding the condition for spv and also for Mdo OrgId
-            return (StringUtils.equalsIgnoreCase(serverProperties.getSpvChannelName(), channel) || StringUtils.equalsIgnoreCase(orgId, rootOrgId));
+        return StringUtils.isNotBlank(rootOrgId)
+                && (rootOrgId.equalsIgnoreCase(orgId) || hasAccessToOtherOrg(orgId, rootOrgId, userAuthToken));
+    }
+
+    /** SPV users can access every org; ministry and state users only the orgs in their own hierarchy. */
+    private boolean hasAccessToOtherOrg(String orgId, String userOrgId, String userAuthToken) {
+        String sbOrgType = MapUtils.getString(extendedOrgService.getOrgDetailsFromDB(userOrgId), Constants.SB_ORG_TYPE_LOWER);
+        if (Constants.SPV.equalsIgnoreCase(sbOrgType)) {
+            return true;
         }
-        return false;
+        return StringUtils.equalsAnyIgnoreCase(sbOrgType, Constants.MINISTRY, Constants.STATE)
+                && orgHierarchyServiceClient.fetchMasterData(userOrgId, userAuthToken).stream()
+                        .anyMatch(org -> StringUtils.equalsIgnoreCase(orgId, org.get(Constants.ID)));
     }
 
     private Map<String, String> userInfoMap(String userId) {
