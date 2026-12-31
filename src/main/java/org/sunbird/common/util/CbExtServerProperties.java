@@ -992,6 +992,10 @@ public class CbExtServerProperties {
 
 	@Value("${kafka.topics.karma.points.unified.event}")
 	private String karmaPointsUnifiedEventTopic;
+
+	/** {env}.user.profile.update; blank turns the event off. */
+	@Value("${kafka.topics.user.profile.update:}")
+	private String userProfileUpdateTopic;
   
   @Value("${kafka.topic.bp.report}")
 	private String kafkaTopicBPReport;
@@ -3883,6 +3887,10 @@ public class CbExtServerProperties {
 
 	public void setPublicUserEventBulkOnboardTable(String publicUserEventBulkOnboardTable) {
 		this.publicUserEventBulkOnboardTable = publicUserEventBulkOnboardTable;
+	}
+
+	public String getUserProfileUpdateTopic() {
+		return userProfileUpdateTopic;
 	}
 
 	public String getKarmaPointsUnifiedEventTopic() {

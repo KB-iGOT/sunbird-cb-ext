@@ -747,6 +747,7 @@ public class ProfileServiceImpl implements ProfileService {
 
 		String cacheKey = Constants.USER_BASIC_PROFILE_REDIS_KEY_PREFIX + userId;
 		redisCacheMgr.deleteKeyByNameV2(cacheKey);
+		sendUserProfileUpdateEvent(userId);
 		boolean assignValue = userUtilityService.assignRole((String) userData.get(Constants.ROOT_ORG_ID), userId,
 				StringUtils.EMPTY);
 
@@ -2445,6 +2446,7 @@ public class ProfileServiceImpl implements ProfileService {
 							Constants.TABLE_USER, userInfoUpdated, compositeKey);
 					redisCacheMgr.evictUserProfileCache(userId);
 					if (resp.get(Constants.RESPONSE).equals(Constants.SUCCESS)) {
+						sendUserProfileUpdateEvent(userId);
 						String errMsg = syncUserData(userId);
 						if (StringUtils.isEmpty(errMsg)) {
 							String cacheKey = Constants.USER_BASIC_PROFILE_REDIS_KEY_PREFIX + userId;
@@ -2928,6 +2930,23 @@ public class ProfileServiceImpl implements ProfileService {
 			log.info("[KARMA_POINTS][VERIFIED_PROFILE][published] userId={}", userId);
 		} catch (Exception e) {
 			log.error("[KARMA_POINTS][VERIFIED_PROFILE][failed] Could not publish event for userId={}", userId, e);
+		}
+	}
+
+	/**
+	 * Tells consumers of {env}.user.profile.update (network hub) that this user changed, as lms
+	 * does after its own updates. Needed here because this class writes sunbird.user directly.
+	 */
+	private void sendUserProfileUpdateEvent(String userId) {
+		String topic = serverConfig.getUserProfileUpdateTopic();
+		if (StringUtils.isBlank(topic) || StringUtils.isBlank(userId)) {
+			return;
+		}
+		try {
+			kafkaProducer.push(topic, Collections.singletonMap(Constants.USER_ID, userId));
+		} catch (Exception e) {
+			// the user row is already saved; a lost event only delays the network hub refresh
+			log.error("Failed to send user profile update event for userId: " + userId, e);
 		}
 	}
 }

@@ -440,6 +440,7 @@ public class UserMigrationServiceImpl implements UserMigrationService {
                 return response;
             } else {
                 syncUserData(userId);
+                sendUserProfileUpdateEvent(userId);
                 log.info("Successfully processed profile update for userId: {}", userId);
                 response.setResponseCode(HttpStatus.OK);
                 response.getResult().put(Constants.RESPONSE, Constants.SUCCESS);
@@ -975,4 +976,20 @@ public class UserMigrationServiceImpl implements UserMigrationService {
         return response;
     }
 
+    /**
+     * Tells consumers of {env}.user.profile.update (network hub) that this user changed, as lms
+     * does after its own updates. Needed here because this class writes sunbird.user directly.
+     */
+    private void sendUserProfileUpdateEvent(String userId) {
+        String topic = serverConfig.getUserProfileUpdateTopic();
+        if (StringUtils.isBlank(topic) || StringUtils.isBlank(userId)) {
+            return;
+        }
+        try {
+            kafkaProducer.push(topic, Collections.singletonMap(Constants.USER_ID, userId));
+        } catch (Exception e) {
+            // the user row is already saved; a lost event only delays the network hub refresh
+            log.error("Failed to send user profile update event for userId: " + userId, e);
+        }
+    }
 }
